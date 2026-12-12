@@ -10,8 +10,10 @@ updates:
     schedule:
       interval: "daily"
     open-pull-requests-limit: 10
-    labels: 
+    labels:
       - "nuget"
+    # The updater installs the SDK of every global.json it finds; scripts/dependabot/global.json
+    # gives it one that can restore net11.0 without pinning the SDK for regular builds.
     # Directory.Packages.props holds a 10.x and an 11.x line per target; keep each on its major.
     ignore:
       - dependency-name: "Microsoft.Bcl.AsyncInterfaces"
