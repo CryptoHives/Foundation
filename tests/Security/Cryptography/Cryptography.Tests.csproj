@@ -34,6 +34,7 @@
     <PackageReference Include="NaCl.Core" />
     <PackageReference Include="OpenGost.Security.Cryptography" />
     <PackageReference Include="SauceControl.Blake2Fast" />
+    <PackageReference Include="System.IO.Hashing" />
   </ItemGroup>
 
   <!--
