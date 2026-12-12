@@ -1,13 +1,13 @@
 ---
 title: Security.Cryptography Package
-_description: CryptoHives.Foundation.Security.Cryptography — fully managed, OS-independent implementations of hashes, MACs, ciphers, AEAD, KDFs, ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), drop-in for System.Security.Cryptography, with optional hardware acceleration. Targets net462 through net10.0.
+_description: CryptoHives.Foundation.Security.Cryptography — fully managed, OS-independent implementations of hashes, MACs, ciphers, AEAD, KDFs, ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), with hash and cipher types that drop in for the System.Security.Cryptography base types, with optional hardware acceleration. Targets net462 through net11.0.
 ---
 
 # CryptoHives.Foundation.Security.Cryptography Package
 
 ## Overview
 
-The Cryptography package implements hash algorithms, message authentication codes, ciphers, key derivation functions, and the NIST post-quantum KEM and signature schemes for .NET. The core is fully managed code, with optional hardware acceleration via AES-NI, PCLMULQDQ, VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64 and ARM AES, ARM SHA, PMULL and NEON on Arm64 — dispatched automatically where the hardware supports it, with consistent behavior everywhere else.
+Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. No OS crypto dependency means deterministic results on every platform. Where the hardware supports it, intrinsics are used automatically — AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64; ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64 — in some cases outperforming the OS-provided implementation.
 
 ## Key Features
 
@@ -21,7 +21,7 @@ The Cryptography package implements hash algorithms, message authentication code
 - **Post-quantum signatures** — ML-DSA-44/65/87 (FIPS 204) and SLH-DSA (FIPS 205, all 12 parameter sets) on every target framework, mirroring the .NET 10 `MLDsa`/`SlhDsa` APIs — the complete NIST PQC trio
 - **Key formats** — PKCS#8, SubjectPublicKeyInfo and PEM import/export for ML-KEM, ML-DSA and SLH-DSA keys, including PBES2-encrypted PKCS#8, matching .NET 10 byte for byte
 - **Erasable memory** — no member takes a password or returns a plaintext private key as a `string`; secrets stay in spans the caller can wipe with the public `CryptographicOperations.ZeroMemory` (see [Erasable Memory](erasable-memory.md))
-- **Variable-length output** — XOF support for SHAKE, cSHAKE, KMAC, and BLAKE3
+- **Variable-length output** — XOF support for SHAKE, cSHAKE, TurboSHAKE, KT128/256, KMAC, BLAKE3 and Ascon-XOF128
 - **Keyed hashing** — built-in MAC modes for BLAKE2, BLAKE3, and KMAC
 - **Standards compliant** — verified against NIST, RFC, and ISO test vectors
 
