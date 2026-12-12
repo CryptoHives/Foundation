@@ -7,7 +7,7 @@ _description: CryptoHives.Foundation.Threading.Analyzers — Roslyn analyzers an
 
 ## Overview
 
-This package provides Roslyn analyzers that detect common `ValueTask` misuse patterns at compile time. These analyzers help developers avoid subtle bugs and performance issues when working with `ValueTask` and the pooled async primitives in the CryptoHives Threading library.
+Roslyn analyzers and code fixes that catch common `ValueTask` misuse at compile time. These analyzers help developers avoid subtle bugs and performance issues when working with `ValueTask` and the pooled async primitives in the CryptoHives Threading library.
 
 ## Installation
 

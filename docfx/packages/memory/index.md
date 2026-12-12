@@ -5,7 +5,7 @@ _description: CryptoHives.Foundation.Memory — pooled buffers and streams on to
 
 # CryptoHives.Foundation.Memory Package
 
-Buffer management utilities for .NET, built on `ArrayPool<T>` and the modern .NET memory APIs to keep allocations and GC pressure out of high-throughput code.
+Pooled buffer management for .NET, built to keep allocations and GC pressure out of high-throughput transformation pipelines and crypto workloads.
 
 ## Overview
 

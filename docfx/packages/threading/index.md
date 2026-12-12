@@ -1,13 +1,13 @@
 ---
 title: Threading Package
-_description: CryptoHives.Foundation.Threading — pooled, ValueTask-based async synchronization primitives for .NET (AsyncLock, AsyncKeyedLock<TKey>, AsyncSemaphore, events, barrier, countdown, reader-writer lock) with allocation-free waiters. Targets net462 through net10.0.
+_description: CryptoHives.Foundation.Threading — pooled, ValueTask-based async synchronization primitives for .NET (AsyncLock, AsyncKeyedLock<TKey>, AsyncSemaphore, events, barrier, countdown, reader-writer lock) with allocation-free waiters. Targets net462 through net11.0.
 ---
 
 # CryptoHives.Foundation.Threading Package
 
 ## Overview
 
-The Threading package provides pooled, `ValueTask`-based async synchronization primitives for .NET applications where high-throughput workloads make per-waiter allocations matter. They're meant to complement the existing async synchronization libraries for .NET, not replace them.
+Pooled async synchronization primitives for .NET, built on `ObjectPool<T>` and `ValueTask<T>` to keep `Task` and `TaskCompletionSource<T>` allocations off the hot path. They're meant to complement the existing async synchronization libraries for .NET, not replace them.
 
 Most popular async synchronization libraries allocate a `Task` and/or `TaskCompletionSource` per waiter, and cancellation handling often adds more. `ValueTask` and `IValueTaskSource`, introduced a few years ago, make it possible to build low-allocation primitives that can be pooled and reused instead. This library is what came out of the Keepers of the CryptoHives digging into that approach. More primitives may get added as the need comes up.
 

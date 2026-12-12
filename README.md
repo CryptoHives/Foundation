@@ -8,9 +8,9 @@ CryptoHives exist to close both gaps, one package at a time.
 
 The **CryptoHives Open Source Initiative** is maintained by **The Keepers of the CryptoHives** and is currently addressing three areas:
 
-- **Threading** — async synchronization primitives built for low/no allocation and high throughput, using `ValueTask`-based waiters backed by pooled resources
-- **Memory** — buffer management on top of `ArrayPool<T>` and the modern .NET memory APIs, meant to keep GC pressure out of transformation pipelines and crypto workloads
-- **Cryptography** — OS-independent implementations for a wide range of cryptographic algorithms, usable as drop-in replacement for `System.Security.Cryptography`
+- **Threading** — pooled async synchronization primitives for .NET, built on `ObjectPool<T>` and `ValueTask<T>` to keep `Task` and `TaskCompletionSource<T>` allocations off the hot path.
+- **Memory** — pooled buffer management for .NET, built to keep allocations and GC pressure out of high-throughput transformation pipelines and crypto workloads.
+- **Cryptography** — fully managed, OS-independent implementations of hash, MAC, KDF, cipher, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. Many are drop-in replacements for `System.Security.Cryptography`.
 
 ---
 
@@ -119,7 +119,7 @@ Keccak class hierarchy (Security.Cryptography):
 ```
 
 ### 🧠 Buffer Pools (Memory)
-Pooled buffer management for transformation pipelines and high-frequency I/O:
+Pooled buffer management for .NET, built to keep allocations and GC pressure out of high-throughput transformation pipelines and crypto workloads.
 
 - `ArrayPoolMemoryStream` — drop-in `MemoryStream` replacement backed by `ArrayPool<byte>`, with `ReadOnlySequence` handoff support
 - `ReadOnlySequenceMemoryStream` — reads a `ReadOnlySequence<byte>` as a `MemoryStream` without copying
@@ -131,11 +131,12 @@ Pooled buffer management for transformation pipelines and high-frequency I/O:
   - `AllocatedSegment<T>` — wraps a GC-managed `T[]`, no pool lifecycle
   - `EmptySegment<T>` — zero-allocation null-object sentinel
 - `ISequenceOwner<T>` — the same contract for `ReadOnlySequence<T>`, with `SegmentSequence<T>` and `EmptySequence<T>`
+- `ObjectOwner<T>` — returns a pooled object automatically on dispose
 
 Every type that owns pooled memory takes a `clearArray` flag, so buffers holding key material are zeroed on their way back to the pool.
 
 ### 🧵 Concurrency Tools (Threading)
-Async-compatible synchronization primitives built on `ObjectPool` and `ValueTask<T>`, designed to keep `Task` / `TaskCompletionSource<T>` allocations off the hot path.
+Pooled async synchronization primitives for .NET, built on `ObjectPool<T>` and `ValueTask<T>` to keep `Task` and `TaskCompletionSource<T>` allocations off the hot path.
 
 - `AsyncLock` — mutual exclusion
 - `AsyncKeyedLock<TKey>` — per-key mutual exclusion
@@ -155,9 +156,9 @@ A Roslyn analyzer that catches common `ValueTask` usage mistakes ships as a stan
 ⏱️ [Async primitive benchmarks](https://cryptohives.github.io/Foundation/packages/threading/benchmarks.html) — contested and uncontested scenarios, pooled `ValueTask` vs. the BCL and the async libraries people actually use: Nito.AsyncEx, ProtoPromise, Microsoft.VisualStudio.Threading, NeoSmart.AsyncLock, DotNext.Threading, and the keyed-lock libraries.
 
 ### 🔐 Managed Code Cryptography (Security.Cryptography)
-Fully managed hash, MAC, cipher, KDF and post-quantum KEM and signature implementations, written from NIST/RFC/ISO specifications and checked against official test vectors. 
-No OS crypto dependency, so results are deterministic on every platform. Where the hardware supports it, AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64,
-and ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64, kick in automatically — in some cases outperforming the OS-provided implementation.
+Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors.
+
+No OS crypto dependency means deterministic results on every platform. Where the hardware supports it, intrinsics are used automatically — AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64; ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64 — in some cases outperforming the OS-provided implementation.
 
 **Algorithms:**
 
@@ -165,29 +166,30 @@ and ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64, kick in automatically —
 |--------|-----------|
 | SHA-2 | SHA-224, SHA-256, SHA-384, SHA-512, SHA-512/224, SHA-512/256 |
 | SHA-3 | SHA3-224, SHA3-256, SHA3-384, SHA3-512 |
-| Keccak | Keccak-256, Keccak-384, Keccak-512 (Ethereum compatible) |
+| Keccak | Keccak-256, Keccak-384, Keccak-512 (Ethereum-compatible) |
 | SHAKE / cSHAKE | SHAKE128, SHAKE256, cSHAKE128, cSHAKE256 |
-| ParallelHash (SP 800-185) | ParallelHash128, ParallelHash256 |
 | TurboSHAKE / KT | TurboSHAKE128, TurboSHAKE256, KT128, KT256 |
+| ParallelHash (SP 800-185) | ParallelHash128, ParallelHash256 |
 | BLAKE | BLAKE2b, BLAKE2s, BLAKE3 (all SIMD-accelerated) |
 | Ascon | Ascon-Hash256, Ascon-XOF128 (NIST SP 800-232 lightweight) |
-| MAC | HMAC-SHA-256/384/512, HMAC-SHA3-256/384/512, AES-CMAC, AES-GMAC, Poly1305, KMAC128, KMAC256, BLAKE2 keyed, BLAKE3 keyed |
-| Cipher (AEAD) | AES-GCM (128/192/256), AES-CCM (128/192/256), AES-GCM-SIV (128/256), ChaCha20-Poly1305, XChaCha20-Poly1305, Ascon-AEAD128; GCM over SM4, ARIA, Camellia, SEED and Kuznyechik; CCM over SM4, ARIA and Camellia; Kuznyechik-MGM and Magma-MGM |
-| Cipher (Block) | AES-128, AES-192, AES-256 (ECB/CBC/CTR, and OFB/CFB/CTS for interoperability), ChaCha20 |
-| Cipher (Regional) | SM4, ARIA (128/192/256), Camellia (128/192/256), Kuznyechik, Magma, Kalyna (128/256/512), SEED |
-| KDF / key wrap | HKDF, KBKDF, Concat KDF, PBKDF2, BLAKE3 DeriveKey, AES Key Wrap (RFC 3394/5649) |
-| KEM (post-quantum) | ML-KEM-512, ML-KEM-768, ML-KEM-1024 (FIPS 203) |
-| Signatures (post-quantum) | ML-DSA-44, ML-DSA-65, ML-DSA-87 (FIPS 204), SLH-DSA all 12 parameter sets (FIPS 205), plus the HashML-DSA / HashSLH-DSA pre-hash variants |
-| Regional | SM3, Streebog, Kupyna, LSH, Whirlpool, RIPEMD-160 |
-| Legacy | SHA-1, MD5 (kept for backward compatibility only) |
+| Regional hash | SM3, Streebog, Kupyna, LSH, Whirlpool, RIPEMD-160 |
+| Legacy | SHA-1, MD5, HMAC-SHA-1, HMAC-MD5 (backward compatibility only) |
+| MAC | HMAC-SHA-256/384/512, HMAC-SHA3-256/384/512, AES-CMAC, AES-GMAC, Poly1305, KMAC128/256, BLAKE2/3 keyed |
+| Cipher (AEAD) | AES-GCM (128/192/256), AES-CCM (128/192/256), AES-GCM-SIV (128/256, RFC 8452), ChaCha20-Poly1305, XChaCha20-Poly1305, Ascon-AEAD128; GCM over SM4, ARIA, Camellia, SEED and Kuznyechik; CCM over SM4, ARIA and Camellia; Kuznyechik-MGM and Magma-MGM (RFC 9058) |
+| Cipher (block/stream) | AES-128/192/256 (ECB/CBC/CTR, and OFB/CFB/CTS for interoperability), ChaCha20 |
+| Cipher (regional) | SM4, ARIA (128/192/256), Camellia (128/192/256), Kuznyechik, Magma, Kalyna (128/256/512), SEED |
+| KDF | HKDF, KBKDF, ConcatKDF, PBKDF2, BLAKE3 DeriveKey |
+| Key wrap | AES-KW (RFC 3394), AES-KWP (RFC 5649), with the key wrap API of the in-box `Aes` type |
+| Post-quantum KEM | ML-KEM-512, ML-KEM-768, ML-KEM-1024 (FIPS 203) |
+| Post-quantum signatures | ML-DSA-44/65/87 (FIPS 204); SLH-DSA-{SHA2,SHAKE}-{128,192,256}{s,f} (FIPS 205); the HashML-DSA and HashSLH-DSA pre-hash variants |
 
 All XOF algorithms implement `IExtendableOutput` for streaming variable-length output via `Absorb` / `Squeeze` / `Reset`.
 
-`MLKem`, `MLDsa` and `SlhDsa` deliberately mirror the names and signatures of .NET 10's in-box types, so moving from them is a `using` swap — and unlike them, `IsSupported` is always `true` on every target down to net462, because nothing here depends on Windows CNG or OpenSSL.
+`MLKem`, `MLDsa` and `SlhDsa` deliberately mirror the names and signatures of .NET 10's in-box types, so moving from them is a `using` swap for everything but the encrypted key exports, which take a `PbeOptions` — and unlike them, `IsSupported` is always `true` on every target down to net462, because nothing here depends on Windows CNG or OpenSSL.
 
 `AesKeyWrapPad` has the key wrap API of the in-box `Aes` type (KWP from .NET 10, KW from .NET 11) on every target, and `Aes128/192/256.Create(key)` creates an instance whose key is fixed and cannot be read back, as with the AEAD types.
 
-All three import and export PKCS#8, SubjectPublicKeyInfo and PEM, including PBES2-encrypted private keys, byte for byte compatible with .NET 10. No member takes a password or returns a plaintext private key as a `string`; secrets stay in spans the caller can wipe with `CryptographicOperations.ZeroMemory` — see [Erasable Memory](https://cryptohives.github.io/Foundation/packages/security/cryptography/erasable-memory.html).
+`MLKem`, `MLDsa` and `SlhDsa` import and export PKCS#8, SubjectPublicKeyInfo and PEM, including PBES2-encrypted private keys, byte for byte compatible with .NET 10. No member takes a password or returns a plaintext private key as a `string`; secrets stay in spans the caller can wipe with `CryptographicOperations.ZeroMemory` — see [Erasable Memory](https://cryptohives.github.io/Foundation/packages/security/cryptography/erasable-memory.html).
 
 **⏱️ Benchmarks**
 
