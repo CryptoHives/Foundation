@@ -19,7 +19,9 @@ against the shipped source. Do not invent members. Human-oriented docs live in `
 
 Use these to replace BouncyCastle / third-party crypto, or the BCL types, when you need
 managed determinism across all target frameworks (including legacy TFMs where the BCL lacks
-e.g. SHA-3, KMAC, or Ascon).
+e.g. SHA-3, KMAC, or Ascon). Use `.Kem` and `.Dsa` for ML-KEM, ML-DSA and SLH-DSA wherever the
+in-box types are missing or `IsSupported` is `false`: .NET Framework, netstandard2.0, .NET 8 and 9,
+or a host without CNG or OpenSSL post-quantum support.
 
 > **Never change cryptographic parameters during a port.** Swap the *implementation type*
 > only — do not alter algorithm, key size, nonce/IV handling, digest length, or padding. If
@@ -172,7 +174,7 @@ work it was created for.
 
 ML-KEM (FIPS 203), all three parameter sets. **`MLKem` and `MLKemAlgorithm` deliberately carry
 the same names and signatures as `System.Security.Cryptography.MLKem` / `MLKemAlgorithm` from
-.NET 10**, so porting from the in-box type is a `using` swap and nothing else:
+.NET 10**, so porting from the in-box type is a `using` swap, except for the key formats below:
 
 ```diff
 -using System.Security.Cryptography;
@@ -234,7 +236,7 @@ than an error, so never treat "decapsulation succeeded" as authentication.
 
 ML-DSA (FIPS 204, three parameter sets) and SLH-DSA (FIPS 205, all twelve). Like `.Kem`, both
 **mirror the names and signatures of `System.Security.Cryptography.MLDsa` / `SlhDsa` from
-.NET 10**, so porting is a `using` swap. `IsSupported` is always `true` — fully managed, no CNG
+.NET 10**, so porting is a `using` swap, except for the key formats. `IsSupported` is always `true` — fully managed, no CNG
 or OpenSSL dependency, works down to net462.
 
 ```csharp
