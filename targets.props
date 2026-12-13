@@ -1,4 +1,4 @@
-<Project>
+<Project InitialTargets="CheckVisualStudioVersion">
   <!-- Suppress warnings for testing only. Rather use supported libraries only. -->
   <!--
   <PropertyGroup>
@@ -186,21 +186,10 @@
       </PropertyGroup>
     </When>
     
-    <!-- Visual Studio 2019, supports .NET Framework 4.8 and .NET Core 3.1 -->
-    <When  Condition="'$(VisualStudioVersion)' == '16.0'">
-      <PropertyGroup>
-        <AnalysisLevel>latest</AnalysisLevel>
-        <AppTargetFrameworks>net48</AppTargetFrameworks>
-        <AppTargetFramework>net48</AppTargetFramework>
-        <TestsTargetFrameworks>net48</TestsTargetFrameworks>
-        <LibTargetFrameworks>net48;netstandard2.1</LibTargetFrameworks>
-        <CryptolibTargetFrameworks>net48;netstandard2.1</CryptolibTargetFrameworks>
-      </PropertyGroup>
-    </When>
-    
-    <!-- Visual Studio 2017 and earlier, support only .NET Framework 4.8 because .NET Core 2.x is end of life. -->
+    <!-- Visual Studio 2019 and earlier, unsupported -->
     <Otherwise>
       <PropertyGroup>
+        <UnsupportedVisualStudio>true</UnsupportedVisualStudio>
         <AppTargetFrameworks>net48</AppTargetFrameworks>
         <AppTargetFramework>net48</AppTargetFramework>
         <TestsTargetFrameworks>net48</TestsTargetFrameworks>
@@ -209,5 +198,10 @@
       </PropertyGroup>
     </Otherwise>
   </Choose>
+
+  <!-- InitialTargets, so the message comes before restore or the compiler's LangVersion error. -->
+  <Target Name="CheckVisualStudioVersion" Condition="'$(UnsupportedVisualStudio)' == 'true'">
+    <Error Text="Visual Studio $(VisualStudioVersion) is not supported. Build with Visual Studio 2022 or later." />
+  </Target>
   
 </Project>
