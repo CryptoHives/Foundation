@@ -19,8 +19,8 @@ Use these when an `await` must happen inside a critical section, or to remove
 | Existing code | Replace with | Caveat |
 |---|---|---|
 | `lock (obj) { … }` around code that needs to `await` | `AsyncLock` + `using (await l.LockAsync())` | **Not reentrant.** Pure-sync `lock` blocks stay `lock`. If the code re-enters the lock from a nested call, see below. |
-| `SemaphoreSlim(1, 1)` as a mutex | `AsyncLock` | Analyzer flags this (CHT009). |
-| `SemaphoreSlim(n, …)` for concurrency limiting | `AsyncSemaphore(n)` | No bool-returning `WaitAsync(timeout)` — see below. |
+| `SemaphoreSlim(1, 1)` as a mutex | `AsyncLock` | Analyzer flags this (CHT009). A free lock ignores a cancelled token — see below. |
+| `SemaphoreSlim(n, …)` for concurrency limiting | `AsyncSemaphore(n)` | No bool-returning `WaitAsync(timeout)`; a free permit ignores a cancelled token — see below. |
 | `ManualResetEventSlim` / TCS gate awaited async | `AsyncManualResetEvent` | |
 | `AutoResetEvent` (async) | `AsyncAutoResetEvent` | Releases exactly one waiter per `Set()`. |
 | `CountdownEvent` (async) | `AsyncCountdownEvent` | |
@@ -176,6 +176,9 @@ public async Task FetchAsync(CancellationToken ct)
    `if (await sem.WaitAsync(timeout))` to try/catch `TimeoutException` or use a token — except
    the `timeout == 0` / `Wait(0)` case, which is a non-blocking probe: use the primitive's
    `Try*` method instead (`TryWait`, `TryReaderLock`, `TryWriterLock`, …), not a caught exception.
+8. **A call that can complete immediately ignores an already-cancelled token.** `SemaphoreSlim`
+   throws on a cancelled token even when a permit is free; these primitives acquire. Where the
+   code relies on that, call `ct.ThrowIfCancellationRequested()` before acquiring.
 
 ---
 

@@ -308,6 +308,12 @@ public async Task<bool> TryWriteAsync(CancellationToken ct)
 }
 ```
 
+## Already-Cancelled Tokens
+
+A call that can complete immediately (a free lock or permit, a signaled event, a waiting exchange partner, a count already reached) does so without observing the token, even with `TimeSpan.Zero`. An already-cancelled token is only observed when the call would have to wait.
+
+`SemaphoreSlim` throws on a cancelled token even when a permit is free; `Nito.AsyncEx` behaves like this package. To keep the `SemaphoreSlim` behavior, call `cancellationToken.ThrowIfCancellationRequested()` before acquiring.
+
 ## Timeout Support
 
 Every wait and every acquisition takes an optional timeout, as an overload that sits in front of the `CancellationToken`:
@@ -331,7 +337,7 @@ The semantics are the same across every primitive:
 - `Timeout.InfiniteTimeSpan` waits indefinitely, exactly like the overload without a timeout.
 - `TimeSpan.Zero` is an immediate attempt — it either succeeds or throws right away.
 - Any other negative value throws `ArgumentOutOfRangeException`.
-- An already-cancelled token wins over a zero timeout: you get `OperationCanceledException`, which carries the token, rather than a `TimeoutException` that names neither.
+- When the call would have to wait, an already-cancelled token wins over a zero timeout: you get `OperationCanceledException`, which carries the token, rather than a `TimeoutException` that names neither.
 - The timer costs nothing until it is needed. Nothing is allocated when the primitive is available immediately, when the timeout is infinite, or when a zero timeout fails outright — only a genuine wait on a finite timeout allocates one, and it is disposed when the `ValueTask` is awaited.
 
 ```csharp

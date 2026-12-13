@@ -76,7 +76,7 @@ Asynchronously waits for the event to be signaled.
 - Otherwise the call enqueues a pooled waiter and returns a `ValueTask` that completes when signaled.
 
 **Parameters**:
-- `cancellationToken` - Optional cancellation token. If the token is already cancelled, the method returns a canceled `ValueTask`. When a waiter is queued, the token is registered and a later cancellation will complete that waiter with an `OperationCanceledException`.
+- `cancellationToken` - Optional cancellation token. If the token is already cancelled and the event is not signaled, the method returns a canceled `ValueTask`; a signaled event completes without observing the token (see [Already-Cancelled Tokens](index.md#already-cancelled-tokens)). When a waiter is queued, the token is registered and a later cancellation will complete that waiter with an `OperationCanceledException`.
 
 **Returns**: A `ValueTask` that completes when the event is signaled.
 
@@ -226,7 +226,7 @@ finally
 ## Cancellation Notes
 
 - Cancellation is supported for queued waiters. The token is only registered when the waiter is enqueued (fast-path avoids registration). When cancelled, the waiter completes with an `OperationCanceledException` and is removed from the internal queue.
-- Passing cancellation tokens for hot-path contended waits does not add allocation overhead for .NET versions >= 6.0. If a token is already canceled before calling `WaitAsync`, the method returns a canceled `ValueTask` (which may allocate a `Task` wrapper on some frameworks).
+- Passing cancellation tokens for hot-path contended waits does not add allocation overhead for .NET versions >= 6.0. If a token is already canceled before calling `WaitAsync` and the event is not signaled, the method returns a canceled `ValueTask` (which may allocate a `Task` wrapper on some frameworks).
 
 ## Thread Safety
 

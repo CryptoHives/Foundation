@@ -72,8 +72,8 @@ If the target project uses Central Package Management (`Directory.Packages.props
 | Existing (BCL / third-party) | Replace with | Notes |
 |---|---|---|
 | `private readonly object _gate = new();` + `lock (_gate) { … }` guarding **async** work | `AsyncLock` + `using (await _lock.LockAsync())` | Only when you need to `await` inside the critical section. Pure-sync `lock` blocks that never await should stay as `lock`. |
-| `SemaphoreSlim(1, 1)` used as a mutex | `AsyncLock` | Analyzer flags this as **CHT009**. |
-| `SemaphoreSlim(n, …)` used for concurrency limiting | `AsyncSemaphore(n)` | `sem.Wait(0)` / `WaitAsync(0)` → `TryWait()`. |
+| `SemaphoreSlim(1, 1)` used as a mutex | `AsyncLock` | Analyzer flags this as **CHT009**. A free lock ignores an already-cancelled token; call `ct.ThrowIfCancellationRequested()` first where the code relies on `SemaphoreSlim` throwing. |
+| `SemaphoreSlim(n, …)` used for concurrency limiting | `AsyncSemaphore(n)` | `sem.Wait(0)` / `WaitAsync(0)` → `TryWait()`. A free permit ignores an already-cancelled token, as for `AsyncLock`. |
 | `ManualResetEventSlim` / TCS-based manual gate awaited async | `AsyncManualResetEvent` | `mre.IsSet` / `Wait(0)` → `IsSet` or the equivalent `TryWait()` (non-consuming). |
 | `AutoResetEvent` semantics, async | `AsyncAutoResetEvent` | `are.WaitOne(0)` → `TryWait()`, which **consumes** the signal (unlike `IsSet`, which only peeks). |
 | `CountdownEvent` awaited async | `AsyncCountdownEvent` | `cde.Wait(0)` → `IsSet` or the equivalent `TryWait()` (non-consuming). |

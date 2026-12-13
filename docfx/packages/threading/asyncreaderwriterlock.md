@@ -194,7 +194,7 @@ Asynchronously acquires a writer lock, or throws `TimeoutException` if the timeo
 | `TimeSpan.Zero` and contested | No (immediate exception) |
 | Finite positive timeout | Yes — one instance, disposed on await |
 
-An already-cancelled token is checked before the zero timeout, on every acquisition method here and on `UpgradeToWriterLockAsync`: passing both a cancelled token and `TimeSpan.Zero` throws `OperationCanceledException` carrying that token, not a `TimeoutException`. This matches the other primitives in the package.
+When the lock is not available, an already-cancelled token is checked before the zero timeout, on every acquisition method here and on `UpgradeToWriterLockAsync`: passing both a cancelled token and `TimeSpan.Zero` throws `OperationCanceledException` carrying that token, not a `TimeoutException`. An available lock is acquired without observing the token. This matches the other primitives in the package (see [Already-Cancelled Tokens](index.md#already-cancelled-tokens)).
 
 ### TryReaderLock / TryUpgradeableReaderLock / TryWriterLock
 

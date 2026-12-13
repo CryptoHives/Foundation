@@ -2438,4 +2438,23 @@ public class AsyncReaderWriterLockTests
         Assert.Throws<InvalidOperationException>(() => reader.TryUpgradeToWriterLock(out AsyncReaderWriterLock.Releaser _));
         reader.Dispose();
     }
+
+    [Test]
+    public async Task PreCancelledTokenWithZeroTimeoutTakesFreeLock()
+    {
+        var rwLock = new AsyncReaderWriterLock();
+        var token = new CancellationToken(true);
+
+        Task<AsyncReaderWriterLock.Releaser> reader = rwLock.ReaderLockAsync(TimeSpan.Zero, token).AsTask();
+        Assert.That(reader.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+        (await reader.ConfigureAwait(false)).Dispose();
+
+        Task<AsyncReaderWriterLock.Releaser> upgradeable = rwLock.UpgradeableReaderLockAsync(TimeSpan.Zero, token).AsTask();
+        Assert.That(upgradeable.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+        (await upgradeable.ConfigureAwait(false)).Dispose();
+
+        Task<AsyncReaderWriterLock.Releaser> writer = rwLock.WriterLockAsync(TimeSpan.Zero, token).AsTask();
+        Assert.That(writer.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+        (await writer.ConfigureAwait(false)).Dispose();
+    }
 }
