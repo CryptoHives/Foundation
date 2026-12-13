@@ -366,4 +366,23 @@ public class AsyncCountdownEventTests
 
         await countdown.WaitAsync(Timeout.InfiniteTimeSpan).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task PreCancelledTokenCompletesWhenCountReached()
+    {
+        var countdown = new AsyncCountdownEvent(1);
+        countdown.Signal();
+        var token = new CancellationToken(true);
+
+        Task wait = countdown.WaitAsync(token).AsTask();
+        Task zeroWait = countdown.WaitAsync(TimeSpan.Zero, token).AsTask();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(wait.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(zeroWait.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+        }
+
+        await Task.WhenAll(wait, zeroWait).ConfigureAwait(false);
+    }
 }

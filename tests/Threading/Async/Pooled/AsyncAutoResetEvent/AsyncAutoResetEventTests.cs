@@ -869,4 +869,24 @@ public class AsyncAutoResetEventTests
 
         Assert.That(winners, Is.EqualTo(1));
     }
+
+    [Test]
+    public async Task PreCancelledTokenConsumesSignal()
+    {
+        var ev = new AsyncAutoResetEvent(initialState: true);
+        var token = new CancellationToken(true);
+
+        Task wait = ev.WaitAsync(token).AsTask();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(wait.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(ev.IsSet, Is.False);
+        }
+
+        ev.Set();
+        Task zeroWait = ev.WaitAsync(TimeSpan.Zero, token).AsTask();
+        Assert.That(zeroWait.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+
+        await Task.WhenAll(wait, zeroWait).ConfigureAwait(false);
+    }
 }
