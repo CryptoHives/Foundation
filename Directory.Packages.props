@@ -8,7 +8,7 @@
   -->
   <ItemGroup Label="Packages">
     <PackageVersion Include="Microsoft.Bcl.HashCode" Version="6.0.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.13.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
     <PackageVersion Include="System.Memory" Version="4.6.3" />
@@ -68,9 +68,9 @@
     <PackageVersion Include="NeoSmart.AsyncLock" Version="3.3.0-preview1" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="Nito.AsyncEx" Version="5.1.2" />
-    <PackageVersion Include="Nuget.Packaging" Version="7.9.0" />
-    <PackageVersion Include="Nuget.Protocol" Version="7.9.0" />
-    <PackageVersion Include="Nuget.Resolver" Version="7.9.0" />
+    <PackageVersion Include="Nuget.Packaging" Version="8.0.1" />
+    <PackageVersion Include="Nuget.Protocol" Version="8.0.1" />
+    <PackageVersion Include="Nuget.Resolver" Version="8.0.1" />
     <PackageVersion Include="NUnit" Version="5.0.0" />
     <PackageVersion Include="NUnit.Analyzers" Version="4.15.0" />
     <PackageVersion Include="NUnit.Console" Version="3.22.0" />
