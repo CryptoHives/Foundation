@@ -138,6 +138,8 @@ await preserved;
 await preserved; // Safe!
 ```
 
+On .NET 11.0 with runtime-async, a local assigned from a call such as `Preserve()` and then awaited with `ConfigureAwait(…)` reads `default` after that first await ([dotnet/runtime#139321](https://github.com/dotnet/runtime/issues/139321)). Until a fixed runtime ships, make the first await a plain `await`, or use `AsTask()`.
+
 
 ## Configuration
 

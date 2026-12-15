@@ -118,6 +118,7 @@ await vt;
 ValueTask preserved = GetValueTask().Preserve();
 await preserved;
 await preserved; // Safe — Preserve() wraps in a reusable Task
+// .NET 11.0 runtime-async: keep the first await free of ConfigureAwait (dotnet/runtime#139321)
 
 // AsTask() once, reuse the Task
 Task t = GetValueTask().AsTask();

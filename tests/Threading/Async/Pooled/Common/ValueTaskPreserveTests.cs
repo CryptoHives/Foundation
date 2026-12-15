@@ -22,7 +22,7 @@ public class ValueTaskPreserveTests
 {
 #if RUNTIME_ASYNC
     private const string RuntimeAsyncDropsPreservedStore =
-        "Known runtime-async failure: a ValueTask local assigned from a call and then awaited with ConfigureAwait reads default afterwards, see https://github.com/dotnet/runtime/issues/TBD";
+        "Known runtime-async failure: a ValueTask local assigned from a call and then awaited with ConfigureAwait reads default afterwards, see https://github.com/dotnet/runtime/issues/139321";
 #endif
 
     public enum Backing
