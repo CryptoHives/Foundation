@@ -414,6 +414,26 @@ The certificate's validity is **not** compared with the issuer's; RFC 5280 does 
 - Do not fail on an unknown key or signature algorithm. The certificate parses; using its key throws
   `NotSupportedException`.
 
+### Object identifiers and buffers
+
+`AsnReader` and `AsnDecoder` only return an OID as a `string`. Depending on the target and the OID, each
+read allocates. The types reworked in steps 3 to 5 avoid this:
+
+- Compare OIDs as DER content bytes, not as text. A `u8` literal of the dotted form does not help, as the
+  encoding is binary.
+- Keep the known OIDs in one internal table of `static ReadOnlySpan<byte>` properties. A test checks each
+  against its dotted form with `AsnWriter`. For PQC, `PqcKeyOids.cs` stays the source; the test covers those
+  entries too, so the two cannot differ.
+- Use one internal helper to read an OID. It checks for the OBJECT IDENTIFIER tag, takes the content with
+  `PeekContentBytes` and advances. Content that matches the table is valid; any other content must still be
+  checked as a valid OID encoding, so that malformed input is rejected while parsing.
+- `Oid` stays a `string` in the public API, and the public `ExtensionOid` constants stay dotted strings. A
+  parsed object creates the string when `Oid` is first read. `Get<T>()`, the duplicate check and the
+  algorithm lookup must not read it.
+- A parsed certificate, CRL or OCSP response copies its input once. Signed data, names, key, extension values
+  and OIDs are slices of that copy, exposed as `ReadOnlyMemory<byte>` instead of the `byte[]` properties of
+  today, which also let a caller change a parsed certificate.
+
 ### Verify functions
 
 `X509Certificate` gets `VerifySignature(X509Certificate issuer)`, `VerifySignature(CertificatePublicKey
@@ -715,7 +735,8 @@ Each step is one commit, or PR, that builds on its own.
    independent of the rest.
 2. **Key formats:** parameters in `Spki` and `Pkcs8`, reachable from the Certificates package through
    the existing `InternalsVisibleTo`.
-3. **Names:** section 6, `X509GeneralName`, and the parser changes of section 8.
+3. **Names:** section 6, `X509GeneralName`, and the parser changes of section 8, including the OID table and
+   helper.
 4. **Keys:** `CertificateSignatureAlgorithm`, `CertificatePublicKey`, `CertificateKey`, the verify
    functions and the shared sign and verify helpers.
 5. **Extensions:** section 9. First those a certificate or CRL needs, then the rest in any order.
@@ -751,7 +772,10 @@ Tests to have, in `tests/Security/Certificates/X509`, parameterised over key typ
 - Validity: 47 days and 160 hours give the exact `notAfter`, with and without `backdate`.
 - "No revocation available" with each forbidden extension is rejected by the builder.
 - No test holds a private key as a PEM `string`; `KeyEncodingTests` does so today.
-- Malformed input to the parsers and to `Decode` throws `CryptographicException` and nothing else.
+- The OID table matches the dotted forms. Looking up an extension or algorithm by a known OID allocates no
+  string, on targets that can measure it.
+- Malformed input to the parsers and to `Decode`, including malformed OIDs, throws
+  `CryptographicException` and nothing else.
 
 Follow `CLAUDE.md` for code style, secrets, randomness and testing. Public API needs XML docs. Ask
 before committing.
