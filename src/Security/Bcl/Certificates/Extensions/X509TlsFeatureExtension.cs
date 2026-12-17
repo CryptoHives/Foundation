@@ -88,7 +88,7 @@ public sealed class X509TlsFeatureExtension : X509Extension
             throw new ArgumentException("At least one TLS feature id is required.", nameof(featureIds));
         }
 
-        RawData = Encode();
+        base.CopyFrom(new X509Extension(Oid, Encode(), Critical));
     }
 
     /// <summary>
@@ -129,8 +129,7 @@ public sealed class X509TlsFeatureExtension : X509Extension
             throw new ArgumentNullException(nameof(asnEncodedData));
         }
 
-        Oid = asnEncodedData.Oid;
-        RawData = asnEncodedData.RawData;
+        base.CopyFrom(new X509Extension(asnEncodedData, Critical));
         Decode(RawData);
     }
 

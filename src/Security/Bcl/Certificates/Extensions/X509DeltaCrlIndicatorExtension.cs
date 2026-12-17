@@ -63,7 +63,7 @@ public sealed class X509DeltaCrlIndicatorExtension : X509Extension
         Oid = new Oid(DeltaCrlIndicatorOid, kFriendlyName);
         Critical = true;
         BaseCrlNumber = baseCrlNumber;
-        RawData = Encode();
+        base.CopyFrom(new X509Extension(Oid, Encode(), Critical));
     }
 
     /// <summary>
@@ -88,8 +88,7 @@ public sealed class X509DeltaCrlIndicatorExtension : X509Extension
             throw new ArgumentNullException(nameof(asnEncodedData));
         }
 
-        Oid = asnEncodedData.Oid;
-        RawData = asnEncodedData.RawData;
+        base.CopyFrom(new X509Extension(asnEncodedData, Critical));
         Decode(RawData);
     }
 

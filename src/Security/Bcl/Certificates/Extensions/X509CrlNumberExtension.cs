@@ -62,7 +62,7 @@ public class X509CrlNumberExtension : X509Extension
         Oid = new Oid(CrlNumberOid, kFriendlyName);
         Critical = false;
         CrlNumber = crlNumber;
-        RawData = Encode();
+        base.CopyFrom(new X509Extension(Oid, Encode(), Critical));
     }
     #endregion
 
@@ -90,8 +90,7 @@ public class X509CrlNumberExtension : X509Extension
             throw new ArgumentNullException(nameof(asnEncodedData));
         }
 
-        Oid = asnEncodedData.Oid;
-        RawData = asnEncodedData.RawData;
+        base.CopyFrom(new X509Extension(asnEncodedData, Critical));
         Decode(RawData);
     }
     #endregion

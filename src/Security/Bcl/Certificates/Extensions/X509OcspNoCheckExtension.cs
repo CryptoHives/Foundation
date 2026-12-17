@@ -54,7 +54,7 @@ public sealed class X509OcspNoCheckExtension : X509Extension
     {
         Oid = new Oid(OcspNoCheckOid, kFriendlyName);
         Critical = false;
-        RawData = Encode();
+        base.CopyFrom(new X509Extension(Oid, Encode(), Critical));
     }
 
     /// <inheritdoc />
@@ -71,8 +71,7 @@ public sealed class X509OcspNoCheckExtension : X509Extension
             throw new ArgumentNullException(nameof(asnEncodedData));
         }
 
-        Oid = asnEncodedData.Oid;
-        RawData = asnEncodedData.RawData;
+        base.CopyFrom(new X509Extension(asnEncodedData, Critical));
         Decode(RawData);
     }
 

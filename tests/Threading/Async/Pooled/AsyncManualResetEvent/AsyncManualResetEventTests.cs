@@ -509,4 +509,22 @@ public class AsyncManualResetEventTests
 
         Assert.That(ev.IsSet, Is.True);
     }
+
+    [Test]
+    public async Task PreCancelledTokenCompletesWhenSet()
+    {
+        var mre = new AsyncManualResetEvent(set: true);
+        var token = new CancellationToken(true);
+
+        Task wait = mre.WaitAsync(token).AsTask();
+        Task zeroWait = mre.WaitAsync(TimeSpan.Zero, token).AsTask();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(wait.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(zeroWait.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+        }
+
+        await Task.WhenAll(wait, zeroWait).ConfigureAwait(false);
+    }
 }

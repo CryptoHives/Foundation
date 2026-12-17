@@ -10,8 +10,24 @@ updates:
     schedule:
       interval: "daily"
     open-pull-requests-limit: 10
-    labels: 
+    labels:
       - "nuget"
+    # The updater installs the SDK of every global.json it finds; scripts/dependabot/global.json
+    # gives it one that can restore net11.0 without pinning the SDK for regular builds.
+    # Directory.Packages.props holds a 10.x and an 11.x line per target; keep each on its major.
+    ignore:
+      - dependency-name: "Microsoft.Bcl.AsyncInterfaces"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.Memory"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.TimeProvider"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.ObjectPool"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.Formats.Asn1"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.Text.Json"
+        update-types: ["version-update:semver-major"]
     groups:
       build-tooling:
         applies-to: version-updates

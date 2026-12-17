@@ -7,7 +7,7 @@ _description: CryptoHives.Foundation.Threading.Analyzers — Roslyn analyzers an
 
 ## Overview
 
-This package provides Roslyn analyzers that detect common `ValueTask` misuse patterns at compile time. These analyzers help developers avoid subtle bugs and performance issues when working with `ValueTask` and the pooled async primitives in the CryptoHives Threading library.
+Roslyn analyzers and code fixes that catch common `ValueTask` misuse at compile time. These analyzers help developers avoid subtle bugs and performance issues when working with `ValueTask` and the pooled async primitives in the CryptoHives Threading library.
 
 ## Installation
 
@@ -137,6 +137,8 @@ ValueTask preserved = vt.Preserve(); // Returns ValueTask that can be awaited mu
 await preserved;
 await preserved; // Safe!
 ```
+
+On .NET 11.0 with runtime-async, a local assigned from a call such as `Preserve()` and then awaited with `ConfigureAwait(…)` reads `default` after that first await ([dotnet/runtime#139321](https://github.com/dotnet/runtime/issues/139321)). Until a fixed runtime ships, make the first await a plain `await`, or use `AsTask()`.
 
 
 ## Configuration

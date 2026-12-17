@@ -1241,4 +1241,19 @@ public class AsyncReentrantLockTests
             Assert.That(first.GetHashCode(), Is.Zero);
         }
     }
+
+    [Test]
+    public async Task PreCancelledTokenTakesFreeLock()
+    {
+        var mutex = new AsyncReentrantLock();
+        var token = new CancellationToken(true);
+
+        Task<AsyncReentrantLock.Releaser> outer = mutex.LockAsync(TimeSpan.Zero, token).AsTask();
+        Assert.That(outer.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+        (await outer.ConfigureAwait(false)).Dispose();
+
+        Task<AsyncReentrantLock.Releaser> leaf = mutex.LockLeafAsync(TimeSpan.Zero, token).AsTask();
+        Assert.That(leaf.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+        (await leaf.ConfigureAwait(false)).Dispose();
+    }
 }

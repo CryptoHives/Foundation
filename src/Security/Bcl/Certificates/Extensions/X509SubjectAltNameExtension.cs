@@ -101,7 +101,7 @@ public class X509SubjectAltNameExtension : X509Extension
         Oid = new Oid(SubjectAltName2Oid, kFriendlyName);
         Critical = false;
         Initialize(applicationUri, domainNames);
-        RawData = Encode();
+        base.CopyFrom(new X509Extension(Oid, Encode(), Critical));
         _decoded = true;
     }
     #endregion
@@ -184,8 +184,7 @@ public class X509SubjectAltNameExtension : X509Extension
             throw new ArgumentNullException(nameof(asnEncodedData));
         }
 
-        Oid = asnEncodedData.Oid;
-        RawData = asnEncodedData.RawData;
+        base.CopyFrom(new X509Extension(asnEncodedData, Critical));
         _decoded = false;
     }
     #endregion

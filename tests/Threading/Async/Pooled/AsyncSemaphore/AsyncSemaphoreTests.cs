@@ -426,4 +426,23 @@ public class AsyncSemaphoreTests
 
         await waiter.ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task PreCancelledTokenTakesFreePermit()
+    {
+        var semaphore = new AsyncSemaphore(2);
+        var token = new CancellationToken(true);
+
+        Task wait = semaphore.WaitAsync(token).AsTask();
+        Task zeroWait = semaphore.WaitAsync(TimeSpan.Zero, token).AsTask();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(wait.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(zeroWait.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(semaphore.CurrentCount, Is.Zero);
+        }
+
+        await Task.WhenAll(wait, zeroWait).ConfigureAwait(false);
+    }
 }

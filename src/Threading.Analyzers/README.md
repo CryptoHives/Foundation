@@ -8,7 +8,7 @@ An open, community-driven collection of cryptography and performance libraries f
 
 [![NuGet](https://img.shields.io/nuget/v/CryptoHives.Foundation.Threading.Analyzers.svg)](https://www.nuget.org/packages/CryptoHives.Foundation.Threading.Analyzers)
 
-Roslyn analyzers that catch common `ValueTask` misuse at compile time — the kind of subtle bugs, undefined behavior, and performance pitfalls that tend to show up when working with `ValueTask` and pooled async primitives.
+Roslyn analyzers and code fixes that catch common `ValueTask` misuse at compile time. They target the subtle bugs, undefined behavior and performance pitfalls that tend to show up when working with `ValueTask` and pooled async primitives.
 
 > **Note:** These analyzers are no longer bundled automatically with the [CryptoHives.Foundation.Threading](https://www.nuget.org/packages/CryptoHives.Foundation.Threading) package. Install this package separately if you want the analyzers alongside the Threading library.
 
@@ -118,6 +118,7 @@ await vt;
 ValueTask preserved = GetValueTask().Preserve();
 await preserved;
 await preserved; // Safe — Preserve() wraps in a reusable Task
+// .NET 11.0 runtime-async: keep the first await free of ConfigureAwait (dotnet/runtime#139321)
 
 // AsTask() once, reuse the Task
 Task t = GetValueTask().AsTask();

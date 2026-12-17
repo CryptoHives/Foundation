@@ -1,13 +1,13 @@
 ---
 title: Threading Package
-_description: CryptoHives.Foundation.Threading — pooled, ValueTask-based async synchronization primitives for .NET (AsyncLock, AsyncKeyedLock<TKey>, AsyncSemaphore, events, barrier, countdown, reader-writer lock) with allocation-free waiters. Targets net462 through net10.0.
+_description: CryptoHives.Foundation.Threading — pooled, ValueTask-based async synchronization primitives for .NET (AsyncLock, AsyncKeyedLock<TKey>, AsyncSemaphore, events, barrier, countdown, reader-writer lock) with allocation-free waiters. Targets net462 through net11.0.
 ---
 
 # CryptoHives.Foundation.Threading Package
 
 ## Overview
 
-The Threading package provides pooled, `ValueTask`-based async synchronization primitives for .NET applications where high-throughput workloads make per-waiter allocations matter. They're meant to complement the existing async synchronization libraries for .NET, not replace them.
+Pooled async synchronization primitives for .NET, built on `ObjectPool<T>` and `ValueTask<T>` to keep `Task` and `TaskCompletionSource<T>` allocations off the hot path. They're meant to complement the existing async synchronization libraries for .NET, not replace them.
 
 Most popular async synchronization libraries allocate a `Task` and/or `TaskCompletionSource` per waiter, and cancellation handling often adds more. `ValueTask` and `IValueTaskSource`, introduced a few years ago, make it possible to build low-allocation primitives that can be pooled and reused instead. This library is what came out of the Keepers of the CryptoHives digging into that approach. More primitives may get added as the need comes up.
 
@@ -29,8 +29,9 @@ Most popular async synchronization libraries allocate a `Task` and/or `TaskCompl
 dotnet add package CryptoHives.Foundation.Threading
 ```
 
-**Target frameworks:** `net462`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10.0`. No
-dependency on any other CryptoHives package.
+**Target frameworks:** `net462`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10.0`, `net11.0`.
+No dependency on any other CryptoHives package. The `net11.0` build is compiled with runtime
+async, so its methods carry no compiler-generated state machines; consumers need no setting for it.
 
 > **Note:** This package does not include [Threading Analyzers](../threading.analyzers/index.md) automatically.
 
@@ -307,6 +308,12 @@ public async Task<bool> TryWriteAsync(CancellationToken ct)
 }
 ```
 
+## Already-Cancelled Tokens
+
+A call that can complete immediately (a free lock or permit, a signaled event, a waiting exchange partner, a count already reached) does so without observing the token, even with `TimeSpan.Zero`. An already-cancelled token is only observed when the call would have to wait.
+
+`SemaphoreSlim` throws on a cancelled token even when a permit is free; `Nito.AsyncEx` behaves like this package. To keep the `SemaphoreSlim` behavior, call `cancellationToken.ThrowIfCancellationRequested()` before acquiring.
+
 ## Timeout Support
 
 Every wait and every acquisition takes an optional timeout, as an overload that sits in front of the `CancellationToken`:
@@ -330,7 +337,7 @@ The semantics are the same across every primitive:
 - `Timeout.InfiniteTimeSpan` waits indefinitely, exactly like the overload without a timeout.
 - `TimeSpan.Zero` is an immediate attempt — it either succeeds or throws right away.
 - Any other negative value throws `ArgumentOutOfRangeException`.
-- An already-cancelled token wins over a zero timeout: you get `OperationCanceledException`, which carries the token, rather than a `TimeoutException` that names neither.
+- When the call would have to wait, an already-cancelled token wins over a zero timeout: you get `OperationCanceledException`, which carries the token, rather than a `TimeoutException` that names neither.
 - The timer costs nothing until it is needed. Nothing is allocated when the primitive is available immediately, when the timeout is infinite, or when a zero timeout fails outright — only a genuine wait on a finite timeout allocates one, and it is disposed when the `ValueTask` is awaited.
 
 ```csharp

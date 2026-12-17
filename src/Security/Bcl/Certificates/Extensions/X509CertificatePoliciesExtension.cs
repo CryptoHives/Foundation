@@ -76,7 +76,7 @@ public sealed class X509CertificatePoliciesExtension : X509Extension
             throw new ArgumentException("At least one policy OID is required.", nameof(policyOids));
         }
 
-        RawData = Encode();
+        base.CopyFrom(new X509Extension(Oid, Encode(), Critical));
     }
 
     /// <summary>
@@ -117,8 +117,7 @@ public sealed class X509CertificatePoliciesExtension : X509Extension
             throw new ArgumentNullException(nameof(asnEncodedData));
         }
 
-        Oid = asnEncodedData.Oid;
-        RawData = asnEncodedData.RawData;
+        base.CopyFrom(new X509Extension(asnEncodedData, Critical));
         Decode(RawData);
     }
 

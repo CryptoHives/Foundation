@@ -114,7 +114,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "docfx", "docfx", "{B1C2D3E4
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "packages", "packages", "{D280C6CF-860C-4708-8D7B-D6620E6C662D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bcl.Certificates", "src\Security\BCL\Certificates\Bcl.Certificates.csproj", "{89A7AFC9-D27A-BD80-60D4-278E20B469D7}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bcl.Certificates", "src\Security\Bcl\Certificates\Bcl.Certificates.csproj", "{89A7AFC9-D27A-BD80-60D4-278E20B469D7}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Certificates", "src\Security\Certificates\Certificates.csproj", "{D2655574-43C6-DA67-4F91-ED320AB34096}"
 EndProject

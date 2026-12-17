@@ -662,4 +662,20 @@ public class AsyncExchangeTests
 
         Assert.That(ex.TryReset(), Is.True);
     }
+
+    [Test, CancelAfter(3000)]
+    public async Task PreCancelledTokenExchangesWithWaitingPartner()
+    {
+        var ex = new AsyncExchange<int>();
+
+        Task<int> first = ex.ExchangeAsync(1).AsTask();
+        Task<int> second = ex.ExchangeAsync(2, new CancellationToken(true)).AsTask();
+
+        Assert.That(second.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await second.ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await first.ConfigureAwait(false), Is.EqualTo(2));
+        }
+    }
 }

@@ -1,7 +1,7 @@
 ---
 _layout: landing
 title: Foundation — Cryptography, Threading & Memory Libraries for .NET
-_description: CryptoHives .NET Foundation is a suite of independent NuGet libraries for .NET — OS-independent System.Security.Cryptography implementations including the NIST post-quantum ML-KEM, ML-DSA and SLH-DSA, allocation-free ValueTask synchronization primitives, and ArrayPool-based buffer utilities. Targets net462 through net10.0.
+_description: CryptoHives .NET Foundation is a suite of independent NuGet libraries for .NET — OS-independent System.Security.Cryptography implementations including the NIST post-quantum ML-KEM, ML-DSA and SLH-DSA, allocation-free ValueTask synchronization primitives, and ArrayPool-based buffer utilities. Targets net462 through net11.0.
 ---
 
 # CryptoHives .NET Foundation
@@ -22,10 +22,10 @@ one package at a time. None of this replaces the .NET class library; it compleme
 
 The initiative currently includes four packages:
 
-- [Threading](packages/threading/index.md) — async synchronization primitives built for low/no allocation and high throughput, using `ValueTask`-based waiters backed by pooled resources
-- [Memory](packages/memory/index.md) — buffer management on top of `ArrayPool<T>` and the modern .NET memory APIs, for transformation pipelines and crypto workloads that work in terms of `ReadOnlySpan` or `IBufferWriter`
-- [Cryptography](packages/security/cryptography/index.md) — OS-independent reimplementations of `System.Security.Cryptography` algorithms, usable as drop-in replacements
-- [Threading.Analyzers](packages/threading.analyzers/index.md) — the optional `CHT0xx` Roslyn rules that catch `ValueTask` misuse at compile time
+- [Threading](packages/threading/index.md) — pooled async synchronization primitives for .NET, built on `ObjectPool<T>` and `ValueTask<T>` to keep `Task` and `TaskCompletionSource<T>` allocations off the hot path.
+- [Memory](packages/memory/index.md) — pooled buffer management for .NET, built to keep allocations and GC pressure out of high-throughput transformation pipelines and crypto workloads.
+- [Cryptography](packages/security/cryptography/index.md) — fully managed, OS-independent implementations of hash, MAC, KDF, cipher, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. Many are drop-in replacements for `System.Security.Cryptography`.
+- [Threading.Analyzers](packages/threading.analyzers/index.md) — Roslyn analyzers and code fixes that catch common `ValueTask` misuse at compile time.
 
 ## Architecture Overview
 
@@ -252,6 +252,7 @@ appear side by side rather than only those from a fixed set of CI hosts.
 
 ## Platform Support
 
+- .NET 11.0
 - .NET 10.0
 - .NET 8.0
 - .NET Framework 4.7.2 (Cryptography only)

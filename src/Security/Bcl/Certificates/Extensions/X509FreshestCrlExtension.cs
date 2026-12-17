@@ -75,7 +75,7 @@ public sealed class X509FreshestCrlExtension : X509Extension
             throw new ArgumentException("At least one distribution point URI must be provided.", nameof(distributionPointUris));
         }
 
-        RawData = Encode();
+        base.CopyFrom(new X509Extension(Oid, Encode(), Critical));
     }
 
     /// <summary>
@@ -97,8 +97,7 @@ public sealed class X509FreshestCrlExtension : X509Extension
             throw new ArgumentNullException(nameof(asnEncodedData));
         }
 
-        Oid = asnEncodedData.Oid;
-        RawData = asnEncodedData.RawData;
+        base.CopyFrom(new X509Extension(asnEncodedData, Critical));
         Decode(RawData);
     }
 

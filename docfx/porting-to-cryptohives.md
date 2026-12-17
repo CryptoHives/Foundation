@@ -72,8 +72,8 @@ If the target project uses Central Package Management (`Directory.Packages.props
 | Existing (BCL / third-party) | Replace with | Notes |
 |---|---|---|
 | `private readonly object _gate = new();` + `lock (_gate) { … }` guarding **async** work | `AsyncLock` + `using (await _lock.LockAsync())` | Only when you need to `await` inside the critical section. Pure-sync `lock` blocks that never await should stay as `lock`. |
-| `SemaphoreSlim(1, 1)` used as a mutex | `AsyncLock` | Analyzer flags this as **CHT009**. |
-| `SemaphoreSlim(n, …)` used for concurrency limiting | `AsyncSemaphore(n)` | `sem.Wait(0)` / `WaitAsync(0)` → `TryWait()`. |
+| `SemaphoreSlim(1, 1)` used as a mutex | `AsyncLock` | Analyzer flags this as **CHT009**. A free lock ignores an already-cancelled token; call `ct.ThrowIfCancellationRequested()` first where the code relies on `SemaphoreSlim` throwing. |
+| `SemaphoreSlim(n, …)` used for concurrency limiting | `AsyncSemaphore(n)` | `sem.Wait(0)` / `WaitAsync(0)` → `TryWait()`. A free permit ignores an already-cancelled token, as for `AsyncLock`. |
 | `ManualResetEventSlim` / TCS-based manual gate awaited async | `AsyncManualResetEvent` | `mre.IsSet` / `Wait(0)` → `IsSet` or the equivalent `TryWait()` (non-consuming). |
 | `AutoResetEvent` semantics, async | `AsyncAutoResetEvent` | `are.WaitOne(0)` → `TryWait()`, which **consumes** the signal (unlike `IsSet`, which only peeks). |
 | `CountdownEvent` awaited async | `AsyncCountdownEvent` | `cde.Wait(0)` → `IsSet` or the equivalent `TryWait()` (non-consuming). |
@@ -87,7 +87,7 @@ If the target project uses Central Package Management (`Directory.Packages.props
 | `lock` / `Monitor` re-entered from a nested call, once the code is async | `AsyncReentrantLock` | Experimental: suppress `CHTEXP001` to use it. Prefer narrowing the locked region. Never wrap `LockAsync` in an `async` method: the caller then no longer counts as holding the lock, and its next nested acquisition deadlocks. See [AsyncReentrantLock](packages/threading/asyncreentrantlock.md). |
 | `DotNext.Threading.AsyncExclusiveLock` | `AsyncLock` | DotNext releases with an explicit `Release()`; here the lock is released by disposing the `Releaser`, so wrap the critical section in `using`. |
 | `DotNext.Threading.AsyncReaderWriterLock` | `AsyncReaderWriterLock` | Same `Releaser` pattern for reader and writer locks; upgradeable readers are a distinct mode here. |
-| `DotNext.Threading.AsyncAutoResetEvent` / `AsyncManualResetEvent` / `AsyncCountdownEvent` / `AsyncBarrier` | The same-named type in this package | DotNext's types are net10.0-only; these run on every target down to net462. |
+| `DotNext.Threading.AsyncAutoResetEvent` / `AsyncManualResetEvent` / `AsyncCountdownEvent` / `AsyncBarrier` | The same-named type in this package | DotNext's types need net10.0 or later; these run on every target down to net462. |
 | `DotNext.Threading.AsyncExchanger<T>` | `AsyncExchange<T>` | Same two-party rendezvous. |
 
 ### 2.2 `AsyncLock` — exact usage

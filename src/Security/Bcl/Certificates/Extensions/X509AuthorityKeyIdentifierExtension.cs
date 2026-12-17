@@ -63,7 +63,7 @@ public class X509AuthorityKeyIdentifierExtension : X509Extension
         _keyIdentifier = subjectKeyIdentifier;
         base.Oid = new Oid(AuthorityKeyIdentifier2Oid, kFriendlyName);
         base.Critical = false;
-        base.RawData = Encode();
+        base.CopyFrom(new X509Extension(Oid, Encode(), Critical));
     }
 
     /// <summary>
@@ -87,7 +87,7 @@ public class X509AuthorityKeyIdentifierExtension : X509Extension
         _serialNumber = serialNumber;
         base.Oid = new Oid(AuthorityKeyIdentifier2Oid, kFriendlyName);
         base.Critical = false;
-        base.RawData = Encode();
+        base.CopyFrom(new X509Extension(Oid, Encode(), Critical));
     }
 
     /// <summary>
@@ -168,8 +168,7 @@ public class X509AuthorityKeyIdentifierExtension : X509Extension
             throw new ArgumentNullException(nameof(asnEncodedData));
         }
 
-        base.Oid = asnEncodedData.Oid;
-        base.RawData = asnEncodedData.RawData;
+        base.CopyFrom(new X509Extension(asnEncodedData, Critical));
         Decode(asnEncodedData.RawData);
     }
 

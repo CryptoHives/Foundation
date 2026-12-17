@@ -23,7 +23,7 @@ dotnet add package CryptoHives.Foundation.Memory
 
 ## ✨ Key Features
 
-- **Pooled memory streams**
+- **Pooled memory streams** — `ArrayPoolMemoryStream` is a drop-in `MemoryStream` replacement backed by `ArrayPool<byte>`
 - **Zero-copy handoff** — expose written data as a `ReadOnlySequence<byte>` without copying anything
 - **`IBufferWriter<T>` support** — `ArrayPoolBufferWriter<T>` works directly with `Utf8JsonWriter`, `PipeWriter`, or any other `IBufferWriter` consumer
 - **Read-only sequence streaming** — wrap an existing `ReadOnlySequence<byte>` as a `Stream` without copying
@@ -31,7 +31,9 @@ dotnet add package CryptoHives.Foundation.Memory
 - **Poolable buffer writers** — the writer itself is recycled, not just its buffers; `ArrayPoolBufferWriterProvider<T>` keeps many settings profiles on a single shared pool
 - **Opt-in zeroing** — `clearArray` wipes a buffer on its way back to the pool, for callers holding key material
 - **RAII ownership** — `ObjectOwner<T>` returns pooled objects automatically on dispose
+- **Pool factory** — `PoolFactory` builds an object pool from a factory and a reset delegate, including for types this package does not reference
 - **Segment ownership primitives** — `ISegmentOwner<T>` unifies three strategies: `PooledSegment<T>` rents from `ArrayPool<T>`, `AllocatedSegment<T>` wraps GC-managed arrays, and `EmptySegment<T>` is a zero-allocation null-object sentinel
+- **Sequence ownership** — `ISequenceOwner<T>` is the same contract for `ReadOnlySequence<T>`, with `SegmentSequence<T>` and `EmptySequence<T>`
 
 ---
 

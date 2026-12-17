@@ -19,7 +19,9 @@ against the shipped source. Do not invent members. Human-oriented docs live in `
 
 Use these to replace BouncyCastle / third-party crypto, or the BCL types, when you need
 managed determinism across all target frameworks (including legacy TFMs where the BCL lacks
-e.g. SHA-3, KMAC, or Ascon).
+e.g. SHA-3, KMAC, or Ascon). Use `.Kem` and `.Dsa` for ML-KEM, ML-DSA and SLH-DSA wherever the
+in-box types are missing or `IsSupported` is `false`: .NET Framework, netstandard2.0, .NET 8 and 9,
+or a host without CNG or OpenSSL post-quantum support.
 
 > **Never change cryptographic parameters during a port.** Swap the *implementation type*
 > only — do not alter algorithm, key size, nonce/IV handling, digest length, or padding. If
@@ -138,7 +140,9 @@ interface IAeadCipher : IDisposable {
 }
 ```
 AEAD types: `AesGcm128/192/256`, `AesCcm128/192/256`, `AesGcmSiv128/256` (nonce-misuse
-resistant), `ChaCha20Poly1305`, `XChaCha20Poly1305`, `AsconAead128`. Construct via the static
+resistant), `ChaCha20Poly1305`, `XChaCha20Poly1305`, `AsconAead128`; GCM and CCM over the regional
+ciphers (`Sm4Gcm`, `AriaGcm`, `CamelliaGcm`, `SeedGcm`, `KuznyechikGcm`, `Sm4Ccm`, `AriaCcm`,
+`CamelliaCcm`), and `KuznyechikMgm`/`MagmaMgm`. Construct via the static
 `Create(key)`, e.g. `using var gcm = AesGcm256.Create(key);` — the AES types take a
 `ReadOnlySpan<byte>`, the ChaCha and Ascon types a `byte[]`.
 
@@ -146,7 +150,15 @@ resistant), `ChaCha20Poly1305`, `XChaCha20Poly1305`, `AsconAead128`. Construct v
 (drop-in: set `Key`/`IV`, use `CreateEncryptor()`/`CreateDecryptor()`, or the type's
 `Encrypt(plaintext)`/`Decrypt(ciphertext)` convenience methods):
 `Aes128/192/256`, `Aria128/192/256`, `Camellia128/192/256`, `Kalyna128/256/512`,
-`Kuznyechik`, `Seed`, `Sm4`. Stream cipher: `ChaCha20`.
+`Kuznyechik`, `Magma`, `Seed`, `Sm4`. Stream cipher: `ChaCha20`.
+`Aes128/192/256.Create(key)` fixes the key for the instance's lifetime: `Key`, `KeySize`,
+`GenerateKey` and `SetKey` then throw, `Mode`/`Padding`/`IV` stay settable. Prefer it over
+`Create()` plus `Key = …` unless the code reads the key back.
+
+**Key wrap:** `AesKeyWrapPad(kek)` has the member names of the in-box `Aes` key wrap methods
+(`EncryptKeyWrap`/`DecryptKeyWrap`/`TryDecryptKeyWrap`, the `…Padded` variants,
+`GetKeyWrapLength`/`GetKeyWrapPaddedLength`), so `aes.Key = kek; aes.EncryptKeyWrapPadded(x)`
+ports to `using var kw = new AesKeyWrapPad(kek); kw.EncryptKeyWrapPadded(x)` on every target.
 
 **Cipher hard rules:** never reuse a `(key, nonce)` pair for AEAD; a `false`/throwing
 `Decrypt` means tampering or wrong key — discard the output, never use partial plaintext.
@@ -162,7 +174,7 @@ work it was created for.
 
 ML-KEM (FIPS 203), all three parameter sets. **`MLKem` and `MLKemAlgorithm` deliberately carry
 the same names and signatures as `System.Security.Cryptography.MLKem` / `MLKemAlgorithm` from
-.NET 10**, so porting from the in-box type is a `using` swap and nothing else:
+.NET 10**, so porting from the in-box type is a `using` swap, except for the key formats below:
 
 ```diff
 -using System.Security.Cryptography;
@@ -224,7 +236,7 @@ than an error, so never treat "decapsulation succeeded" as authentication.
 
 ML-DSA (FIPS 204, three parameter sets) and SLH-DSA (FIPS 205, all twelve). Like `.Kem`, both
 **mirror the names and signatures of `System.Security.Cryptography.MLDsa` / `SlhDsa` from
-.NET 10**, so porting is a `using` swap. `IsSupported` is always `true` — fully managed, no CNG
+.NET 10**, so porting is a `using` swap, except for the key formats. `IsSupported` is always `true` — fully managed, no CNG
 or OpenSSL dependency, works down to net462.
 
 ```csharp

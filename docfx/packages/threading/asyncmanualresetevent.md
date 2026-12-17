@@ -69,7 +69,7 @@ Asynchronously waits for the event to be signaled.
 - Otherwise the call enqueues a pooled waiter and returns a `ValueTask` that completes when `Set()` is called.
 
 **Parameters**:
-- `cancellationToken` - Optional cancellation token. If the token is already cancelled, the method returns a canceled `ValueTask`. When a waiter is queued, the token is registered and a later cancellation will complete that waiter with an `OperationCanceledException` and remove it from the internal queue.
+- `cancellationToken` - Optional cancellation token. If the token is already cancelled and the event is not set, the method returns a canceled `ValueTask`; a set event completes without observing the token (see [Already-Cancelled Tokens](index.md#already-cancelled-tokens)). When a waiter is queued, the token is registered and a later cancellation will complete that waiter with an `OperationCanceledException` and remove it from the internal queue.
 
 **Returns**: A `ValueTask` that completes when the event is signaled.
 
@@ -214,7 +214,7 @@ finally
 ## Cancellation Notes
 
 - Cancellation is supported for queued waiters. The token is only registered when the waiter is enqueued (fast-path avoids registration). When cancelled, the waiter completes with an `OperationCanceledException` and is removed from the internal queue.
-- Avoid passing cancellation tokens for hot-path uncontended waits to minimize allocation overhead from token registration. If a token is already canceled before calling `WaitAsync`, the method returns a canceled `ValueTask` (which may allocate a `Task` wrapper on some frameworks).
+- Avoid passing cancellation tokens for hot-path uncontended waits to minimize allocation overhead from token registration. If a token is already canceled before calling `WaitAsync` and the event is not set, the method returns a canceled `ValueTask` (which may allocate a `Task` wrapper on some frameworks).
 
 ## Thread Safety
 
