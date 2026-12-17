@@ -1,4 +1,4 @@
-﻿<!-- SPDX-FileCopyrightText: 2025 The Keepers of the CryptoHives -->
+﻿<!-- SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives -->
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
 
@@ -9,8 +9,6 @@
     <RootNamespace>$(AssemblyName)</RootNamespace>
     <Description>CryptoHives Security X509 Cryptography Certificates Library</Description>
     <IsPackable>true</IsPackable>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageLicenseFile></PackageLicenseFile>
     <PackageTags>$(PackageTags) Certificates</PackageTags>
     <EnablePackageValidation>false</EnablePackageValidation>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
