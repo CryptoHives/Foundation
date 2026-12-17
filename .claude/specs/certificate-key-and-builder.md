@@ -129,6 +129,11 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
 
 /// Signs a digest with a private key that this library cannot read.
 public delegate byte[] CertificateDigestSigner(ReadOnlySpan<byte> digest, CertificateSignatureAlgorithm algorithm);
+public delegate Task<byte[]> CertificateDigestSignerAsync(ReadOnlyMemory<byte> digest,
+    CertificateSignatureAlgorithm algorithm, CancellationToken cancellationToken);
+
+/// How an external signer returns an ECDSA signature: r || s, or a DER SEQUENCE { r, s }.
+public enum ECDsaSignatureFormat { Concatenated, Der }
 
 /// A private key and its public key. Abstract so that a key held elsewhere (HSM, key service)
 /// can be used by deriving from it.
@@ -145,13 +150,23 @@ public abstract class CertificateKey : IDisposable
     public static CertificateKey CreateEd25519(ReadOnlySpan<byte> seed);
     public static CertificateKey CreateEd448(ReadOnlySpan<byte> seed);
     public static CertificateKey CreateExternal(CertificatePublicKey publicKey, CertificateDigestSigner signer,
-        CertificateSignatureAlgorithm? defaultAlgorithm = null);
+        CertificateSignatureAlgorithm? defaultAlgorithm = null,
+        ECDsaSignatureFormat ecdsaFormat = ECDsaSignatureFormat.Concatenated);
+    public static CertificateKey CreateExternal(CertificatePublicKey publicKey, CertificateDigestSignerAsync signer,
+        CertificateSignatureAlgorithm? defaultAlgorithm = null,
+        ECDsaSignatureFormat ecdsaFormat = ECDsaSignatureFormat.Concatenated);
 
     public CertificatePublicKey PublicKey { get; }
     public abstract bool CanSign { get; }
     public abstract CertificateSignatureAlgorithm? DefaultSignatureAlgorithm { get; }
     public byte[] SignData(ReadOnlySpan<byte> data, CertificateSignatureAlgorithm? algorithm = null);
     protected abstract byte[] SignDataCore(ReadOnlySpan<byte> data, CertificateSignatureAlgorithm algorithm);
+
+    public virtual bool RequiresAsync { get; }          // false; true if only the async methods work
+    public Task<byte[]> SignDataAsync(ReadOnlyMemory<byte> data, CertificateSignatureAlgorithm? algorithm = null,
+        CancellationToken cancellationToken = default);
+    protected virtual Task<byte[]> SignDataCoreAsync(ReadOnlyMemory<byte> data,     // calls SignDataCore
+        CertificateSignatureAlgorithm algorithm, CancellationToken cancellationToken);
 
     public void Dispose();
     protected virtual void Dispose(bool disposing);
@@ -282,8 +297,9 @@ var ca = issuer.WithKey(key);                   // signs certificates, CRLs and 
 - The callback gets the plain digest, not a `DigestInfo`, and the algorithm, which gives the hash and the RSA
   padding. For PSS the salt length is the hash length.
 - It returns an RSA signature of the modulus length, or for ECDSA `r || s`, each padded to the length of the
-  group order in bytes, as `ECDsa.SignHash` does. We convert that to DER. A signer that returns DER has to
-  convert it first; we do not guess the format. A wrong length throws `CryptographicException`.
+  group order in bytes, as `ECDsa.SignHash` does. We convert that to DER. With `ECDsaSignatureFormat.Der` it
+  returns DER, which is checked strictly. The format is never guessed. A wrong length or format throws
+  `CryptographicException`.
 - Every signature from a callback is verified with the public key before it is used. This catches a wrong key,
   padding or format.
 - Exceptions from the callback are passed through unchanged.
@@ -291,9 +307,49 @@ var ca = issuer.WithKey(key);                   // signs certificates, CRLs and 
   `ArgumentException`.
 - Ed25519, Ed448, ML-DSA and SLH-DSA sign the whole message in certificates, not a digest, so `CreateExternal`
   throws `ArgumentException` for them. Such a key is used by deriving from `CertificateKey` and
-  implementing `SignDataCore`.
+  implementing `SignDataCore`, or `SignDataCoreAsync` for a remote service.
 - The public key comes from the certificate of the key, its SPKI, or a PEM file, so nothing is read from the
   device.
+
+### Asynchronous signers
+
+A key service signs over the network, so its callback is asynchronous:
+
+```csharp
+// client: Azure.Security.KeyVault.Keys.Cryptography.CryptographyClient; the key is an RSA key in an HSM
+using var key = CertificateKey.CreateExternal(issuer.PublicKey,
+    async (digest, algorithm, token) =>
+        (await client.SignAsync(SignatureAlgorithm.RS256, digest.ToArray(), token)).Signature,
+    CertificateSignatureAlgorithm.RsaPkcs1Sha256);
+X509Certificate leaf = await X509CertificateBuilder.ForSubject("CN=host")
+    .ValidFor(days: 47)
+    .WithDnsName("host.example")
+    .WithKey(leafKey.PublicKey)
+    .IssueFromAsync(issuer.WithKey(key), cancellationToken);
+```
+
+- `SelfSignAsync` and `IssueFromAsync` exist next to every `SelfSign` and `IssueFrom`, for certificates and
+  CRLs, and later for OCSP responses. They work with every key; local keys complete synchronously.
+- With a key that only has an asynchronous callback, `RequiresAsync` is true and the synchronous methods throw
+  `InvalidOperationException` naming the asynchronous one. We never block on a task, which can deadlock.
+- All checks and the encoding of the signed data run before the first `await`, so a builder that is changed or
+  reused meanwhile does not affect the result. Verifying the signature comes after it.
+- `ConfigureAwait(false)` throughout. The token is passed to the callback. There are no retries and no
+  timeout; those belong to the service's client.
+- `Task`, not `ValueTask`: the network call dominates, and .NET Framework needs no extra package.
+- The package has no dependency on any cloud SDK. Short examples for the services go into the documentation.
+
+What the services need, from their documentation in December 2026:
+
+| Service | Signs a digest with | ECDSA format | Whole message |
+| --- | --- | --- | --- |
+| Azure Key Vault Premium, Managed HSM | RSA PKCS#1 and PSS, P-256, P-384, P-521 | RFC 7518, `Concatenated` | Not offered |
+| AWS KMS | The same | `Der` | Ed25519, ML-DSA, up to 4096 bytes; above that ML-DSA takes the 64-byte μ |
+| Google Cloud KMS | RSA PKCS#1 and PSS, P-256, P-384; no P-521 | `Der` | Ed25519, ML-DSA, SLH-DSA, up to 64 KiB, all in software only |
+
+AWS and Google use a PSS salt of the hash length, as we do. To check for Azure. Google binds the hash and padding
+to the key, so `defaultAlgorithm` has to match it. HSMs reached through PKCS#11, such as AWS CloudHSM, use the
+synchronous callback.
 
 ### Algorithm identifier parameters
 
@@ -412,6 +468,7 @@ public interface ICertificateOptions<TStage>
 
     ICertificateIssueStage WithKey(CertificatePublicKey key);
     CertificateWithKey SelfSign(CertificateKey key);
+    Task<CertificateWithKey> SelfSignAsync(CertificateKey key, CancellationToken cancellationToken = default);
 }
 
 public interface IEndEntityStage : ICertificateOptions<IEndEntityStage>
@@ -427,6 +484,7 @@ public interface IAuthorityStage : ICertificateOptions<IAuthorityStage>
 public interface ICertificateIssueStage
 {
     X509Certificate IssueFrom(CertificateWithKey issuer);
+    Task<X509Certificate> IssueFromAsync(CertificateWithKey issuer, CancellationToken cancellationToken = default);
 }
 ```
 
@@ -665,6 +723,7 @@ public interface ICrlStage
     ICrlStage SignedWith(CertificateSignatureAlgorithm algorithm);
 
     X509Crl IssueFrom(CertificateWithKey issuer);
+    Task<X509Crl> IssueFromAsync(CertificateWithKey issuer, CancellationToken cancellationToken = default);
 }
 ```
 
@@ -750,7 +809,7 @@ was sent and the response has one, and the certificate ID must be the one asked 
   GeneralizedTime.
 - Error responses (`tryLater`, `malformedRequest` and so on) are not signed.
 - A builder can follow the CRL builder: `ValidFor`, then `Good`, `Revoked` or `Unknown` per certificate ID,
-  `WithNonce`, `SignFrom(responder)`. Where the status comes from, and the HTTP side, stay with the caller.
+  `WithNonce`, `SignFrom(responder)` and `SignFromAsync`. Where the status comes from, and the HTTP side, stay with the caller.
 
 PQC signatures make each response several kilobytes larger. This does not change the API, but is a reason to
 prefer short-lived certificates.
@@ -844,8 +903,12 @@ Tests to have, in `tests/Security/Certificates/X509`, parameterised over key typ
 - A non-exportable platform key is rejected by `Create`, and signs a certificate and a CRL through
   `CreateExternal`. Test RSA with PKCS#1 and PSS, and every EC curve, with a callback on a platform key; on
   Windows also with a non-exportable CNG key.
-- `CreateExternal`: the callback gets the expected digest; another key, a DER-encoded ECDSA signature and a
-  wrong length are rejected; an Ed25519 or PQC public key is rejected.
+- `CreateExternal`: the callback gets the expected digest; both ECDSA formats work; another key, the format that
+  was not declared and a wrong length are rejected; an Ed25519 or PQC public key is rejected.
+- Asynchronous signing, with a callback that completes later on another thread: certificates and CRLs are
+  valid; every key type works through the asynchronous methods; changing the builder while a signature is
+  pending has no effect; cancellation and exceptions reach the caller; the synchronous methods throw. No test
+  needs a cloud account.
 - Every signing key type self-signs, and issues a leaf for every key type, including ML-KEM.
 - Platform verification: certificates with RSA and ECDSA keys load in the platform's
   `X509Certificate2`, and its chain accepts a leaf under its root. PQC certificates are checked with
@@ -885,7 +948,7 @@ For the user to decide. Work can start with the proposed answer.
 | --- | --- |
 | Subject key identifier hash: SHA-1 as in RFC 5280 §4.2.1.2, or truncated SHA-256 (RFC 7093)? | Truncated SHA-256. RFC 5280 lists SHA-1 as a common method only, and the value is opaque to others |
 | RSA default: PKCS#1 v1.5 or PSS? | PKCS#1 v1.5, for compatibility. PSS through `SignedWith` |
-| Asynchronous callbacks for remote key services | Not in this version, as `SelfSign` and `IssueFrom` are synchronous. It would need `IssueFromAsync` and the like, which can be added without changing the rest |
+| ML-DSA keys in AWS KMS for data over 4096 bytes, such as CRLs | Later. Needs a public method that computes μ (FIPS 204), next to the deferred `SignMu` and `VerifyMu` |
 | Managed RSA key generation (FIPS 186-5 Appendix A.1) | Not in this version. It would remove the last platform algorithm, but needs its own review |
 | Should the CRL builder accept a delegated CRL issuer and indirect CRLs in the first version? | Yes in the decoder, as ignoring them gives wrong answers. In the builder only if it stays small |
 | Short-lived profile: add "no revocation available" by default? | No. The caller opts in, as clients may not know it yet |
