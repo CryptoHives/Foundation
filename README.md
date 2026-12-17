@@ -214,7 +214,7 @@ Development may use AI-assisted tooling; no guarantee of clean-room provenance i
 - Performance and memory usage are benchmarked against reference implementations, not just asserted.
 
 ### 🛡️ Secure development policy
-- Implementations are written directly from public specifications (NIST, RFC, ISO) rather than ported from other codebases.
+- Implementations are written from public specifications (NIST, RFC, ISO). The few routines based on existing open-source code are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 - Every algorithm is checked against official test vectors from its specification.
 - Reviews include validation against independent reference implementations.
 - Public APIs and anything touching the network are treated as hostile-input surfaces by default.
@@ -338,7 +338,7 @@ Source files carry the following SPDX header by default:
 // SPDX-License-Identifier: MIT OR Apache-2.0
 ```
 
-Third-party code keeps its own license and copyright notice, as listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). This applies to the test-only reference implementation `AsyncKeyedLock{TKey}` under `tests/Threading/Async/RefImpl/`, which is not part of any NuGet package.
+Third-party code keeps its own license and copyright notice, as listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). In the NuGet packages this applies only to parts of the GHASH, Poly1305, Kalyna, MGM and BLAKE3 code in `CryptoHives.Foundation.Security.Cryptography`, and that package includes the notices file. The other entries cover test code and test vectors, which are not part of any NuGet package.
 
 ### 🔀 Choosing a license
 

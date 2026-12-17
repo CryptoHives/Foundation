@@ -1,5 +1,9 @@
-﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
-// SPDX-License-Identifier: MIT
+﻿// SPDX-FileCopyrightText: 2012 Microsoft Corporation
+// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
+// SPDX-License-Identifier: NOASSERTION
+//
+// Based on code by Stephen Toub, published without a stated license.
+// See THIRD-PARTY-NOTICES.txt in the repository root. Test-only, never packaged.
 
 namespace Threading.Tests.Async.RefImpl;
 
@@ -11,7 +15,7 @@ using System.Threading.Tasks;
 
 /// <summary>
 /// An async version of <see cref="AutoResetEvent"/> based on
-/// https://devblogs.microsoft.com/pfxteam/building-async-coordination-primitives-part-2-asyncautoresetevent/.
+/// https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-2-asyncautoresetevent/.
 /// </summary>
 /// <remarks>
 /// A reference implementation that uses TaskCompletionSource and Task.

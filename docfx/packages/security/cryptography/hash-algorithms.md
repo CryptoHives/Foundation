@@ -744,8 +744,10 @@ blake3Kdf.TryComputeHash(inputKeyMaterial, derivedKey, out _);
 > and Blake3.Managed's recent performance write-up in particular, showed where this implementation
 > could improve and prompted another optimisation pass. The resulting ideas, such as the
 > phase-interleaved "stepped" rounds Blake3.Managed documents for its kernels, were reimplemented
-> here and kept where our own benchmarks confirmed them. The implementations are independent, and all
-> of them are competitive with one another; the [benchmark pages](benchmarks.md) show how they compare.
+> here and kept where our own benchmarks confirmed them. The SIMD matrix
+> transposes are based on the reference C code and Blake3.NET, as listed in
+> [THIRD-PARTY-NOTICES.txt](https://github.com/CryptoHives/Foundation/blob/main/THIRD-PARTY-NOTICES.txt).
+> All of these implementations are competitive with one another; the [benchmark pages](benchmarks.md) show how they compare.
 
 ---
 

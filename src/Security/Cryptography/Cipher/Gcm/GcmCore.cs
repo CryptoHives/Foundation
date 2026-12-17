@@ -1149,7 +1149,8 @@ internal struct GcmCore
     /// modulo the GCM polynomial x^128 + x^7 + x^2 + x + 1, including the left-shift-by-1
     /// correction for reflected bit order. Uses 2 PCLMULQDQ instructions instead of 26
     /// shift/XOR operations.
-    /// Based on SymCrypt's MODREDUCE (ghash_definitions.h).
+    /// Based on MODREDUCE from Microsoft SymCrypt (lib/ghash_definitions.h, MIT license),
+    /// see THIRD-PARTY-NOTICES.txt.
     /// </remarks>
     /// <param name="rl">Low 128 bits of the carryless product.</param>
     /// <param name="rm">Middle 128 bits (cross-terms, A0·B1 ⊕ A1·B0).</param>
@@ -1223,6 +1224,7 @@ internal struct GcmCore
     /// Equivalent to <see cref="ModReduceClmul"/> but using ARM PMULL instructions
     /// for the reduction multiply steps. The algorithm is identical: fold lo→mid→hi
     /// through the GCM reduction polynomial with reflected bit correction.
+    /// Based on the ARM64 MODREDUCE from Microsoft SymCrypt, see THIRD-PARTY-NOTICES.txt.
     /// </remarks>
     /// <param name="rl">Low 128 bits of the carryless product.</param>
     /// <param name="rm">Middle 128 bits (cross-terms).</param>

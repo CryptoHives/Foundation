@@ -1,5 +1,9 @@
-﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
-// SPDX-License-Identifier: MIT
+﻿// SPDX-FileCopyrightText: 2012 Microsoft Corporation
+// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
+// SPDX-License-Identifier: NOASSERTION
+//
+// Based on code by Stephen Toub, published without a stated license.
+// See THIRD-PARTY-NOTICES.txt in the repository root. Test-only, never packaged.
 
 #pragma warning disable CA1034 // Nested types should not be visible
 #pragma warning disable CA1815 // Override equals and operator equals on value types
