@@ -338,7 +338,7 @@ Source files carry the following SPDX header by default:
 // SPDX-License-Identifier: MIT OR Apache-2.0
 ```
 
-Third-party code keeps its own license and copyright notice, as listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). In the NuGet packages this applies only to parts of the GHASH, Poly1305, Kalyna, MGM and BLAKE3 code in `CryptoHives.Foundation.Security.Cryptography`, and that package includes the notices file. The other entries cover test code and test vectors, which are not part of any NuGet package.
+Third-party code keeps its own license and copyright notice, as listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ### 🔀 Choosing a license
 
