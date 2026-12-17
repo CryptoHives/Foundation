@@ -112,8 +112,8 @@ public sealed class OcspSingleResponse
 /// <remarks>
 /// <para>
 /// Use <see cref="Decode"/> to parse a DER-encoded OCSP response received from an
-/// OCSP responder. The <see cref="VerifySignature"/> method validates the response
-/// signature using the issuer certificate or an embedded responder certificate.
+/// OCSP responder. The <see cref="VerifySignature"/> method checks that the response was
+/// signed by the issuer, or by a responder that the issuer has authorized.
 /// </para>
 /// </remarks>
 public sealed class OcspResponse
@@ -244,17 +244,18 @@ public sealed class OcspResponse
     }
 
     /// <summary>
-    /// Verifies the response signature using the issuer certificate.
+    /// Verifies that the response was signed by the issuer or by a responder it has authorized.
     /// </summary>
-    /// <param name="issuerCert">The issuer certificate containing the signing public key.</param>
-    /// <returns><c>true</c> if the signature is valid; otherwise, <c>false</c>.</returns>
+    /// <param name="issuerCert">The trusted certificate of the CA that issued the certificate in question.</param>
+    /// <param name="time">The time at which a responder certificate must be valid. If <c>null</c>, uses <see cref="DateTimeOffset.UtcNow"/>.</param>
+    /// <returns><c>true</c> if the signature is valid and the signer is authorized; otherwise, <c>false</c>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="issuerCert"/> is <c>null</c>.</exception>
     /// <remarks>
-    /// If the response contains embedded responder certificates, the method first
-    /// attempts verification with the issuer certificate directly, then falls back
-    /// to trying each embedded certificate.
+    /// An embedded certificate is accepted as the signer only if <paramref name="issuerCert"/> issued it
+    /// directly for OCSP signing (RFC 6960 §4.2.2.2). The caller still has to check the certificate
+    /// identifier, the update times, the nonce and whether the responder certificate is revoked.
     /// </remarks>
-    public bool VerifySignature(X509Certificate issuerCert)
+    public bool VerifySignature(X509Certificate issuerCert, DateTimeOffset? time = null)
     {
         if (issuerCert is null) throw new ArgumentNullException(nameof(issuerCert));
         if (TbsResponseDataDer is null || SignatureValue is null || SignatureAlgorithmOid is null)
@@ -267,12 +268,13 @@ public sealed class OcspResponse
             return true;
         }
 
-        // Try embedded responder certs
         if (ResponderCerts is not null)
         {
+            DateTimeOffset checkTime = time ?? DateTimeOffset.UtcNow;
             foreach (var cert in ResponderCerts)
             {
-                if (VerifyWithPublicKey(TbsResponseDataDer, SignatureValue, SignatureAlgorithmOid, cert.SubjectPublicKeyInfoDer))
+                if (IsAuthorizedResponder(cert, issuerCert, checkTime) &&
+                    VerifyWithPublicKey(TbsResponseDataDer, SignatureValue, SignatureAlgorithmOid, cert.SubjectPublicKeyInfoDer))
                 {
                     return true;
                 }
@@ -280,6 +282,51 @@ public sealed class OcspResponse
         }
 
         return false;
+    }
+
+    private static bool IsAuthorizedResponder(X509Certificate cert, X509Certificate issuerCert, DateTimeOffset time)
+    {
+        return time >= cert.NotBefore
+            && time <= cert.NotAfter
+            && cert.Issuer.Equals(issuerCert.Subject)
+            && HasResponderExtensions(cert.Extensions)
+            && X509CertificateValidator.VerifySignature(cert, issuerCert);
+    }
+
+    private static bool HasResponderExtensions(X509ExtensionCollection extensions)
+    {
+        foreach (X509Extension extension in extensions)
+        {
+            if (extension.Critical && extension.Oid is not (
+                X509ExtensionCollection.OidBasicConstraints or
+                X509ExtensionCollection.OidKeyUsage or
+                X509ExtensionCollection.OidExtendedKeyUsage or
+                X509ExtensionCollection.OidOcspNoCheck))
+            {
+                return false;
+            }
+        }
+
+        X509Extension? extendedKeyUsage = extensions.GetExtension(X509ExtensionCollection.OidExtendedKeyUsage);
+        if (extendedKeyUsage is null)
+        {
+            return false;
+        }
+
+        X509Extension? keyUsage = extensions.GetExtension(X509ExtensionCollection.OidKeyUsage);
+        try
+        {
+            // anyExtendedKeyUsage is not enough: RFC 6960 requires the OCSP signing usage itself.
+            return ExtensionParsers.ExtendedKeyUsage.Parse(extendedKeyUsage.Value)
+                    .Contains(ExtensionParsers.ExtendedKeyUsage.OidOcspSigning)
+                && (keyUsage is null ||
+                    (ExtensionParsers.KeyUsage.Parse(keyUsage.Value) &
+                        (KeyUsage.DigitalSignature | KeyUsage.NonRepudiation)) != 0);
+        }
+        catch (AsnContentException)
+        {
+            return false;
+        }
     }
 
     private static OcspResponse DecodeBasicOcspResponse(byte[] der, OcspResponseStatus status)

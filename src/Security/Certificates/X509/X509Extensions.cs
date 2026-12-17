@@ -335,6 +335,9 @@ public static class ExtensionParsers
         /// <summary>OID for time stamping.</summary>
         public const string OidTimeStamping = "1.3.6.1.5.5.7.3.8";
 
+        /// <summary>OID for signing OCSP responses.</summary>
+        public const string OidOcspSigning = "1.3.6.1.5.5.7.3.9";
+
         /// <summary>
         /// Parses an Extended Key Usage extension value.
         /// </summary>

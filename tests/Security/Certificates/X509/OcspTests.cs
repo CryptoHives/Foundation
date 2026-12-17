@@ -266,6 +266,154 @@ public class OcspTests
         Assert.That(response.VerifySignature(otherCert), Is.False);
     }
 
+    [Test]
+    public void ResponseSignedByDelegatedResponderVerifies()
+    {
+        using var caRsa = RSA.Create(2048);
+        using var responderRsa = RSA.Create(2048);
+        var (caCert, caName) = CreateCa(caRsa);
+        var responder = CreateResponder(responderRsa, caRsa, caName);
+
+        var response = CreateResponseWithEmbeddedCert(caRsa, caCert, responderRsa, responder);
+
+        Assert.That(response.VerifySignature(caCert), Is.True);
+    }
+
+    [Test]
+    public void ResponseSignedBySelfSignedEmbeddedCertIsRejected([Values] bool usesCaName)
+    {
+        using var caRsa = RSA.Create(2048);
+        using var attackerRsa = RSA.Create(2048);
+        var (caCert, caName) = CreateCa(caRsa);
+        using var attackerKey = ExportKey(attackerRsa);
+        var attacker = ResponderBuilder(attackerRsa)
+            .SetSubject(usesCaName ? caName : X509Name.FromString("CN=Unrelated"))
+            .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidOcspSigning)
+            .BuildSelfSigned(attackerKey);
+
+        var response = CreateResponseWithEmbeddedCert(caRsa, caCert, attackerRsa, attacker);
+
+        Assert.That(response.VerifySignature(caCert), Is.False);
+    }
+
+    [Test]
+    public void ResponseSignedByResponderOfAnotherCaIsRejected([Values] bool usesCaName)
+    {
+        using var caRsa = RSA.Create(2048);
+        using var otherCaRsa = RSA.Create(2048);
+        using var responderRsa = RSA.Create(2048);
+        var (caCert, caName) = CreateCa(caRsa);
+        var responder = CreateResponder(
+            responderRsa, otherCaRsa, usesCaName ? caName : X509Name.FromString("CN=Other CA"));
+
+        var response = CreateResponseWithEmbeddedCert(caRsa, caCert, responderRsa, responder);
+
+        Assert.That(response.VerifySignature(caCert), Is.False);
+    }
+
+    [Test]
+    public void ResponseSignedByCertIssuedUnderAnotherIssuerNameIsRejected()
+    {
+        using var caRsa = RSA.Create(2048);
+        using var responderRsa = RSA.Create(2048);
+        var (caCert, _) = CreateCa(caRsa);
+        var responder = CreateResponder(responderRsa, caRsa, X509Name.FromString("CN=Other CA"));
+
+        var response = CreateResponseWithEmbeddedCert(caRsa, caCert, responderRsa, responder);
+
+        Assert.That(response.VerifySignature(caCert), Is.False);
+    }
+
+    [TestCase(null)]
+    [TestCase(ExtensionParsers.ExtendedKeyUsage.OidServerAuth)]
+    [TestCase("2.5.29.37.0", Description = "anyExtendedKeyUsage")]
+    public void ResponseSignedByCertWithoutOcspSigningUsageIsRejected(string? extendedKeyUsage)
+    {
+        using var caRsa = RSA.Create(2048);
+        using var leafRsa = RSA.Create(2048);
+        var (caCert, caName) = CreateCa(caRsa);
+        using var caKey = ExportKey(caRsa);
+        var builder = ResponderBuilder(leafRsa);
+        if (extendedKeyUsage is not null)
+        {
+            builder.AddExtendedKeyUsage(extendedKeyUsage);
+        }
+
+        var response = CreateResponseWithEmbeddedCert(
+            caRsa, caCert, leafRsa, builder.BuildSignedRsa(caKey, caName));
+
+        Assert.That(response.VerifySignature(caCert), Is.False);
+    }
+
+    [Test]
+    public void ResponseSignedByResponderWithMalformedExtendedKeyUsageIsRejected()
+    {
+        using var caRsa = RSA.Create(2048);
+        using var responderRsa = RSA.Create(2048);
+        var (caCert, caName) = CreateCa(caRsa);
+        using var caKey = ExportKey(caRsa);
+        var responder = ResponderBuilder(responderRsa)
+            .AddExtension(X509ExtensionCollection.OidExtendedKeyUsage, false, [0x30, 0x05, 0x06])
+            .BuildSignedRsa(caKey, caName);
+
+        var response = CreateResponseWithEmbeddedCert(caRsa, caCert, responderRsa, responder);
+
+        Assert.That(response.VerifySignature(caCert), Is.False);
+    }
+
+    [TestCase(KeyUsage.DigitalSignature, true)]
+    [TestCase(KeyUsage.NonRepudiation, true)]
+    [TestCase(KeyUsage.KeyEncipherment, false)]
+    public void ResponderKeyUsageMustAllowSigning(KeyUsage usage, bool expected)
+    {
+        using var caRsa = RSA.Create(2048);
+        using var responderRsa = RSA.Create(2048);
+        var (caCert, caName) = CreateCa(caRsa);
+        using var caKey = ExportKey(caRsa);
+        var responder = ResponderBuilder(responderRsa)
+            .AddKeyUsage(usage)
+            .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidOcspSigning)
+            .BuildSignedRsa(caKey, caName);
+
+        var response = CreateResponseWithEmbeddedCert(caRsa, caCert, responderRsa, responder);
+
+        Assert.That(response.VerifySignature(caCert), Is.EqualTo(expected));
+    }
+
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public void ResponderWithUnknownExtensionIsRejectedOnlyIfCritical(bool critical, bool expected)
+    {
+        using var caRsa = RSA.Create(2048);
+        using var responderRsa = RSA.Create(2048);
+        var (caCert, caName) = CreateCa(caRsa);
+        using var caKey = ExportKey(caRsa);
+        var responder = ResponderBuilder(responderRsa)
+            .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidOcspSigning)
+            .AddExtension("1.3.6.1.4.1.99999.1", critical, [0x05, 0x00])
+            .BuildSignedRsa(caKey, caName);
+
+        var response = CreateResponseWithEmbeddedCert(caRsa, caCert, responderRsa, responder);
+
+        Assert.That(response.VerifySignature(caCert), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void ResponderMustBeValidAtTheTimeOfChecking()
+    {
+        using var caRsa = RSA.Create(2048);
+        using var responderRsa = RSA.Create(2048);
+        var (caCert, caName) = CreateCa(caRsa);
+        var responder = CreateResponder(responderRsa, caRsa, caName);
+
+        var response = CreateResponseWithEmbeddedCert(caRsa, caCert, responderRsa, responder);
+
+        Assert.That(response.VerifySignature(caCert, responder.NotBefore), Is.True);
+        Assert.That(response.VerifySignature(caCert, responder.NotAfter), Is.True);
+        Assert.That(response.VerifySignature(caCert, responder.NotBefore.AddSeconds(-1)), Is.False);
+        Assert.That(response.VerifySignature(caCert, responder.NotAfter.AddSeconds(1)), Is.False);
+    }
+
     // ========================================================================
     // FindResponse matches CertId
     // ========================================================================
@@ -341,6 +489,37 @@ public class OcspTests
             .BuildSignedRsa(caKey, caName);
     }
 
+    private static X509CertificateBuilder ResponderBuilder(RSA responderRsa)
+    {
+        using var key = ExportKey(responderRsa);
+        return new X509CertificateBuilder()
+            .SetSubject(X509Name.FromString("CN=OCSP Responder"))
+            .SetSerialNumber(2L)
+            .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30))
+            .SetPublicKey(key);
+    }
+
+    private static X509Certificate CreateResponder(RSA responderRsa, RSA issuerRsa, X509Name issuerName)
+    {
+        using var issuerKey = ExportKey(issuerRsa);
+        return ResponderBuilder(responderRsa)
+            .AddKeyUsage(KeyUsage.DigitalSignature)
+            .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidOcspSigning)
+            .AddOcspNoCheck()
+            .BuildSignedRsa(issuerKey, issuerName);
+    }
+
+    private static OcspResponse CreateResponseWithEmbeddedCert(
+        RSA caRsa, X509Certificate caCert, RSA signerRsa, X509Certificate embeddedCert)
+    {
+        var certId = OcspCertId.Create(CreateLeaf(caRsa, caCert.Subject), caCert);
+        var now = TruncateToSeconds(DateTimeOffset.UtcNow);
+
+        using var signerKey = ExportKey(signerRsa);
+        return OcspResponse.Decode(BuildMockOcspResponse(
+            signerKey, certId, OcspCertStatus.Good, now, now.AddDays(7), embeddedCert: embeddedCert));
+    }
+
     private static DateTimeOffset TruncateToSeconds(DateTimeOffset dt) =>
         new(dt.Year, dt.Month, dt.Day, dt.Hour, dt.Minute, dt.Second, dt.Offset);
 
@@ -354,7 +533,8 @@ public class OcspTests
         DateTimeOffset thisUpdate,
         DateTimeOffset? nextUpdate,
         DateTimeOffset? revocationTime = null,
-        int? revocationReason = null)
+        int? revocationReason = null,
+        X509Certificate? embeddedCert = null)
     {
         // Build ResponseData (TBS)
         byte[] tbsResponseData = BuildResponseData(
@@ -366,7 +546,7 @@ public class OcspTests
         using var rsa = new RsaCipher(signingKey);
         byte[] signature = rsa.SignPkcs1(hash, "SHA256");
 
-        return EncodeFullOcspResponse(tbsResponseData, sigAlgOid, signature);
+        return EncodeFullOcspResponse(tbsResponseData, sigAlgOid, signature, embeddedCert);
     }
 
     /// <summary>
@@ -480,7 +660,7 @@ public class OcspTests
         writer.PopSequence(); // SingleResponse
     }
 
-    private static byte[] EncodeFullOcspResponse(byte[] tbsResponseData, string sigAlgOid, byte[] signature)
+    private static byte[] EncodeFullOcspResponse(byte[] tbsResponseData, string sigAlgOid, byte[] signature, X509Certificate? embeddedCert = null)
     {
         // BasicOCSPResponse
         var basicWriter = new AsnWriter(AsnEncodingRules.DER);
@@ -493,6 +673,16 @@ public class OcspTests
         basicWriter.PopSequence();
         // signature BIT STRING
         basicWriter.WriteBitString(signature);
+        if (embeddedCert is not null)
+        {
+            // certs [0] EXPLICIT SEQUENCE OF Certificate
+            var certsTag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
+            basicWriter.PushSequence(certsTag);
+            basicWriter.PushSequence();
+            basicWriter.WriteEncodedValue(embeddedCert.RawDer);
+            basicWriter.PopSequence();
+            basicWriter.PopSequence(certsTag);
+        }
         basicWriter.PopSequence();
         byte[] basicDer = basicWriter.Encode();
 
