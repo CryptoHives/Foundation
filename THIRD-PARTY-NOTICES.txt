@@ -1,0 +1,291 @@
+Third-party notices
+
+This repository contains code and data from the third parties listed below. They
+stay under their own terms. The first part covers code that is compiled into the
+CryptoHives.Foundation.Security.Cryptography package, the second part covers test
+code and test vectors that are not part of any NuGet package.
+
+==============================================================================
+Part 1: Included in CryptoHives.Foundation.Security.Cryptography
+==============================================================================
+
+------------------------------------------------------------------------------
+SymCrypt
+https://github.com/microsoft/SymCrypt
+
+Used in: src/Security/Cryptography/Cipher/Gcm/GcmCore.cs (GHASH reduction, based
+on MODREDUCE in lib/ghash_definitions.h, translated to C# and modified)
+------------------------------------------------------------------------------
+
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+poly1305-donna
+https://github.com/floodyberry/poly1305-donna
+
+Used in: src/Security/Cryptography/Cipher/ChaCha/Poly1305Core.cs (based on
+poly1305-donna-32.h and poly1305-donna-64.h, translated to C# and modified)
+------------------------------------------------------------------------------
+
+By Andrew Moon (floodyberry). Offered by its author as "MIT or PUBLIC DOMAIN" and
+used here under the public domain option.
+
+------------------------------------------------------------------------------
+Bouncy Castle for C#
+https://github.com/bcgit/bc-csharp
+
+Used in: src/Security/Cryptography/Cipher/Kalyna/KalynaCore.cs (row shifts and
+column mixing, based on Dstu7624Engine.cs, modified)
+------------------------------------------------------------------------------
+
+MIT License (https://opensource.org/licenses/MIT)
+
+Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org).
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sub license, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions: The above copyright notice and this
+permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+BearSSL
+https://bearssl.org/
+
+Used in: src/Security/Cryptography/Cipher/Mgm/CarrylessMultiplier.cs (scalar
+carry-less multiply, based on bmul64 in src/hash/ghash_ctmul64.c, translated to
+C# and modified)
+------------------------------------------------------------------------------
+
+Copyright (c) 2016 Thomas Pornin <pornin@bolet.org>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
+BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+BLAKE3
+https://github.com/BLAKE3-team/BLAKE3
+
+Used in: src/Security/Cryptography/Hash/Blake/Blake3State.Avx2.cs and
+Blake3State.Avx512.cs (matrix transposes, based on transpose_vecs in
+src/rust_avx2.rs and c/blake3_avx2.c, and on transpose_vecs_512 in
+c/blake3_avx512.c, translated to C# and modified)
+------------------------------------------------------------------------------
+
+By the BLAKE3 team. Offered by its authors under CC0 1.0 or the Apache License 2.0,
+among others, and used here under CC0 1.0.
+
+------------------------------------------------------------------------------
+Blake3.NET
+https://github.com/xoofx/Blake3.NET
+
+Used in: src/Security/Cryptography/Hash/Blake/Blake3State.Avx512.cs (the 16x16
+transpose closely matches the C# version in Blake3ManagedCore.Avx512.cs)
+------------------------------------------------------------------------------
+
+Copyright (c) 2020, Alexandre Mutel
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification
+, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+Part 2: Test-only, not part of any NuGet package
+==============================================================================
+
+------------------------------------------------------------------------------
+AsyncKeyedLockBenchmarks
+https://github.com/MarkCiliaVincenti/AsyncKeyedLockBenchmarks
+
+Used in: tests/Threading/Async/RefImpl/AsyncKeyedLock{TKey}.cs (modified)
+Test-only, not part of any NuGet package.
+------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2022 Mark Cilia Vincenti
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+Building Async Coordination Primitives, by Stephen Toub (Microsoft), 2012
+
+Used in (modified), with the post each file is based on:
+
+  tests/Threading/Async/RefImpl/AsyncManualResetEvent.cs
+  Part 1: AsyncManualResetEvent (Feb 11, 2012)
+  https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-1-asyncmanualresetevent/
+
+  tests/Threading/Async/RefImpl/AsyncAutoResetEvent.cs
+  Part 2: AsyncAutoResetEvent (Feb 11, 2012)
+  https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-2-asyncautoresetevent/
+
+  tests/Threading/Async/RefImpl/AsyncCountdownEvent.cs
+  Part 3: AsyncCountdownEvent (Feb 11, 2012)
+  https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-3-asynccountdownevent/
+
+  tests/Threading/Async/RefImpl/AsyncBarrier.cs
+  Part 4: AsyncBarrier (Feb 11, 2012)
+  https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-4-asyncbarrier/
+
+  tests/Threading/Async/RefImpl/AsyncSemaphore.cs
+  Part 5: AsyncSemaphore (Feb 12, 2012)
+  https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-5-asyncsemaphore/
+
+  tests/Threading/Async/RefImpl/AsyncLock.cs
+  Part 6: AsyncLock (Feb 12, 2012)
+  https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-6-asynclock/
+
+  tests/Threading/Async/RefImpl/AsyncReaderWriterLock.cs
+  Part 7: AsyncReaderWriterLock (Feb 12, 2012)
+  https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-7-asyncreaderwriterlock/
+------------------------------------------------------------------------------
+
+The blog links to the Microsoft Terms of Use and grants no separate license for the
+code samples. The project's own license does not extend to the code taken from them.
+Terms: https://www.microsoft.com/en-us/legal/terms-of-use
+
+------------------------------------------------------------------------------
+cs-reentrant-async-lock
+https://github.com/matthew-a-thomas/cs-reentrant-async-lock
+
+Used in: tests/Threading/Async/Pooled/AsyncReentrantLock/AsyncReentrantLockTests.cs
+(one test, adapted from the README sample)
+------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2022 Matthew Thomas
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+NIST ACVP-Server
+https://github.com/usnistgov/ACVP-Server
+
+Used in: tests/Security/Cryptography/TestData/*-acvp-*.json.gz
+The National Institute of Standards and Technology (NIST) is the source of these
+test vectors. Modified by The Keepers of the CryptoHives in 2026: a subset of the
+upstream vectors was selected and recompressed by scripts/fetch-*-acvp-vectors.py.
+------------------------------------------------------------------------------
+
+NIST-developed software is provided by NIST as a public service. You may use,
+copy, and distribute copies of the software in any medium, provided that you
+keep intact this entire notice. You may improve, modify, and create derivative
+works of the software or any portion of the software, and you may copy and
+distribute such modifications or works. Modified works should carry a notice
+stating that you changed the software and should note the date and nature of
+any such change. Please explicitly acknowledge the National Institute of
+Standards and Technology as the source of the software.
+
+NIST-developed software is expressly provided "AS IS." NIST MAKES NO WARRANTY
+OF ANY KIND, EXPRESS, IMPLIED, IN FACT, OR ARISING BY OPERATION OF LAW,
+INCLUDING, WITHOUT LIMITATION, THE IMPLIED WARRANTY OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, AND DATA ACCURACY. NIST
+NEITHER REPRESENTS NOR WARRANTS THAT THE OPERATION OF THE SOFTWARE WILL BE
+UNINTERRUPTED OR ERROR-FREE, OR THAT ANY DEFECTS WILL BE CORRECTED. NIST DOES
+NOT WARRANT OR MAKE ANY REPRESENTATIONS REGARDING THE USE OF THE SOFTWARE OR
+THE RESULTS THEREOF, INCLUDING BUT NOT LIMITED TO THE CORRECTNESS, ACCURACY,
+RELIABILITY, OR USEFULNESS OF THE SOFTWARE.
+
+You are solely responsible for determining the appropriateness of using and
+distributing the software and you assume all risks associated with its use,
+including but not limited to the risks and costs of program errors, compliance
+with applicable laws, damage to or loss of data, programs or equipment, and
+the unavailability or interruption of operation. This software is not intended
+to be used in any situation where a failure could cause risk of injury or
+damage to property. The software developed by NIST employees is not subject to
+copyright protection within the United States.

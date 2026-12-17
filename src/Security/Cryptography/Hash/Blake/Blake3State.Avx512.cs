@@ -650,6 +650,7 @@ internal unsafe partial struct Blake3State
     /// (0x88 = even 128-bit lanes, 0xDD = odd lanes) to recombine lanes across
     /// the 4-lane 512-bit registers. Intermediate names track source rows
     /// (letters a–p) and the column each lane group carries.
+    /// Based on the BLAKE3 C implementation and Blake3.NET, see THIRD-PARTY-NOTICES.txt.
     /// </remarks>
     [SkipLocalsInit]
     [MethodImpl(MethodImplOptionsEx.OptimizedLoop)]

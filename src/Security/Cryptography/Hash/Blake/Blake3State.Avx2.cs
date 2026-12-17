@@ -1031,6 +1031,7 @@ internal unsafe partial struct Blake3State
     /// intermediate names track which source rows (letters) and columns
     /// (digits) each vector holds; the final <c>Permute2x128</c> pass
     /// recombines the half-lanes into fully transposed rows.
+    /// Based on the BLAKE3 C implementation, see THIRD-PARTY-NOTICES.txt.
     /// </remarks>
     [SkipLocalsInit]
     [MethodImpl(MethodImplOptionsEx.HotPath)]

@@ -1,10 +1,12 @@
-﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
+﻿// SPDX-FileCopyrightText: 2022 Mark Cilia Vincenti
+// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT
 //
 // Reference implementation: TheodorZoulias.cs from the AsyncKeyedLock benchmark suite,
 // https://github.com/MarkCiliaVincenti/AsyncKeyedLockBenchmarks/blob/master/AsyncKeyedLockBenchmarks/TheodorZoulias.cs
 //
 //     MIT License - Copyright (c) 2022 Mark Cilia Vincenti
+//     The full license text is in THIRD-PARTY-NOTICES.txt in the repository root.
 //
 // Upstream is in turn Theodor Zoulias's refinement of the "AsyncDuplicateLock" pattern from
 // https://stackoverflow.com/questions/31138179/asynchronous-locking-based-on-a-key. It is the

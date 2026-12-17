@@ -213,10 +213,11 @@ public void DoWorkIfIdle()
 
 ## How It's Built
 
-- **Specification-first cryptography.** Implementations are written directly from public
-  specifications (NIST, RFC, ISO) rather than ported from other codebases, and every algorithm is
-  checked against the official test vectors from its specification, then cross-validated against
-  independent reference implementations.
+- **Specification-first cryptography.** Implementations are written from public
+  specifications (NIST, RFC, ISO), with the few routines based on existing open-source code listed
+  in [THIRD-PARTY-NOTICES.txt](https://github.com/CryptoHives/Foundation/blob/main/THIRD-PARTY-NOTICES.txt).
+  Every algorithm is checked against the official test vectors from its specification, then
+  cross-validated against independent reference implementations.
 - **No steady-state allocations.** Every package targets high throughput with no per-operation
   heap allocations, for both transformation pipelines and cryptographic workloads.
 - **SIMD with a scalar fallback.** Where it helps, algorithms use managed hardware intrinsics
