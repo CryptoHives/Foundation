@@ -83,7 +83,7 @@ blake3.TryComputeHash(data, longHash, out _);
 
 ### Development Policy
 
-- Implementations are written from official public specifications (NIST, RFC, ISO), not ported from other codebases.
+- Implementations are written from official public specifications (NIST, RFC, ISO). The few routines based on existing open-source code are listed in [THIRD-PARTY-NOTICES.txt](https://github.com/CryptoHives/Foundation/blob/main/THIRD-PARTY-NOTICES.txt).
 - Some development uses AI-assisted tooling — clean-room provenance isn't claimed for every line.
 - Every algorithm is checked against official test vectors from its specification.
 - Reviews include validation against independent reference implementations.
