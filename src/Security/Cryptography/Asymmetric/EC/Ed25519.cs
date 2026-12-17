@@ -3,9 +3,8 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
-using System;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
-
+using System;
 using ManagedSha512 = CryptoHives.Foundation.Security.Cryptography.Hash.SHA512;
 
 /// <summary>

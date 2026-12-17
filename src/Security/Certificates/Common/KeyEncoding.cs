@@ -3,13 +3,13 @@
 
 namespace CryptoHives.Foundation.Security.Certificates;
 
-using System;
-using System.Formats.Asn1;
-using System.Security.Cryptography;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using CryptoHives.Foundation.Security.Cryptography.Cipher;
 using CryptoHives.Foundation.Security.Cryptography.Kdf;
 using CryptoHives.Foundation.Security.Cryptography.Mac;
+using System;
+using System.Formats.Asn1;
+using System.Security.Cryptography;
 using CH = CryptoHives.Foundation.Security.Cryptography;
 
 /// <summary>
@@ -193,7 +193,10 @@ internal static class KeyEncoding
             var pubReader = seq.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 1));
             byte[] pubPoint = pubReader.ReadBitString(out int unusedBits);
             if (unusedBits != 0 || pubPoint.Length < 3 || pubPoint[0] != 0x04)
+            {
                 throw new CryptographicException("Invalid or unsupported EC public key format.");
+            }
+
             int coordLen = (pubPoint.Length - 1) / 2;
             qx = new byte[coordLen];
             Buffer.BlockCopy(pubPoint, 1, qx, 0, coordLen);
@@ -480,8 +483,7 @@ internal static class KeyEncoding
         DecodeEncryptedPrivateKeyInfo(source, out byte[] salt, out int iterations,
             out string prfOid, out int keyLength, out string encOid, out byte[] iv, out byte[] encryptedData);
 
-        HmacFactory hmacFactory = prfOid switch
-        {
+        HmacFactory hmacFactory = prfOid switch {
             OidHmacWithSha256 => key => new HmacSha256(key),
 #pragma warning disable CS0618 // HmacSha1 is obsolete but needed for legacy PKCS#8 import
             OidHmacWithSha1 => key => new HmacSha1(key),
@@ -489,15 +491,16 @@ internal static class KeyEncoding
             _ => throw new CryptographicException($"Unsupported PRF OID: {prfOid}"),
         };
 
-        int derivedKeyLen = encOid switch
-        {
+        int derivedKeyLen = encOid switch {
             OidAes256Cbc => 32,
             OidAes128Cbc => 16,
             _ => throw new CryptographicException($"Unsupported encryption OID: {encOid}"),
         };
 
         if (keyLength > 0 && keyLength != derivedKeyLen)
+        {
             throw new CryptographicException("PBKDF2 key length does not match cipher requirement.");
+        }
 
         byte[] derivedKey = new byte[derivedKeyLen];
         Pbkdf2.DeriveKey(hmacFactory, password, salt, iterations, derivedKey);
@@ -580,9 +583,13 @@ internal static class KeyEncoding
         writer.WriteObjectIdentifier(algorithmOid);
 
         if (curveOid is not null)
+        {
             writer.WriteObjectIdentifier(curveOid);
+        }
         else if (algorithmOid == OidRsa)
+        {
             writer.WriteNull();
+        }
 
         writer.PopSequence();
     }
@@ -598,9 +605,13 @@ internal static class KeyEncoding
         {
             Asn1Tag nextTag = algSeq.PeekTag();
             if (nextTag.HasSameClassAndValue(new Asn1Tag(UniversalTagNumber.Null)))
+            {
                 algSeq.ReadNull();
+            }
             else if (nextTag.HasSameClassAndValue(new Asn1Tag(UniversalTagNumber.ObjectIdentifier)))
+            {
                 curveOid = algSeq.ReadObjectIdentifier();
+            }
         }
 
         algSeq.ThrowIfNotEmpty();
@@ -611,7 +622,10 @@ internal static class KeyEncoding
         ReadOnlyMemory<byte> bytes = reader.ReadIntegerBytes();
         ReadOnlySpan<byte> span = bytes.Span;
         if (span.Length > 1 && span[0] == 0)
+        {
             return span[1..].ToArray();
+        }
+
         return span.ToArray();
     }
 
@@ -683,7 +697,9 @@ internal static class KeyEncoding
         var algId = outer.ReadSequence();
         string schemeOid = algId.ReadObjectIdentifier();
         if (schemeOid != OidPbes2)
+        {
             throw new CryptographicException($"Unsupported encryption scheme OID: {schemeOid}. Only PBES2 is supported.");
+        }
 
         var pbes2Params = algId.ReadSequence();
         algId.ThrowIfNotEmpty();
@@ -707,7 +723,9 @@ internal static class KeyEncoding
         {
             Asn1Tag nextTag = pbkdf2Params.PeekTag();
             if (nextTag.HasSameClassAndValue(new Asn1Tag(UniversalTagNumber.Integer)))
+            {
                 keyLength = (int)pbkdf2Params.ReadInteger();
+            }
         }
 
         if (pbkdf2Params.HasData)

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
+﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
@@ -107,8 +107,7 @@ public sealed class RsaCipher : IRsaCipher
         return _key;
     }
 
-    private static HashAlgorithmName ToHashAlgorithmName(string name) => name.ToUpperInvariant() switch
-    {
+    private static HashAlgorithmName ToHashAlgorithmName(string name) => name.ToUpperInvariant() switch {
         "SHA1" => HashAlgorithmName.SHA1,
         "SHA256" => HashAlgorithmName.SHA256,
         "SHA384" => HashAlgorithmName.SHA384,

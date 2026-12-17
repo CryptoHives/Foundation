@@ -3,14 +3,14 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Linq;
 using System.Security.Cryptography;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 
 /// <summary>
 /// Represents the overall status of an OCSP response per RFC 6960 §4.2.1.
@@ -498,8 +498,7 @@ public sealed class OcspResponse
 
         try
         {
-            return keyAlg switch
-            {
+            return keyAlg switch {
                 "RSA" => VerifyRsa(tbsDer, signature, spkiDer, hashAlg!, sigAlgOid),
                 "ECDSA" => VerifyEcdsa(tbsDer, signature, spkiDer, hashAlg!),
                 "Ed25519" => VerifyEd25519(tbsDer, signature, spkiDer),
@@ -581,8 +580,7 @@ public sealed class OcspResponse
     private static byte[] ComputeHash(byte[] data, string hashAlgorithm)
     {
         return CryptoHelper.HashData(
-            hashAlgorithm.ToUpperInvariant() switch
-            {
+            hashAlgorithm.ToUpperInvariant() switch {
                 "SHA1" => HashAlgorithmName.SHA1,
                 "SHA256" => HashAlgorithmName.SHA256,
                 "SHA384" => HashAlgorithmName.SHA384,

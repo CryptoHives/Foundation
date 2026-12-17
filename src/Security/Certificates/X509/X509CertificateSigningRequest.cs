@@ -3,12 +3,12 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
-using System;
-using System.Formats.Asn1;
-using System.Security.Cryptography;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
+using System;
+using System.Formats.Asn1;
+using System.Security.Cryptography;
 
 /// <summary>
 /// Represents a PKCS#10 Certificate Signing Request per RFC 2986.
@@ -119,8 +119,7 @@ public sealed class X509CertificateSigningRequest
     /// <returns>The algorithm name string.</returns>
     public string GetPublicKeyAlgorithm()
     {
-        return SignatureAlgorithm.GetKeyAlgorithm(SubjectPublicKeyAlgorithmOid) switch
-        {
+        return SignatureAlgorithm.GetKeyAlgorithm(SubjectPublicKeyAlgorithmOid) switch {
             "Unknown" => MapSpkiOidToKeyType(SubjectPublicKeyAlgorithmOid),
             string name => name,
         };
@@ -140,8 +139,7 @@ public sealed class X509CertificateSigningRequest
 
         try
         {
-            return keyAlg switch
-            {
+            return keyAlg switch {
                 "RSA" => VerifyRsa(hashAlg!),
                 "ECDSA" => VerifyEcdsa(hashAlg!),
                 "Ed25519" => VerifyEd25519(),
@@ -205,8 +203,7 @@ public sealed class X509CertificateSigningRequest
         return Ed448.Verify(pubKey, CertificationRequestInfoDer, SignatureValue);
     }
 
-    private static HashAlgorithmName ToHashAlgorithmName(string name) => name.ToUpperInvariant() switch
-    {
+    private static HashAlgorithmName ToHashAlgorithmName(string name) => name.ToUpperInvariant() switch {
         "SHA1" => HashAlgorithmName.SHA1,
         "SHA256" => HashAlgorithmName.SHA256,
         "SHA384" => HashAlgorithmName.SHA384,
@@ -231,8 +228,7 @@ public sealed class X509CertificateSigningRequest
         return padded;
     }
 
-    private static string MapSpkiOidToKeyType(string oid) => oid switch
-    {
+    private static string MapSpkiOidToKeyType(string oid) => oid switch {
         "1.2.840.113549.1.1.1" => "RSA",
         "1.2.840.10045.2.1" => "ECDSA",
         "1.3.101.112" => "Ed25519",

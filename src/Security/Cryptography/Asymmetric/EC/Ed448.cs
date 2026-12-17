@@ -3,9 +3,9 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
-using System;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 using CryptoHives.Foundation.Security.Cryptography.Hash;
+using System;
 
 /// <summary>
 /// Implements Ed448 signatures per RFC 8032 §5.2.

@@ -47,8 +47,7 @@ public sealed class X509Name : IEquatable<X509Name>
     /// <summary>OID for Serial Number.</summary>
     public const string OidSerialNumber = "2.5.4.5";
 
-    private static readonly Dictionary<string, string> OidToShortName = new()
-    {
+    private static readonly Dictionary<string, string> OidToShortName = new() {
         [OidCN] = "CN",
         [OidO] = "O",
         [OidOU] = "OU",
@@ -59,8 +58,7 @@ public sealed class X509Name : IEquatable<X509Name>
         [OidSerialNumber] = "SERIALNUMBER",
     };
 
-    private static readonly Dictionary<string, string> ShortNameToOid = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly Dictionary<string, string> ShortNameToOid = new(StringComparer.OrdinalIgnoreCase) {
         ["CN"] = OidCN,
         ["O"] = OidO,
         ["OU"] = OidOU,

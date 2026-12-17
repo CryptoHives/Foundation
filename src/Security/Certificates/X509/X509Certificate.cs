@@ -179,15 +179,13 @@ public sealed class X509Certificate
     /// <returns>The algorithm name string.</returns>
     public string GetPublicKeyAlgorithm()
     {
-        return SignatureAlgorithm.GetKeyAlgorithm(SubjectPublicKeyAlgorithmOid) switch
-        {
+        return SignatureAlgorithm.GetKeyAlgorithm(SubjectPublicKeyAlgorithmOid) switch {
             "Unknown" => MapSpkiOidToKeyType(SubjectPublicKeyAlgorithmOid),
             string name => name,
         };
     }
 
-    private static string MapSpkiOidToKeyType(string oid) => oid switch
-    {
+    private static string MapSpkiOidToKeyType(string oid) => oid switch {
         "1.2.840.113549.1.1.1" => "RSA",
         "1.2.840.10045.2.1" => "ECDSA",
         "1.3.101.112" => "Ed25519",

@@ -3,15 +3,15 @@
 
 namespace Cryptography.Tests.Asymmetric.X509;
 
-using System;
-using System.Formats.Asn1;
-using System.Security.Cryptography;
 using CryptoHives.Foundation.Security.Certificates;
 using CryptoHives.Foundation.Security.Certificates.X509;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using NUnit.Framework;
+using System;
+using System.Formats.Asn1;
+using System.Security.Cryptography;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -792,8 +792,7 @@ public class X509CertificateTests
         byte[] d = ecdsa.ExportPrivateKey()!;
         var (qx, qy) = ecdsa.ExportPublicKey();
 
-        string curveOid = curveName switch
-        {
+        string curveOid = curveName switch {
             "nistP256" or "P-256" => "1.2.840.10045.3.1.7",
             "nistP384" or "P-384" => "1.3.132.0.34",
             "nistP521" or "P-521" => "1.3.132.0.35",

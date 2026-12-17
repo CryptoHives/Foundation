@@ -3,12 +3,12 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
-using System;
-using System.Formats.Asn1;
-using System.Security.Cryptography;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
+using System;
+using System.Formats.Asn1;
+using System.Security.Cryptography;
 
 /// <summary>
 /// Provides X.509 certificate signature verification.
@@ -51,8 +51,7 @@ public static class X509CertificateValidator
 
         try
         {
-            return keyAlg switch
-            {
+            return keyAlg switch {
                 "RSA" => VerifyRsa(cert.TbsCertificateDer, cert.SignatureValue, spkiDer, hashAlg!, sigAlgOid),
                 "ECDSA" => VerifyEcdsa(cert.TbsCertificateDer, cert.SignatureValue, spkiDer, hashAlg!),
                 "Ed25519" => VerifyEd25519(cert.TbsCertificateDer, cert.SignatureValue, spkiDer),
@@ -132,8 +131,7 @@ public static class X509CertificateValidator
     private static byte[] ComputeHash(byte[] data, string hashAlgorithm)
     {
         return CryptoHelper.HashData(
-            hashAlgorithm.ToUpperInvariant() switch
-            {
+            hashAlgorithm.ToUpperInvariant() switch {
                 "SHA1" => HashAlgorithmName.SHA1,
                 "SHA256" => HashAlgorithmName.SHA256,
                 "SHA384" => HashAlgorithmName.SHA384,

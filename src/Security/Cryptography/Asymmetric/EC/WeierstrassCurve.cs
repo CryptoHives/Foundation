@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
+﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
@@ -118,7 +118,7 @@ internal sealed class WeierstrassCurve
     /// </summary>
     public static WeierstrassCurve BrainpoolP512r1 { get; } = CreateBrainpoolP512r1();
 
-    private static WeierstrassCurve CreateP256()=> new(
+    private static WeierstrassCurve CreateP256() => new(
         "P-256", 256,
         p: HexToBytes("FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF"),
         a: HexToBytes("FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFC"),
@@ -199,8 +199,7 @@ internal sealed class WeierstrassCurve
         return bytes;
     }
 
-    private static int HexVal(char c) => c switch
-    {
+    private static int HexVal(char c) => c switch {
         >= '0' and <= '9' => c - '0',
         >= 'A' and <= 'F' => c - 'A' + 10,
         >= 'a' and <= 'f' => c - 'a' + 10,

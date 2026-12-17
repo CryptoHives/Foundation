@@ -4,10 +4,10 @@
 #if !NET462 && !NETSTANDARD2_0
 namespace Cryptography.Tests.Asymmetric.EC;
 
-using System;
-using System.Security.Cryptography;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using NUnit.Framework;
+using System;
+using System.Security.Cryptography;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]

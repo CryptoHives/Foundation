@@ -180,16 +180,14 @@ public sealed class OcspCertId
     }
 
     private static string ResolveHashOid(string hashAlgorithm) =>
-        hashAlgorithm.ToUpperInvariant() switch
-        {
+        hashAlgorithm.ToUpperInvariant() switch {
             "SHA1" => OidSha1,
             "SHA256" => OidSha256,
             _ => throw new CryptographicException($"Unsupported OCSP hash algorithm: {hashAlgorithm}"),
         };
 
     private static HashAlgorithmName ResolveHashName(string hashAlgorithm) =>
-        hashAlgorithm.ToUpperInvariant() switch
-        {
+        hashAlgorithm.ToUpperInvariant() switch {
             "SHA1" => HashAlgorithmName.SHA1,
             "SHA256" => HashAlgorithmName.SHA256,
             _ => throw new CryptographicException($"Unsupported OCSP hash algorithm: {hashAlgorithm}"),

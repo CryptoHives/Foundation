@@ -3,9 +3,9 @@
 
 namespace Cryptography.Tests.Asymmetric.EC;
 
-using System;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using NUnit.Framework;
+using System;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -139,8 +139,8 @@ public class X448Tests
         byte[] bcPub = bcPriv.GeneratePublicKey().GetEncoded();
 
         Assert.That(ourPub, Is.EqualTo(bcPub),
-            $"Mismatch!\nOurs: {BitConverter.ToString(ourPub).Replace("-","")}\n" +
-            $"BC:   {BitConverter.ToString(bcPub).Replace("-","")}");
+            $"Mismatch!\nOurs: {BitConverter.ToString(ourPub).Replace("-", "")}\n" +
+            $"BC:   {BitConverter.ToString(bcPub).Replace("-", "")}");
     }
 }
 

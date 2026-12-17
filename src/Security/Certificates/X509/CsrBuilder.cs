@@ -3,13 +3,13 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 
 /// <summary>
 /// Builds PKCS#10 Certificate Signing Requests using a fluent builder pattern.
@@ -100,8 +100,7 @@ public sealed class CsrBuilder
         Buffer.BlockCopy(qy, 0, pubPoint, 1 + qx.Length, qy.Length);
         byte[] spki = KeyEncoding.ExportSubjectPublicKeyInfo("1.2.840.10045.2.1", curveOid, pubPoint);
 
-        string hash = hashAlgorithm ?? (curve.FieldBits switch
-        {
+        string hash = hashAlgorithm ?? (curve.FieldBits switch {
             <= 256 => "SHA256",
             <= 384 => "SHA384",
             _ => "SHA512",
@@ -355,8 +354,7 @@ public sealed class CsrBuilder
             SetPublicKey(privateKey);
         }
 
-        string sigAlgOid = hashAlgorithm.ToUpperInvariant() switch
-        {
+        string sigAlgOid = hashAlgorithm.ToUpperInvariant() switch {
             "SHA256" => SignatureAlgorithm.OidSha256WithRsa,
             "SHA384" => SignatureAlgorithm.OidSha384WithRsa,
             "SHA512" => SignatureAlgorithm.OidSha512WithRsa,
@@ -384,8 +382,7 @@ public sealed class CsrBuilder
     {
         if (ecPrivateKey is null) throw new ArgumentNullException(nameof(ecPrivateKey));
 
-        string sigAlgOid = hashAlgorithm.ToUpperInvariant() switch
-        {
+        string sigAlgOid = hashAlgorithm.ToUpperInvariant() switch {
             "SHA256" => SignatureAlgorithm.OidEcdsaWithSha256,
             "SHA384" => SignatureAlgorithm.OidEcdsaWithSha384,
             "SHA512" => SignatureAlgorithm.OidEcdsaWithSha512,
@@ -566,8 +563,7 @@ public sealed class CsrBuilder
         writer.PopSequence();
     }
 
-    private static HashAlgorithmName ToHashAlgorithmName(string name) => name.ToUpperInvariant() switch
-    {
+    private static HashAlgorithmName ToHashAlgorithmName(string name) => name.ToUpperInvariant() switch {
         "SHA1" => HashAlgorithmName.SHA1,
         "SHA256" => HashAlgorithmName.SHA256,
         "SHA384" => HashAlgorithmName.SHA384,
@@ -596,8 +592,7 @@ public sealed class CsrBuilder
         return value.AsSpan(i);
     }
 
-    private static string GetCurveOid(string curveName) => curveName switch
-    {
+    private static string GetCurveOid(string curveName) => curveName switch {
         "nistP256" or "P-256" or "secp256r1" or "prime256v1" or "ECDSA_P256"
             => "1.2.840.10045.3.1.7",
         "nistP384" or "P-384" or "secp384r1" or "ECDSA_P384"

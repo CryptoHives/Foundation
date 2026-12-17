@@ -59,8 +59,7 @@ internal static class X509DerEncoding
     /// Maps a hash algorithm name string to <see cref="HashAlgorithmName"/>.
     /// </summary>
     /// <param name="name">The hash algorithm name.</param>
-    internal static HashAlgorithmName ToHashAlgorithmName(string name) => name.ToUpperInvariant() switch
-    {
+    internal static HashAlgorithmName ToHashAlgorithmName(string name) => name.ToUpperInvariant() switch {
         "SHA1" => HashAlgorithmName.SHA1,
         "SHA256" => HashAlgorithmName.SHA256,
         "SHA384" => HashAlgorithmName.SHA384,

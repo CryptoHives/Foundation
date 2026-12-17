@@ -19,7 +19,7 @@ public interface IEcDsa : IDisposable
     /// <summary>
     /// Gets the curve name (e.g., "P-256").
     /// </summary>
-    string CurveName { get; } 
+    string CurveName { get; }
 
     /// <summary>
     /// Gets the key size in bits.

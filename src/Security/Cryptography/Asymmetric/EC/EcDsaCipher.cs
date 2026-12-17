@@ -3,9 +3,9 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 using System;
 using System.Security.Cryptography;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 
 /// <summary>
 /// A fully managed, cross-platform ECDSA implementation.
@@ -152,8 +152,7 @@ public sealed class EcDsaCipher : IEcDsa
     /// <param name="curveName">The curve name or OID.</param>
     /// <returns>The resolved curve.</returns>
     /// <exception cref="CryptographicException">The curve is not supported.</exception>
-    internal static WeierstrassCurve ResolveCurve(string curveName) => curveName switch
-    {
+    internal static WeierstrassCurve ResolveCurve(string curveName) => curveName switch {
         "nistP256" or "P-256" or "secp256r1" or "prime256v1" or "ECDSA_P256"
             or "1.2.840.10045.3.1.7" => WeierstrassCurve.P256,
         "nistP384" or "P-384" or "secp384r1" or "ECDSA_P384"

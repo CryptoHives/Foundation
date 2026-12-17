@@ -3,9 +3,9 @@
 
 namespace Cryptography.Tests.Asymmetric.EC;
 
-using System;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using NUnit.Framework;
+using System;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]

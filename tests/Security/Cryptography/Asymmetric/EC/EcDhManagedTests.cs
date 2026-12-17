@@ -3,10 +3,10 @@
 
 namespace Cryptography.Tests.Asymmetric.EC;
 
-using System;
-using System.Security.Cryptography;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using NUnit.Framework;
+using System;
+using System.Security.Cryptography;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -111,11 +111,9 @@ public class EcDhManagedTests
         using var managed = new EcDhManaged();
         managed.ImportParameters(aliceParams);
 
-        var badParams = new ECParameters
-        {
+        var badParams = new ECParameters {
             Curve = ECCurve.NamedCurves.nistP256,
-            Q = new ECPoint
-            {
+            Q = new ECPoint {
                 X = new byte[32],
                 Y = new byte[32]
             }

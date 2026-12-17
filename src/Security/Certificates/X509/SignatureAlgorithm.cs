@@ -24,8 +24,7 @@ internal static class SignatureAlgorithm
     /// </summary>
     /// <param name="oid">The algorithm OID.</param>
     /// <returns>The display name, or the OID itself if unknown.</returns>
-    internal static string GetName(string oid) => oid switch
-    {
+    internal static string GetName(string oid) => oid switch {
         OidSha1WithRsa => "sha1WithRSAEncryption",
         OidSha256WithRsa => "sha256WithRSAEncryption",
         OidSha384WithRsa => "sha384WithRSAEncryption",
@@ -44,8 +43,7 @@ internal static class SignatureAlgorithm
     /// </summary>
     /// <param name="oid">The algorithm OID.</param>
     /// <returns>The hash algorithm name, or <c>null</c> for algorithms that don't use a separate hash (Ed25519/Ed448).</returns>
-    internal static string? GetHashAlgorithm(string oid) => oid switch
-    {
+    internal static string? GetHashAlgorithm(string oid) => oid switch {
         OidSha1WithRsa => "SHA1",
         OidSha256WithRsa => "SHA256",
         OidSha384WithRsa => "SHA384",
@@ -63,8 +61,7 @@ internal static class SignatureAlgorithm
     /// </summary>
     /// <param name="oid">The algorithm OID.</param>
     /// <returns>The key type string.</returns>
-    internal static string GetKeyAlgorithm(string oid) => oid switch
-    {
+    internal static string GetKeyAlgorithm(string oid) => oid switch {
         OidSha1WithRsa or OidSha256WithRsa or OidSha384WithRsa or OidSha512WithRsa or OidRsaPss => "RSA",
         OidEcdsaWithSha256 or OidEcdsaWithSha384 or OidEcdsaWithSha512 => "ECDSA",
         OidEd25519 => "Ed25519",

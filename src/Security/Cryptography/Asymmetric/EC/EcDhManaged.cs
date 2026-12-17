@@ -4,10 +4,10 @@
 #if NET462 || NETSTANDARD2_0
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 using System;
 using System.Security.Cryptography;
 using System.Text;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 
 /// <summary>
 /// A fully managed ECDH implementation that inherits from <see cref="ECDiffieHellman"/>
@@ -305,8 +305,7 @@ public sealed class EcDhManaged : ECDiffieHellman
         string? name = hashAlgorithm.Name;
         if (string.IsNullOrEmpty(name)) throw new CryptographicException("Hash algorithm name is required.");
 
-        return name.ToUpperInvariant() switch
-        {
+        return name.ToUpperInvariant() switch {
             "SHA1" => new HMACSHA1(key),
             "SHA256" => new HMACSHA256(key),
             "SHA384" => new HMACSHA384(key),

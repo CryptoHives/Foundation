@@ -4,13 +4,13 @@
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
 using CryptoHives.Foundation.Security.Certificates;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 
 /// <summary>
 /// Builds X.509 v2 Certificate Revocation Lists using a fluent builder pattern.
@@ -191,8 +191,7 @@ public sealed class X509CrlBuilder
     {
         if (issuerKey is null) throw new ArgumentNullException(nameof(issuerKey));
 
-        string sigAlgOid = hashAlgorithm.ToUpperInvariant() switch
-        {
+        string sigAlgOid = hashAlgorithm.ToUpperInvariant() switch {
             "SHA256" => SignatureAlgorithm.OidSha256WithRsa,
             "SHA384" => SignatureAlgorithm.OidSha384WithRsa,
             "SHA512" => SignatureAlgorithm.OidSha512WithRsa,
@@ -221,8 +220,7 @@ public sealed class X509CrlBuilder
     {
         if (issuerPrivateKey is null) throw new ArgumentNullException(nameof(issuerPrivateKey));
 
-        string sigAlgOid = hashAlgorithm.ToUpperInvariant() switch
-        {
+        string sigAlgOid = hashAlgorithm.ToUpperInvariant() switch {
             "SHA256" => SignatureAlgorithm.OidEcdsaWithSha256,
             "SHA384" => SignatureAlgorithm.OidEcdsaWithSha384,
             "SHA512" => SignatureAlgorithm.OidEcdsaWithSha512,
