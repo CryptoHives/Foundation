@@ -338,7 +338,7 @@ Source files carry the following SPDX header by default:
 // SPDX-License-Identifier: MIT OR Apache-2.0
 ```
 
-A few inherited components — e.g. the test-only reference implementations under `tests/Threading/Async/RefImpl/` — keep their original MIT headers for provenance.
+Third-party code keeps its own license and copyright notice, as listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). This applies to the test-only reference implementation `AsyncKeyedLock{TKey}` under `tests/Threading/Async/RefImpl/`, which is not part of any NuGet package.
 
 ### 🔀 Choosing a license
 
