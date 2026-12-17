@@ -217,7 +217,7 @@ public class AsyncReentrantLockTests
     public async Task NestedTaskRunSiblingsReenterWithMutualExclusion()
     {
         // Adapted from the README sample
-        // of https://github.com/matthew-a-thomas/cs-reentrant-async-lock
+        // of https://github.com/matthew-a-thomas/cs-reentrant-async-lock (MIT license, see THIRD-PARTY-NOTICES.txt)
         var mutex = new AsyncReentrantLock();
         int raceCondition = 0;
 

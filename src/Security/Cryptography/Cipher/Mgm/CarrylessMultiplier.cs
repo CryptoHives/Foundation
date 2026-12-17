@@ -80,6 +80,7 @@ internal readonly struct CarrylessMultiplier
     /// </summary>
     /// <remarks>
     /// Constant time wherever integer multiplication is, as on every 64-bit CPU .NET supports.
+    /// Based on BearSSL, see THIRD-PARTY-NOTICES.txt.
     /// </remarks>
     [MethodImpl(MethodImplOptionsEx.HotPath)]
     private static ulong MultiplyLow(ulong x, ulong y)

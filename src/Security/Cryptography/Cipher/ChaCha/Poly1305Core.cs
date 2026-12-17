@@ -19,7 +19,9 @@ using System.Runtime.CompilerServices;
 /// On .NET 8+ this uses 3 × 44-bit radix limbs (donna-64) with widening
 /// 64×64→128-bit multiplication, reducing from 25 to 9 multiply-accumulates per block.
 /// On older frameworks it falls back to 5 × 26-bit radix limbs (donna-32).
-/// Both approaches perform zero-allocation arithmetic modulo p = 2^130 − 5.
+/// Both approaches perform zero-allocation arithmetic modulo p = 2^130 − 5, and are based on
+/// <see href="https://github.com/floodyberry/poly1305-donna">poly1305-donna</see>,
+/// see THIRD-PARTY-NOTICES.txt.
 /// </para>
 /// <para>
 /// This is a stack-only ref struct for zero-allocation usage. For a heap-based

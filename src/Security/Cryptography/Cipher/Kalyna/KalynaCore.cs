@@ -18,6 +18,7 @@ using System.Runtime.InteropServices;
 /// 256-bit blocks with 256-bit or 512-bit keys (14 or 18 rounds).
 /// State is stored as a pair of 64-bit words in little-endian byte order,
 /// matching the DSTU 7624:2014 specification.
+/// The row shifts and column mixing are based on Bouncy Castle, see THIRD-PARTY-NOTICES.txt.
 /// </remarks>
 [SuppressMessage("Performance", "CA1810:Initialize reference type static fields inline", Justification = "Forward and inverse T-tables share a single initialization loop for efficiency.")]
 internal unsafe struct KalynaCore
