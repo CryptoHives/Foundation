@@ -111,8 +111,8 @@ https://github.com/BLAKE3-team/BLAKE3
 
 Used in: src/Security/Cryptography/Hash/Blake/Blake3State.Avx2.cs and
 Blake3State.Avx512.cs (matrix transposes, based on transpose_vecs in
-c/blake3_avx2.c and transpose_vecs_512 in c/blake3_avx512.c, translated to C# and
-modified)
+src/rust_avx2.rs and c/blake3_avx2.c, and on transpose_vecs_512 in
+c/blake3_avx512.c, translated to C# and modified)
 ------------------------------------------------------------------------------
 
 By the BLAKE3 team. Offered by its authors under CC0 1.0 or the Apache License 2.0,
