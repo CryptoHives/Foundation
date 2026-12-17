@@ -8,6 +8,7 @@ Newest first.
 
 | Version | Tag | Date | Headline |
 |---|---|---|---|
+| [0.7.93](0.7.93.md) | `0.7.93.45251` | 2026-12-17 | Threading.Analyzers loads on the .NET 10 SDK again, December servicing packages |
 | [0.7.79](0.7.79.md) | `0.7.79.59799` | 2026-11-21 | .NET 11 with runtime-async, BCL key wrap API for `AesKeyWrapPad`, fixed-key AES `Create(key)` |
 | [0.7.75](0.7.75.md) | `0.7.75.50202` | 2026-11-14 | BLAKE3 partial batches and AVX2-only performance, CHT severity settings honored |
 | [0.7.59](0.7.59.md) | `0.7.59.31593` | 2026-10-30 | AES-GCM-SIV, regional GCM/CCM, GOST MGM and Magma, CFB/OFB/CTS, experimental `AsyncReentrantLock` |
