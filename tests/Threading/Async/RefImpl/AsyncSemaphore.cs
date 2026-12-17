@@ -2,8 +2,12 @@
 // SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: NOASSERTION
 //
-// Based on code by Stephen Toub, published without a stated license.
-// See THIRD-PARTY-NOTICES.txt in the repository root. Test-only, never packaged.
+// Based on code by Stephen Toub ("Building Async Coordination Primitives, Part 5:
+// AsyncSemaphore", .NET Blog, Feb 12, 2012). The blog links to the Microsoft
+// Terms of Use and grants no separate license for the code. Not covered by this project's license.
+// Source: https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-5-asyncsemaphore/
+// Terms: https://www.microsoft.com/en-us/legal/terms-of-use
+// See THIRD-PARTY-NOTICES.txt in the repository root. Test-only.
 
 namespace Threading.Tests.Async.RefImpl;
 

@@ -190,36 +190,37 @@ Building Async Coordination Primitives, by Stephen Toub (Microsoft), 2012
 Used in (modified), with the post each file is based on:
 
   tests/Threading/Async/RefImpl/AsyncManualResetEvent.cs
-  Part 1: AsyncManualResetEvent
+  Part 1: AsyncManualResetEvent (Feb 11, 2012)
   https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-1-asyncmanualresetevent/
 
   tests/Threading/Async/RefImpl/AsyncAutoResetEvent.cs
-  Part 2: AsyncAutoResetEvent
+  Part 2: AsyncAutoResetEvent (Feb 11, 2012)
   https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-2-asyncautoresetevent/
 
   tests/Threading/Async/RefImpl/AsyncCountdownEvent.cs
-  Part 3: AsyncCountdownEvent
+  Part 3: AsyncCountdownEvent (Feb 11, 2012)
   https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-3-asynccountdownevent/
 
   tests/Threading/Async/RefImpl/AsyncBarrier.cs
-  Part 4: AsyncBarrier
+  Part 4: AsyncBarrier (Feb 11, 2012)
   https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-4-asyncbarrier/
 
   tests/Threading/Async/RefImpl/AsyncSemaphore.cs
-  Part 5: AsyncSemaphore
+  Part 5: AsyncSemaphore (Feb 12, 2012)
   https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-5-asyncsemaphore/
 
   tests/Threading/Async/RefImpl/AsyncLock.cs
-  Part 6: AsyncLock
+  Part 6: AsyncLock (Feb 12, 2012)
   https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-6-asynclock/
 
   tests/Threading/Async/RefImpl/AsyncReaderWriterLock.cs
-  Part 7: AsyncReaderWriterLock
+  Part 7: AsyncReaderWriterLock (Feb 12, 2012)
   https://devblogs.microsoft.com/dotnet/building-async-coordination-primitives-part-7-asyncreaderwriterlock/
 ------------------------------------------------------------------------------
 
-The blog posts state no license for their code samples. The project's own license
-does not extend to the code taken from them.
+The blog links to the Microsoft Terms of Use and grants no separate license for the
+code samples. The project's own license does not extend to the code taken from them.
+Terms: https://www.microsoft.com/en-us/legal/terms-of-use
 
 ------------------------------------------------------------------------------
 cs-reentrant-async-lock
