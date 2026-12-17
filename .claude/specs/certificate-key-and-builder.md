@@ -72,7 +72,9 @@ Paths are relative to `src/Security/`.
 | `Cryptography/Dsa/MLDsa*`, `Dsa/SlhDsa/*`, `Kem/MLKem*` | Complete, with `ImportSubjectPublicKeyInfo`, `ExportSubjectPublicKeyInfo` and PKCS#8 | Use as they are. `SignData`/`VerifyData` with the default context is what certificates need |
 | `Cryptography/KeyFormats/PqcKeyOids.cs` | OIDs for all ML-DSA, SLH-DSA and ML-KEM parameter sets | Use, do not repeat |
 | `Cryptography/Asymmetric/EC/EcDsaCipher.cs` | Signatures are raw `r \|\| s`, each padded to the field size | X.509 needs DER `SEQUENCE { r, s }`; see `Certificates/Common/X509DerEncoding.cs` |
-| `Cryptography/Asymmetric/` signing | ECDSA scalar multiplication depends on the nonce's bit length; the RSA blinding inverse is variable-time | **Managed RSA and ECDSA private-key operations must not be used.** Verification is fine, as it has no secrets |
+| `Cryptography/Asymmetric/` signing | ECDSA, Ed25519 and Ed448 scalar multiplication depends on the nonce's bit length; RSA reduces modulo the secret primes with branches, and its blinding inverse is variable-time | **Fix first**, as in section 5, "Managed algorithms". New code must not sign with them before that. Verification is fine, as it has no secrets |
+| `Cryptography/Asymmetric/EC/EcDsaManaged.cs`, `EcDhManaged.cs` | `GenerateKey` calls the platform's `ECDsa.Create` and `ECDiffieHellman.Create`, except in the net462 and netstandard2.0 version of `EcDhManaged`; `EcDsaManaged` hashes with the platform's `IncrementalHash` | Use the managed key generation that `EcDsaCipher` already has, and the managed hashes |
+| `Cryptography/Asymmetric/Rsa/RsaManaged.cs` | Documents a constructor that creates a key, but has no key generation | Generate on first use, as `RSA` does; see section 5 |
 | `Certificates/Common/KeyEncoding.cs` | A second implementation of SPKI, PKCS#8 and encrypted PKCS#8 | Do not use in new code. Remove it once nothing calls it |
 | `Certificates/X509/X509Name.cs` | Re-encodes names; splits on `,`; no `DC`, escaping or multi-valued RDN | Replace as in section 6 |
 | `Certificates/X509/X509CertificateParser.cs` | Does not compare the two signature algorithms; loses extensions if unique identifiers are present | Fix as in section 8 |
@@ -106,6 +108,8 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
 
     public string Oid { get; }
     public ReadOnlyMemory<byte> EncodedAlgorithmIdentifier { get; }
+    public HashAlgorithmName? HashAlgorithm { get; }        // null if the whole message is signed
+    public RSASignaturePadding? RsaPadding { get; }         // null if not RSA
     public static CertificateSignatureAlgorithm Decode(ReadOnlySpan<byte> algorithmIdentifier);
 }
 
@@ -123,6 +127,9 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
         CertificateSignatureAlgorithm algorithm);
 }
 
+/// Signs a digest with a private key that this library cannot read.
+public delegate byte[] CertificateDigestSigner(ReadOnlySpan<byte> digest, CertificateSignatureAlgorithm algorithm);
+
 /// A private key and its public key. Abstract so that a key held elsewhere (HSM, key service)
 /// can be used by deriving from it.
 public abstract class CertificateKey : IDisposable
@@ -131,12 +138,14 @@ public abstract class CertificateKey : IDisposable
 
     public static CertificateKey Create(RSA key);
     public static CertificateKey Create(ECDsa key);
-    public static CertificateKey Create(ECDsa key, CertificatePublicKey publicKey);
+    public static CertificateKey CreateECDsa(string curveName, ReadOnlySpan<byte> privateKey);
     public static CertificateKey Create(MLDsa key);
     public static CertificateKey Create(SlhDsa key);
     public static CertificateKey Create(MLKem key);
     public static CertificateKey CreateEd25519(ReadOnlySpan<byte> seed);
     public static CertificateKey CreateEd448(ReadOnlySpan<byte> seed);
+    public static CertificateKey CreateExternal(CertificatePublicKey publicKey, CertificateDigestSigner signer,
+        CertificateSignatureAlgorithm? defaultAlgorithm = null);
 
     public CertificatePublicKey PublicKey { get; }
     public abstract bool CanSign { get; }
@@ -162,8 +171,13 @@ public sealed class CertificateWithKey : IDisposable
 
 ### Ownership
 
-- `CertificateKey.Create(...)` borrows the key object passed in. Disposing the `CertificateKey` does
-  not dispose it. Ed25519 and Ed448 seeds are copied, and the copy is erased on dispose.
+- `CertificateKey.Create(RSA)` and `Create(ECDsa)` copy the key parameters and sign with managed code. The
+  object passed in is not used afterwards and stays the caller's to dispose.
+- `Create` with one of our PQC key types borrows the object. Disposing the `CertificateKey` does not
+  dispose it.
+- `CreateExternal` keeps only the public key and the callback. Whatever the callback uses stays the caller's,
+  and must live as long as the `CertificateKey`.
+- Copied RSA and EC keys and Ed25519 and Ed448 seeds are erased on dispose.
 - `SelfSign` borrows its key. `CertificateWithKey.Dispose` disposes the key only if `ownsKey` is
   true, which is meant for importers such as PKCS#12.
 - The `CertificateWithKey` constructor throws `ArgumentException` if the key's SPKI differs from the
@@ -190,12 +204,51 @@ Passwords, plaintext private keys, seeds and keys derived from them are secrets.
 
 ## 5. Key and signature behaviour
 
+### Managed algorithms
+
+Signing, verifying, hashing and key agreement always run in this repository's managed code, on every
+target. The platform is used for two things only:
+
+| Platform use | Reason |
+| --- | --- |
+| Random bytes, through our `RandomNumberGenerator` | The operating system is the only source of entropy |
+| Generating an RSA key pair with `RSA.Create` | Finding primes needs reviewed, side-channel safe code, which we do not have. The parameters are exported and the platform object is disposed |
+
+The platform's `RSA` draws on the same kind of system generator as we do, so it offers no better entropy; the
+prime search is the reason to use it. No other key type needs the platform: an EC private key is a random
+number in [1, n-1], and Ed25519, Ed448, X25519, X448 and the PQC types start from random bytes.
+
+There is no silent fallback to platform signing. A key that cannot be exported, such as one in a TPM, a smart
+card, the Windows key store or a key service, makes `Create` throw `CryptographicException` with a message
+that names `CreateExternal`. With that, the caller explicitly provides the private-key operation; see
+"External signers" below.
+
+Reading legacy encrypted PKCS#8 (TripleDES, RC2) in `KeyFormats/EncryptedPkcs8.cs` keeps using the
+platform. Nothing in this spec needs it.
+
+Before managed private-key operations may be used, fix the following under `Cryptography/Asymmetric/`:
+
+| Code | Problem | Fix |
+| --- | --- | --- |
+| `EcMath.ScalarMul`, `Ed25519.ScalarMulPoint`, `Ed448.ScalarMulPoint` | The number of iterations is the bit length of the scalar. For a nonce this can reveal the private key after many signatures | Always iterate over the bit length of the group order, or of the clamped scalar if that is longer |
+| `Ed25519` and `Ed448`: `ReduceWideMod`, `ComputeS` | Branches on the nonce hash and on intermediate values of the secret scalar | Fixed iteration count, `ConditionalCopy`, no early exit |
+| `RsaCore.ModReduce` | Branches while reducing modulo the secret primes | The same |
+| `MontgomeryContext.ModExp` | The number of iterations is the bit length of the exponent, also for `dp` and `dq` | Use the length of the prime for secret exponents |
+| `RsaCore.ModInverse` | Variable-time `BigInteger` inverse of the blinding factor | Invert the product with a second random value, then multiply that value out; or use a constant-time inverse |
+| `RsaCore.PrivateOp` | The CRT result is returned unchecked. A single calculation fault can reveal a prime | Check the result with the public exponent before returning it |
+| `EcDsaCore.Rfc6979K` | Keeps the low bits of the candidate where RFC 6979 §2.3.2 takes the leftmost ones, which differs for P-521; the hash is not reduced modulo n as in §2.3.4 | Follow the RFC |
+| All private-key operations | Nonces, scalars, CRT values and blinding factors stay in memory; keys are erased with `Array.Clear` | `CryptographicOperations.ZeroMemory` in a `finally` |
+
+Review every other branch and table index that depends on a secret, in the X25519 and X448 code as well,
+and report the result. The JIT gives no guarantee of constant time, so the package documentation must say
+that the code is written to avoid secret-dependent branches and memory access, not that it is proven to.
+
 ### Signing
 
 | Key | Private operation | Default signature | Also allowed |
 | --- | --- | --- | --- |
-| RSA | Platform `RSA` | PKCS#1 v1.5 with SHA-256 | PKCS#1 with SHA-384/512, PSS with SHA-256/384/512 |
-| EC P-256, P-384, P-521 | Platform `ECDsa` | SHA-256, SHA-384, SHA-512 by curve size | Any of the three |
+| RSA | Managed `RsaCipher` | PKCS#1 v1.5 with SHA-256 | PKCS#1 with SHA-384/512, PSS with SHA-256/384/512 |
+| EC P-256, P-384, P-521 | Managed `EcDsaCipher`, nonce from RFC 6979 | SHA-256, SHA-384, SHA-512 by curve size | Any of the three |
 | Ed25519, Ed448 | Managed | Itself | Nothing |
 | ML-DSA | Managed `MLDsa.SignData`, empty context | Itself | Nothing |
 | SLH-DSA | Managed `SlhDsa.SignData`, empty context | Itself | Nothing |
@@ -205,15 +258,42 @@ Passwords, plaintext private keys, seeds and keys derived from them are secrets.
   cannot sign throws `InvalidOperationException`.
 - RSA keys below 2048 bits are rejected for signing. SHA-1 is never used for signing; verifying it
   works, and whether it is acceptable is a policy for chain validation.
-- Platform ECDSA returns `r || s`; convert it to DER. The ML-DSA and SLH-DSA signature is the raw
+- Managed ECDSA returns `r || s`; convert it to DER. The ML-DSA and SLH-DSA signature is the raw
   signature as the BIT STRING content.
 - `ECDsa.ExportParameters` does not exist on net462. There `Create(ECDsa)` throws
-  `PlatformNotSupportedException` and the overload taking the public key is used. It exists on all
-  other targets.
-- The RSA object `RSA.Create()` returns on .NET Framework may not support PSS. Let its exception
-  through; do not fall back to managed signing.
-- The Ed25519/Ed448 signing code has not been reviewed for timing. Review it before first use
-  and report the result.
+  `PlatformNotSupportedException` and `CreateECDsa` is used, which takes the private key as bytes and
+  computes the public key. Both exist on all targets.
+- PSS works on every target, including .NET Framework, as it does not depend on the platform.
+- A key is checked when it is created: the private key is in range and the public key belongs to it.
+
+### External signers
+
+`CreateExternal` is for RSA and EC keys that cannot be exported. Our managed code hashes the data, and the
+callback signs only the digest:
+
+```csharp
+// hardwareRsa: an RSA object whose private key stays in the device
+using var key = CertificateKey.CreateExternal(issuer.PublicKey,
+    (digest, algorithm) => hardwareRsa.SignHash(
+        digest.ToArray(), algorithm.HashAlgorithm!.Value, algorithm.RsaPadding!));
+var ca = issuer.WithKey(key);                   // signs certificates, CRLs and later OCSP responses
+```
+
+- The callback gets the plain digest, not a `DigestInfo`, and the algorithm, which gives the hash and the RSA
+  padding. For PSS the salt length is the hash length.
+- It returns an RSA signature of the modulus length, or for ECDSA `r || s`, each padded to the length of the
+  group order in bytes, as `ECDsa.SignHash` does. We convert that to DER. A signer that returns DER has to
+  convert it first; we do not guess the format. A wrong length throws `CryptographicException`.
+- Every signature from a callback is verified with the public key before it is used. This catches a wrong key,
+  padding or format.
+- Exceptions from the callback are passed through unchanged.
+- `defaultAlgorithm` is for devices that do not support our default. One that does not fit the key throws
+  `ArgumentException`.
+- Ed25519, Ed448, ML-DSA and SLH-DSA sign the whole message in certificates, not a digest, so `CreateExternal`
+  throws `ArgumentException` for them. Such a key is used by deriving from `CertificateKey` and
+  implementing `SignDataCore`.
+- The public key comes from the certificate of the key, its SPKI, or a PEM file, so nothing is read from the
+  device.
 
 ### Algorithm identifier parameters
 
@@ -236,6 +316,8 @@ or absent parameters in the nested hash identifiers, so accept both. Which form 
 question (section 14).
 
 ### Verification
+
+`CertificatePublicKey` rejects an EC point that is not on its curve; `EcDsaCore.Verify` does not check it.
 
 `VerifyData` returns false for a wrong signature, a malformed signature, or an algorithm that does
 not fit the key. It throws only for misuse by the caller (`null`, or `CanVerify` is false). A
@@ -397,8 +479,8 @@ problem, unless an argument is wrong on its own (`ArgumentException` at the call
 10. An extension is not allowed in this kind of certificate, or with another extension (section 9).
 
 After signing, verify the signature once with the issuer's public key and throw
-`CryptographicException` if it fails. This catches derived keys and the `Create(ECDsa, publicKey)`
-overload being given a public key that does not belong to the private key.
+`CryptographicException` if it fails. This catches calculation faults, and derived keys whose public key does
+not belong to the private key.
 
 The certificate's validity is **not** compared with the issuer's; RFC 5280 does not require it.
 
@@ -417,7 +499,7 @@ The certificate's validity is **not** compared with the issuer's; RFC 5280 does 
 ### Object identifiers and buffers
 
 `AsnReader` and `AsnDecoder` only return an OID as a `string`. Depending on the target and the OID, each
-read allocates. The types reworked in steps 3 to 5 avoid this:
+read allocates. The types reworked in steps 3, 5 and 6 avoid this:
 
 - Compare OIDs as DER content bytes, not as text. A `u8` literal of the dotted form does not help, as the
   encoding is binary.
@@ -737,18 +819,33 @@ Each step is one commit, or PR, that builds on its own.
    the existing `InternalsVisibleTo`.
 3. **Names:** section 6, `X509GeneralName`, and the parser changes of section 8, including the OID table and
    helper.
-4. **Keys:** `CertificateSignatureAlgorithm`, `CertificatePublicKey`, `CertificateKey`, the verify
+4. **Managed private-key operations:** the fixes of section 5, "Managed algorithms", and managed EC key
+   generation. Changes the Cryptography package only and does not depend on steps 2 and 3. The existing
+   builders already sign with this code, so nothing may be published before this step.
+5. **Keys:** `CertificateSignatureAlgorithm`, `CertificatePublicKey`, `CertificateKey`, the verify
    functions and the shared sign and verify helpers.
-5. **Extensions:** section 9. First those a certificate or CRL needs, then the rest in any order.
-6. **Certificate builder:** section 7, all algorithms at once, as the key hides the difference.
-7. **CRL:** builder, decoder and verification, section 10.
-8. **Profiles and short-lived certificates:** section 12, without the part on chain validation.
-9. **Migration:** move the tests to the new builders, then delete the old `CreateFor*`, `Build*` and
+6. **Extensions:** section 9. First those a certificate or CRL needs, then the rest in any order.
+7. **Certificate builder:** section 7, all algorithms at once, as the key hides the difference.
+8. **CRL:** builder, decoder and verification, section 10.
+9. **Profiles and short-lived certificates:** section 12, without the part on chain validation.
+10. **Migration:** move the tests to the new builders, then delete the old `CreateFor*`, `Build*` and
    `ExtensionParsers` members. Nothing has been published, so no compatibility is needed.
-10. **OCSP signing:** section 11, after the user has confirmed it.
+11. **OCSP signing:** section 11, after the user has confirmed it.
 
 Tests to have, in `tests/Security/Certificates/X509`, parameterised over key types where possible:
 
+- Managed signing: the vectors of RFC 6979 Appendix A.2 for P-256, P-384 and P-521, RFC 8032 §7, and NIST
+  vectors for RSA. Signatures verify with the platform and BouncyCastle, and theirs with ours.
+- Scalar multiplication is correct for 1, n-1 and scalars with many leading zero bits. The three reductions
+  match `BigInteger` for random and edge values.
+- A fault injected into one half of the RSA CRT calculation throws, and no signature is returned.
+- The only platform algorithm in `src/Security/Certificates` and `Cryptography/Asymmetric` is RSA key
+  generation. A test or analyzer rule enforces this, for example with a list of banned symbols.
+- A non-exportable platform key is rejected by `Create`, and signs a certificate and a CRL through
+  `CreateExternal`. Test RSA with PKCS#1 and PSS, and every EC curve, with a callback on a platform key; on
+  Windows also with a non-exportable CNG key.
+- `CreateExternal`: the callback gets the expected digest; another key, a DER-encoded ECDSA signature and a
+  wrong length are rejected; an Ed25519 or PQC public key is rejected.
 - Every signing key type self-signs, and issues a leaf for every key type, including ML-KEM.
 - Platform verification: certificates with RSA and ECDSA keys load in the platform's
   `X509Certificate2`, and its chain accepts a leaf under its root. PQC certificates are checked with
@@ -788,7 +885,8 @@ For the user to decide. Work can start with the proposed answer.
 | --- | --- |
 | Subject key identifier hash: SHA-1 as in RFC 5280 §4.2.1.2, or truncated SHA-256 (RFC 7093)? | Truncated SHA-256. RFC 5280 lists SHA-1 as a common method only, and the value is opaque to others |
 | RSA default: PKCS#1 v1.5 or PSS? | PKCS#1 v1.5, for compatibility. PSS through `SignedWith` |
-| RSA and ECDSA on the platform conflicts with the goal of no platform cryptography | Accept for now. Switch to managed signing once its timing problems are fixed; the API does not change |
+| Asynchronous callbacks for remote key services | Not in this version, as `SelfSign` and `IssueFrom` are synchronous. It would need `IssueFromAsync` and the like, which can be added without changing the rest |
+| Managed RSA key generation (FIPS 186-5 Appendix A.1) | Not in this version. It would remove the last platform algorithm, but needs its own review |
 | Should the CRL builder accept a delegated CRL issuer and indirect CRLs in the first version? | Yes in the decoder, as ignoring them gives wrong answers. In the builder only if it stays small |
 | Short-lived profile: add "no revocation available" by default? | No. The caller opts in, as clients may not know it yet |
 | OCSP response signing | Extensions and verification now, signing as a separate step |
