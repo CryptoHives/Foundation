@@ -1,0 +1,786 @@
+# Spec: certificate keys, extensions, and the certificate and CRL builders
+
+Status: draft, not implemented. Base branch: `managed-certificates` (draft PR #382).
+Package: `CryptoHives.Foundation.Security.Certificates`, namespace `...Certificates.X509`.
+
+## 1. Goal
+
+Issue X.509 v3 certificates without the platform's certificate stack, with one builder for every
+key algorithm, including post-quantum ones. The key decides how a certificate is signed; the
+builder has no method per algorithm. CRLs, and later OCSP responses, are signed and verified through
+the same keys.
+
+```csharp
+using var rsa = RSA.Create(3072);
+using var rootKey = CertificateKey.Create(rsa);
+using CertificateWithKey root = X509CertificateBuilder.ForSubject("CN=Root")
+    .ValidFor(years: 10)
+    .AsAuthority()
+    .SelfSign(rootKey);
+
+using var mldsa = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
+using var leafKey = CertificateKey.Create(mldsa);
+X509Certificate leaf = X509CertificateBuilder.ForSubject("CN=host")
+    .ValidFor(days: 47)
+    .WithDnsName("host.example")
+    .WithKey(leafKey.PublicKey)
+    .IssueFrom(root);
+
+X509Crl crl = X509CrlBuilder.WithNumber(42)
+    .ValidFor(days: 7)
+    .Revoke(leaf, DateTimeOffset.UtcNow, CrlReason.Superseded)
+    .IssueFrom(root);
+```
+
+In scope: the key types, the certificate builder, typed extensions for certificates, CRLs and OCSP,
+the CRL builder, decoder and verification, support for short-lived certificates, and the changes to
+names, key formats and parsers that they need.
+
+Later, but prepared here: signing OCSP responses (section 11) and chain validation (section 12 lists
+what short-lived certificates need from it).
+
+Out of scope, each its own piece of work: PKCS#12, signing requests, conversion to and from
+`X509Certificate2`, composite (hybrid) keys. The signing interface must be usable by the request
+builder later, so it must not depend on certificates.
+
+## 2. Clean-room rules
+
+The implementation must be written from the RFCs, FIPS documents, this spec and the code on the
+base branch only. Do not open, search or diff:
+
+- old branches in this repository that may contain prototyping code
+- any checkout or package of other online repositories
+- transcripts of earlier sessions about this work
+
+Work in a fresh single-branch clone, so those branches are not present:
+
+```powershell
+git clone --single-branch --branch managed-certificates https://github.com/CryptoHives/Foundation.git
+```
+
+If one of these sources is seen by accident, stop and tell the user. The author of this spec had
+read the excluded library. The API here was designed from the RFCs and this repository; report
+anything that looks otherwise.
+
+## 3. Facts about the existing code
+
+Paths are relative to `src/Security/`.
+
+| Area | What is there | Consequence |
+| --- | --- | --- |
+| `Cryptography/KeyFormats/Spki.cs`, `Pkcs8.cs` | Write and read an algorithm OID **without** parameters; reading rejects parameters | Add support for parameters: RSA needs NULL, EC needs a curve OID. Keep the strict PQC behaviour |
+| `Cryptography/Dsa/MLDsa*`, `Dsa/SlhDsa/*`, `Kem/MLKem*` | Complete, with `ImportSubjectPublicKeyInfo`, `ExportSubjectPublicKeyInfo` and PKCS#8 | Use as they are. `SignData`/`VerifyData` with the default context is what certificates need |
+| `Cryptography/KeyFormats/PqcKeyOids.cs` | OIDs for all ML-DSA, SLH-DSA and ML-KEM parameter sets | Use, do not repeat |
+| `Cryptography/Asymmetric/EC/EcDsaCipher.cs` | Signatures are raw `r \|\| s`, each padded to the field size | X.509 needs DER `SEQUENCE { r, s }`; see `Certificates/Common/X509DerEncoding.cs` |
+| `Cryptography/Asymmetric/` signing | ECDSA scalar multiplication depends on the nonce's bit length; the RSA blinding inverse is variable-time | **Managed RSA and ECDSA private-key operations must not be used.** Verification is fine, as it has no secrets |
+| `Certificates/Common/KeyEncoding.cs` | A second implementation of SPKI, PKCS#8 and encrypted PKCS#8 | Do not use in new code. Remove it once nothing calls it |
+| `Certificates/X509/X509Name.cs` | Re-encodes names; splits on `,`; no `DC`, escaping or multi-valued RDN | Replace as in section 6 |
+| `Certificates/X509/X509CertificateParser.cs` | Does not compare the two signature algorithms; loses extensions if unique identifiers are present | Fix as in section 8 |
+| `Certificates/X509/X509CertificateBuilder.cs`, `CertificateProfiles.cs` | One `CreateFor*`/`Build*` pair per algorithm | Replaced by the builder in section 7 |
+| `Certificates/X509/X509Extensions.cs` | `ExtensionParsers` reads 17 extensions into tuples; the builders write only some of them | Replaced by typed extensions, section 9 |
+| `Certificates/X509/X509CrlBuilder.cs`, `X509CrlParser.cs`, `X509CrlValidator.cs` | One `BuildSigned*` per algorithm; CRL number and authority key identifier, both mandatory, are not written; unknown critical entry extensions are ignored | Replaced as in section 10 |
+| `Certificates/X509/OcspResponse.cs` | `VerifySignature` accepts a signature by **any** certificate embedded in the response, so anyone can forge a response | Fix first, as in section 11 |
+
+`MLDsa`, `MLKem`, `SlhDsa`, `CryptographicOperations` and `RandomNumberGenerator` also exist in
+`System.Security.Cryptography` on newer targets. Follow the `using OS = System.Security.Cryptography;`
+alias pattern of `KeyFormats/`. All public signatures mean **our** PQC types.
+
+## 4. Public types
+
+Signatures are a proposal. Names may change in review; the behaviour in sections 5 to 12 is the
+requirement.
+
+```csharp
+public enum CertificateKeyAlgorithm { Rsa, ECDsa, Ed25519, Ed448, X25519, X448, MLDsa, SlhDsa, MLKem }
+
+/// Algorithm identifier of a signature: OID plus encoded parameters. Immutable, value equality.
+public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignatureAlgorithm>
+{
+    public static CertificateSignatureAlgorithm RsaPkcs1Sha256 { get; }   // also Sha384, Sha512
+    public static CertificateSignatureAlgorithm RsaPssSha256 { get; }     // also Sha384, Sha512
+    public static CertificateSignatureAlgorithm ECDsaSha256 { get; }      // also Sha384, Sha512
+    public static CertificateSignatureAlgorithm Ed25519 { get; }
+    public static CertificateSignatureAlgorithm Ed448 { get; }
+    public static CertificateSignatureAlgorithm ForMLDsa(MLDsaAlgorithm algorithm);
+    public static CertificateSignatureAlgorithm ForSlhDsa(SlhDsaAlgorithm algorithm);
+
+    public string Oid { get; }
+    public ReadOnlyMemory<byte> EncodedAlgorithmIdentifier { get; }
+    public static CertificateSignatureAlgorithm Decode(ReadOnlySpan<byte> algorithmIdentifier);
+}
+
+/// Public key only. Immutable, holds no unmanaged state.
+public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
+{
+    public static CertificatePublicKey FromSubjectPublicKeyInfo(ReadOnlySpan<byte> source);
+    public static CertificatePublicKey FromPem(ReadOnlySpan<char> source);
+
+    public CertificateKeyAlgorithm Algorithm { get; }
+    public ReadOnlyMemory<byte> SubjectPublicKeyInfo { get; }
+    public ReadOnlyMemory<byte> KeyBits { get; }        // BIT STRING content
+    public bool CanVerify { get; }                      // false for X25519, X448, ML-KEM
+    public bool VerifyData(ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature,
+        CertificateSignatureAlgorithm algorithm);
+}
+
+/// A private key and its public key. Abstract so that a key held elsewhere (HSM, key service)
+/// can be used by deriving from it.
+public abstract class CertificateKey : IDisposable
+{
+    protected CertificateKey(CertificatePublicKey publicKey);
+
+    public static CertificateKey Create(RSA key);
+    public static CertificateKey Create(ECDsa key);
+    public static CertificateKey Create(ECDsa key, CertificatePublicKey publicKey);
+    public static CertificateKey Create(MLDsa key);
+    public static CertificateKey Create(SlhDsa key);
+    public static CertificateKey Create(MLKem key);
+    public static CertificateKey CreateEd25519(ReadOnlySpan<byte> seed);
+    public static CertificateKey CreateEd448(ReadOnlySpan<byte> seed);
+
+    public CertificatePublicKey PublicKey { get; }
+    public abstract bool CanSign { get; }
+    public abstract CertificateSignatureAlgorithm? DefaultSignatureAlgorithm { get; }
+    public byte[] SignData(ReadOnlySpan<byte> data, CertificateSignatureAlgorithm? algorithm = null);
+    protected abstract byte[] SignDataCore(ReadOnlySpan<byte> data, CertificateSignatureAlgorithm algorithm);
+
+    public void Dispose();
+    protected virtual void Dispose(bool disposing);
+}
+
+/// A certificate paired with its private key.
+public sealed class CertificateWithKey : IDisposable
+{
+    public CertificateWithKey(X509Certificate certificate, CertificateKey key, bool ownsKey = false);
+    public X509Certificate Certificate { get; }
+    public CertificateKey Key { get; }
+}
+```
+
+`X509Certificate` stays an immutable value without a private key. Gains: `PublicKey`
+(`CertificatePublicKey`) and `WithKey(CertificateKey key)`, which returns a `CertificateWithKey`.
+
+### Ownership
+
+- `CertificateKey.Create(...)` borrows the key object passed in. Disposing the `CertificateKey` does
+  not dispose it. Ed25519 and Ed448 seeds are copied, and the copy is erased on dispose.
+- `SelfSign` borrows its key. `CertificateWithKey.Dispose` disposes the key only if `ownsKey` is
+  true, which is meant for importers such as PKCS#12.
+- The `CertificateWithKey` constructor throws `ArgumentException` if the key's SPKI differs from the
+  certificate's.
+
+### Secrets
+
+Passwords, plaintext private keys, seeds and keys derived from them are secrets.
+
+- No secret is passed, returned or stored as a `string`, in internal code and tests as well. Passwords are
+  `ReadOnlySpan<char>` or `ReadOnlySpan<byte>`, as in the PQC key formats.
+- A PEM private key is read from `ReadOnlySpan<char>` and written to a `Span<char>` of the caller, through
+  the existing `KeyFormats/PemFormat.cs`. Encrypted private keys, certificates, CRLs and public keys may be
+  a PEM `string`.
+- `Certificates/Common/PemHelper.cs` makes string copies of what it decodes. Use it for public data only, or
+  replace it with `PemFormat`.
+- Every temporary copy of a secret is erased with our `CryptographicOperations.ZeroMemory`, in a `finally`
+  so that it also happens after an exception. Avoid the copy where a span will do.
+- Exception messages and `ToString` never contain a secret.
+- `CertificateKey` has no member that exports the private key. A derived class for an HSM only implements
+  `SignDataCore` and never needs the key itself.
+- `Certificates/X509/Pkcs12.cs` is out of scope, but leaves copies of the password and the decrypted private
+  key in memory. Fix or remove it before the package is published.
+
+## 5. Key and signature behaviour
+
+### Signing
+
+| Key | Private operation | Default signature | Also allowed |
+| --- | --- | --- | --- |
+| RSA | Platform `RSA` | PKCS#1 v1.5 with SHA-256 | PKCS#1 with SHA-384/512, PSS with SHA-256/384/512 |
+| EC P-256, P-384, P-521 | Platform `ECDsa` | SHA-256, SHA-384, SHA-512 by curve size | Any of the three |
+| Ed25519, Ed448 | Managed | Itself | Nothing |
+| ML-DSA | Managed `MLDsa.SignData`, empty context | Itself | Nothing |
+| SLH-DSA | Managed `SlhDsa.SignData`, empty context | Itself | Nothing |
+| ML-KEM, X25519, X448 | None; `CanSign` is false | `null` | Nothing |
+
+- An algorithm that does not fit the key throws `ArgumentException` before signing. A key that
+  cannot sign throws `InvalidOperationException`.
+- RSA keys below 2048 bits are rejected for signing. SHA-1 is never used for signing; verifying it
+  works, and whether it is acceptable is a policy for chain validation.
+- Platform ECDSA returns `r || s`; convert it to DER. The ML-DSA and SLH-DSA signature is the raw
+  signature as the BIT STRING content.
+- `ECDsa.ExportParameters` does not exist on net462. There `Create(ECDsa)` throws
+  `PlatformNotSupportedException` and the overload taking the public key is used. It exists on all
+  other targets.
+- The RSA object `RSA.Create()` returns on .NET Framework may not support PSS. Let its exception
+  through; do not fall back to managed signing.
+- The Ed25519/Ed448 signing code has not been reviewed for timing. Review it before first use
+  and report the result.
+
+### Algorithm identifier parameters
+
+| Algorithm | Write | Accept when reading | Source |
+| --- | --- | --- | --- |
+| `rsaEncryption` key | NULL | NULL | RFC 4055 §1.2, §6 |
+| `sha*WithRSAEncryption` | NULL | NULL or absent | RFC 4055 §5 |
+| RSASSA-PSS | Present; see below | Present; absent hash, MGF, salt and trailer mean the defaults SHA-1, MGF1-SHA-1, 20, 1 | RFC 4055 §3.1 |
+| `ecdsa-with-SHA*` | Absent | Absent | RFC 5758 §3.2 |
+| EC public key | Named curve OID | Named curve OID only | RFC 5480 (check) |
+| Ed25519, Ed448, X25519, X448 | Absent | Absent | RFC 8410 §3 |
+| ML-DSA | Absent | Absent | RFC 9881 §2 |
+| SLH-DSA | Absent | Absent | RFC 9909 §3 |
+| ML-KEM | Absent | Absent | RFC 9935 §3 |
+
+RSASSA-PSS: write the hash, MGF1 with the same hash, and a salt length equal to the hash length;
+omit the trailer. Verification uses the hash and salt length **from the parameters**, requires MGF1
+with the same hash, and rejects a trailer other than 1. RFC 4055 §2.1 lets readers see either NULL
+or absent parameters in the nested hash identifiers, so accept both. Which form to write is an open
+question (section 14).
+
+### Verification
+
+`VerifyData` returns false for a wrong signature, a malformed signature, or an algorithm that does
+not fit the key. It throws only for misuse by the caller (`null`, or `CanVerify` is false). A
+`catch` without an exception type is not acceptable.
+
+Pre-hash modes are rejected: HashML-DSA must not be used in certificates (RFC 9881 §8.3).
+HashSLH-DSA is allowed by RFC 9909 but is not supported in this version.
+
+### Key usage per key type
+
+Validated when a key usage extension is present, for end-entity and CA certificates alike.
+
+| Key | Required | Forbidden | Source |
+| --- | --- | --- | --- |
+| ML-DSA, SLH-DSA | At least one of digitalSignature, nonRepudiation, keyCertSign, cRLSign | keyEncipherment, dataEncipherment, keyAgreement, encipherOnly, decipherOnly | RFC 9881 §5, RFC 9909 §6 |
+| ML-KEM | Exactly keyEncipherment | Everything else | RFC 9935 §5 |
+| X25519, X448 | keyAgreement | All except encipherOnly or decipherOnly | RFC 8410 §5 |
+| Ed25519, Ed448, end entity | digitalSignature and/or nonRepudiation | The rest (our choice; the RFC has no such list) | RFC 8410 §5 |
+| Ed25519, Ed448, CA | At least one of digitalSignature, nonRepudiation, keyCertSign, cRLSign | The rest (our choice) | RFC 8410 §5 |
+| RSA, EC | At least one bit | None checked here | RFC 5280 §4.2.1.3 |
+
+The `KeyUsage` enum lacks encipherOnly and decipherOnly; add them.
+
+## 6. Names
+
+`X509Name` becomes an immutable name that **keeps its DER encoding**.
+
+- A parsed name returns the bytes it was parsed from. Building never re-encodes it. When issuing,
+  the issuer field is a byte copy of the issuer certificate's subject (RFC 5280 §4.1.2.6: it must be
+  encoded the same way in both).
+- `FromString` and `ToString` follow RFC 4514: last RDN first, `,` between RDNs, `+` within a
+  multi-valued RDN, backslash and hex escapes, `#hex` values, dotted-decimal types. Also accept
+  quoted values and spaces after separators on input, since users write them. The reversed order is
+  what the current code does too.
+- Attribute names: CN, O, OU, C, ST, L, STREET, DC, UID, E, SERIALNUMBER. Other types work as
+  dotted decimal.
+- Encoding of new values: PrintableString for C and SERIALNUMBER, IA5String for DC and E,
+  UTF8String for the rest. SET OF members in a multi-valued RDN are sorted as DER requires.
+- `Attributes` must be able to show multi-valued RDNs. The current flat list cannot.
+- Equality compares type and value, ignoring case and collapsing inner whitespace, and ignores the
+  string type. RFC 5280 §7.1 bases this on the LDAP StringPrep profile (RFC 4518), which also
+  normalises Unicode; we do not, so document that.
+- The empty name is valid.
+
+## 7. Builder
+
+The builder is staged: each stage is an interface that offers only what is valid at that point. A
+missing validity, a missing subject key or a CA option on an end-entity certificate does not compile.
+
+| Stage | Reached by | Offers |
+| --- | --- | --- |
+| Validity | `ForSubject` | `ValidFor`, `ValidBetween` |
+| Role | Validity | `AsAuthority`, and everything in the end-entity stage |
+| End entity | Any option on the role stage | Common options, end-entity options, `WithKey`, `SelfSign` |
+| Authority | `AsAuthority` | Common options, authority options, `WithKey`, `SelfSign` |
+| Issue | `WithKey` | `IssueFrom` |
+
+```csharp
+public static class X509CertificateBuilder
+{
+    public static ICertificateValidityStage ForSubject(string distinguishedName);
+    public static ICertificateValidityStage ForSubject(X509Name name);
+}
+
+public interface ICertificateValidityStage
+{
+    ICertificateRoleStage ValidFor(int years = 0, int days = 0);
+    ICertificateRoleStage ValidFor(TimeSpan duration, TimeSpan backdate = default);
+    ICertificateRoleStage ValidBetween(DateTimeOffset notBefore, DateTimeOffset notAfter);
+}
+
+public interface ICertificateRoleStage : IEndEntityStage
+{
+    IAuthorityStage AsAuthority(int? maxIntermediates = null);
+}
+
+// Common options; TStage is the stage that continues
+public interface ICertificateOptions<TStage>
+{
+    TStage WithDnsName(string name);
+    TStage WithIPAddress(IPAddress address);
+    TStage WithUri(string uri);
+    TStage WithEmail(string address);
+    TStage WithKeyUsage(KeyUsage usage);
+    TStage WithExtendedKeyUsage(params string[] oids);
+    TStage WithCrlDistributionPoint(params string[] uris);
+    TStage WithAuthorityInformation(string? ocspUri = null, string? caIssuersUri = null);
+    TStage WithSerialNumber(ReadOnlySpan<byte> bigEndian);
+    TStage WithoutSubjectKeyIdentifier();
+    TStage WithExtension(X509Extension extension);
+    TStage SignedWith(CertificateSignatureAlgorithm algorithm);
+
+    ICertificateIssueStage WithKey(CertificatePublicKey key);
+    CertificateWithKey SelfSign(CertificateKey key);
+}
+
+public interface IEndEntityStage : ICertificateOptions<IEndEntityStage>
+{
+    IEndEntityStage WithoutRevocationInformation();     // noRevAvail, section 12
+}
+
+public interface IAuthorityStage : ICertificateOptions<IAuthorityStage>
+{
+    IAuthorityStage WithNameConstraints(X509NameConstraintsExtension constraints);
+}
+
+public interface ICertificateIssueStage
+{
+    X509Certificate IssueFrom(CertificateWithKey issuer);
+}
+```
+
+Extensions without a method of their own go through `WithExtension` with a type from section 9.
+
+One class can implement all stages. It is mutable and not thread-safe. `SelfSign` and `IssueFrom` do
+not change it, so one builder can issue several certificates, each with its own random serial number
+and, with `ValidFor`, its own start time.
+
+### Defaults
+
+| Field | Default | Source |
+| --- | --- | --- |
+| Version | 3 | RFC 5280 §4.1.2.1 |
+| Serial number | 16 random bytes from our `RandomNumberGenerator`, top bit cleared, first byte not zero | §4.1.2.2 allows at most 20 octets and requires a positive value |
+| Validity | None; the first stage asks for it. `ValidFor` starts at signing time, less `backdate`. The end is inclusive, so `notAfter` is the start plus the duration minus one second | §4.1.2.5 |
+| Basic constraints | CA: critical with `cA` true. End entity: not written | §4.2.1.9 |
+| Key usage | CA: critical, keyCertSign and cRLSign. ML-KEM: critical, keyEncipherment. X25519/X448: critical, keyAgreement. Other end entities: critical, digitalSignature | §4.2.1.3 |
+| Subject key identifier | Non-critical, unless `WithoutSubjectKeyIdentifier`. That option is rejected for a CA | §4.2.1.2 |
+| Authority key identifier | `IssueFrom`: always, non-critical, the issuer's subject key identifier copied unchanged; computed from the issuer's key if it has none. `SelfSign`: not written, but a typed extension can be added | §4.2.1.1 |
+| Subject alternative name | Written if any name was added; critical only if the subject is empty | §4.2.1.6 |
+
+### Encoding rules
+
+- Times are UTC with whole seconds: UTCTime through 2049, GeneralizedTime from 2050 (§4.1.2.5).
+  `DateTimeOffset.MaxValue` as `notAfter` becomes `99991231235959Z`, meaning no expiry.
+- `tbsCertificate.signature` and `signatureAlgorithm` are the same bytes (§4.1.1.2).
+- IPv4 addresses are 4 octets and IPv6 addresses 16 (§4.2.1.6). DNS names, mail addresses and URIs
+  are IA5String; non-ASCII input throws, and the message tells the caller to pass the A-label form.
+- A default `false` or other DEFAULT value is not written, as DER requires.
+
+### Checks
+
+All checks run before signing and throw `InvalidOperationException` with a message naming the
+problem, unless an argument is wrong on its own (`ArgumentException` at the call).
+
+1. `notAfter` is before `notBefore`.
+2. The subject is empty and there is no subject alternative name, or the subject is empty for a CA.
+3. An extension occurs twice, including one given both through `WithExtension` and a typed method.
+   An extension passed through `WithExtension` replaces the matching default, not a typed call.
+4. keyCertSign without `AsAuthority`, or `AsAuthority` with an explicit usage that lacks keyCertSign.
+   Exception: `SelfSign` of an end entity allows it, because OPC UA requires it (section 12).
+5. Key usage does not fit the subject key (section 5).
+6. `AsAuthority` with a key that cannot sign, so an ML-KEM or X25519 CA is impossible.
+7. `SelfSign` with a key that cannot sign.
+8. The issuer is not a CA, has a key usage without keyCertSign, or has a path length that does not
+   allow the certificate being issued (a CA under an issuer with path length 0, or with a
+   `maxIntermediates` not smaller than the issuer's).
+9. The serial number is zero, negative or longer than 20 octets.
+10. An extension is not allowed in this kind of certificate, or with another extension (section 9).
+
+After signing, verify the signature once with the issuer's public key and throw
+`CryptographicException` if it fails. This catches derived keys and the `Create(ECDsa, publicKey)`
+overload being given a public key that does not belong to the private key.
+
+The certificate's validity is **not** compared with the issuer's; RFC 5280 does not require it.
+
+## 8. Parser changes
+
+`X509CertificateParser` needs the following for the types above:
+
+- Keep the exact bytes of issuer and subject (section 6).
+- Reject a certificate whose inner and outer signature algorithm identifiers are not byte-equal.
+- Read `issuerUniqueID [1]` and `subjectUniqueID [2]` and continue with the extensions.
+- Reject duplicate extensions, and data left over at the end of any sequence.
+- Accept serial numbers that are zero or negative, which RFC 5280 asks users to handle gracefully.
+- Do not fail on an unknown key or signature algorithm. The certificate parses; using its key throws
+  `NotSupportedException`.
+
+### Verify functions
+
+`X509Certificate` gets `VerifySignature(X509Certificate issuer)`, `VerifySignature(CertificatePublicKey
+key)` and `VerifySelfSigned()`. They check the signature only, and their documentation must say that a
+true result is not trust. All of them, and those of CRL and OCSP, call `CertificatePublicKey.VerifyData`
+on the bytes as received. The `X509CertificateValidator` and `X509CrlValidator` classes and the
+verification code copied into `OcspResponse` are removed.
+
+Certificate, CRL and OCSP response have the same outer shape: signed data, algorithm, signature. Use one
+internal helper to sign and one to read and verify that shape.
+
+## 9. Extensions
+
+Every extension the library reads today, and every one in the tables below, gets a typed class that can
+both be built and be decoded. They do not depend on the platform's extension classes, so all targets have
+the same set.
+
+```csharp
+public class X509Extension                      // no longer sealed
+{
+    public X509Extension(string oid, bool critical, ReadOnlySpan<byte> value);
+    public string Oid { get; }
+    public bool Critical { get; }
+    public ReadOnlyMemory<byte> Value { get; }
+}
+
+public sealed class X509CrlNumberExtension : X509Extension      // pattern for all typed extensions
+{
+    public const string ExtensionOid = "2.5.29.20";
+    public X509CrlNumberExtension(BigInteger number);
+    public static X509CrlNumberExtension Decode(X509Extension extension);
+    public BigInteger Number { get; }
+}
+
+public sealed class X509ExtensionCollection
+{
+    public T? Get<T>() where T : X509Extension;     // null if absent
+}
+```
+
+- The constructor sets the criticality the RFC asks for. Only where the RFC leaves a choice is there a
+  `critical` parameter.
+- Decoding is strict DER. Malformed content throws `CryptographicException` when the extension is
+  decoded, not when the certificate is parsed. Wrong criticality in received data is accepted, as the RFC
+  5280 rules bind the issuer; exceptions are named below.
+- Unknown extensions stay available as `X509Extension` with their bytes. A verifier must be able to ask
+  which critical extensions it did not understand.
+- Names inside extensions use one `X509GeneralName` type with all nine choices of RFC 5280 §4.2.1.6.
+  Today only DNS, mail, URI and IP address exist. Directory names are needed for CRLs; `otherName` carries
+  the user principal name of smart card certificates. x400Address and ediPartyName are kept as raw bytes.
+- The obsolete OIDs 2.5.29.1 and 2.5.29.7 get no typed class.
+
+### Certificate extensions
+
+"Now" says what the managed code can do today: R reads it, W writes it.
+
+| Extension | OID | Critical | Now | Rules | Source |
+| --- | --- | --- | --- | --- | --- |
+| Authority key identifier | 2.5.29.35 | No | RW | Write the key identifier; read all three fields | RFC 5280 §4.2.1.1 |
+| Subject key identifier | 2.5.29.14 | No | RW | | §4.2.1.2 |
+| Key usage | 2.5.29.15 | Yes | RW | Section 5 | §4.2.1.3 |
+| Private key usage period | 2.5.29.16 | No | RW | Not in RFC 5280; see section 14 | RFC 3280 |
+| Certificate policies | 2.5.29.32 | Choice | R | Each policy once; CPS URI and user notice qualifiers | §4.2.1.4 |
+| Policy mappings | 2.5.29.33 | Yes | - | CA only; never from or to anyPolicy | §4.2.1.5 |
+| Subject alternative name | 2.5.29.17 | Only if the subject is empty | RW | At least one name | §4.2.1.6 |
+| Issuer alternative name | 2.5.29.18 | No | - | | §4.2.1.7 |
+| Basic constraints | 2.5.29.19 | Yes for a CA | RW | Path length only with `cA` | §4.2.1.9 |
+| Name constraints | 2.5.29.30 | Yes | R, DNS only | CA only; not empty; DNS, IP, mail, URI and directory names | §4.2.1.10 |
+| Policy constraints | 2.5.29.36 | Yes | R | CA only | §4.2.1.11 |
+| Extended key usage | 2.5.29.37 | Choice, default no | RW | Not critical with anyExtendedKeyUsage. Add the OCSP signing OID 1.3.6.1.5.5.7.3.9 | §4.2.1.12 |
+| CRL distribution points | 2.5.29.31 | No | RW, URI only | `cRLIssuer` and reasons too; omit `cRLIssuer` if it is the certificate issuer | §4.2.1.13 |
+| Inhibit anyPolicy | 2.5.29.54 | Yes | R | CA only | §4.2.1.14 |
+| Freshest CRL | 2.5.29.46 | No | R | | §4.2.1.15 |
+| Authority information access | 1.3.6.1.5.5.7.1.1 | No | RW | | §4.2.2.1 |
+| Subject information access | 1.3.6.1.5.5.7.1.11 | No | - | | §4.2.2.2 |
+| TLS feature ("must staple") | 1.3.6.1.5.5.7.1.24 | No | RW | List of TLS extension numbers. Under a CA that has it, the same or a larger set | RFC 7633 |
+| OCSP no check | 1.3.6.1.5.5.7.48.1.5 | No | RW | Only with the OCSP signing key usage | RFC 6960 §4.2.2.2 |
+| No revocation available | 2.5.29.56 | No | - | Section 12 | RFC 9608 |
+| Signed certificate timestamps | 1.3.6.1.4.1.11129.2.4.2 | No | - | Read the list and its entries; write it as given. Getting timestamps from a log is out of scope | RFC 6962 §3.3 |
+| Precertificate poison | 1.3.6.1.4.1.11129.2.4.3 | Yes | - | NULL. A certificate with it must never be accepted as valid | RFC 6962 §3.1 |
+
+### CRL extensions
+
+| Extension | OID | Critical | Now | Rules | Source |
+| --- | --- | --- | --- | --- | --- |
+| Authority key identifier | 2.5.29.35 | No | - | Always written | RFC 5280 §5.2.1 |
+| Issuer alternative name | 2.5.29.18 | No | - | | §5.2.2 |
+| CRL number | 2.5.29.20 | No | - | Always written; 0 or more, at most 20 octets | §5.2.3 |
+| Delta CRL indicator | 2.5.29.27 | Yes | RW | `BigInteger`, not `long` as today | §5.2.4 |
+| Issuing distribution point | 2.5.29.28 | Yes | RW, partly | Also the only-user, only-CA and only-attribute flags and reasons; at most one of the three flags | §5.2.5 |
+| Freshest CRL | 2.5.29.46 | No | - | Not in a delta CRL | §5.2.6 |
+| Authority information access | 1.3.6.1.5.5.7.1.1 | No | - | Only the CA issuers method | §5.2.7 |
+
+### CRL entry extensions
+
+| Extension | OID | Critical | Now | Rules | Source |
+| --- | --- | --- | --- | --- | --- |
+| Reason code | 2.5.29.21 | No | RW | Values 0 to 6 and 8 to 10. Omit for unspecified. removeFromCRL only in delta CRLs | RFC 5280 §5.3.1 |
+| Invalidity date | 2.5.29.24 | No | - | GeneralizedTime | §5.3.2 |
+| Certificate issuer | 2.5.29.29 | Yes | - | For indirect CRLs. Applies to the following entries until the next one | §5.3.3 |
+
+### OCSP extensions
+
+These come first; the messages that carry them are in section 11.
+
+| Extension | OID | Where | Rules | Source |
+| --- | --- | --- | --- | --- |
+| Nonce | 1.3.6.1.5.5.7.48.1.2 | Request, response | We send 32 random bytes. Accept 1 to 128 | RFC 9654 §2.1 |
+| CRL references | 1.3.6.1.5.5.7.48.1.3 | Single response | URL, number and time, all optional | RFC 6960 §4.4.2 |
+| Acceptable responses | 1.3.6.1.5.5.7.48.1.4 | Request | | §4.4.3 |
+| Archive cutoff | 1.3.6.1.5.5.7.48.1.6 | Single response | GeneralizedTime | §4.4.4 |
+| Service locator | 1.3.6.1.5.5.7.48.1.7 | Single request | | §4.4.6 |
+| Preferred signature algorithms | 1.3.6.1.5.5.7.48.1.8 | Request | In order of preference | §4.4.7 |
+| Extended revoked | 1.3.6.1.5.5.7.48.1.9 | Response | NULL, never critical | §4.4.8 |
+| Signed certificate timestamps | 1.3.6.1.4.1.11129.2.4.5 | Single response | As for certificates | RFC 6962 §3.3 |
+| CRL entry extensions | as above | Single response | | RFC 6960 §4.4.5 |
+
+## 10. Certificate revocation lists
+
+### Builder
+
+Same stages and the same signing as the certificate builder. The CRL number and the validity are
+mandatory (RFC 5280 §5.2.3, §5.1.2.5), so they are the first two stages.
+
+```csharp
+public static class X509CrlBuilder
+{
+    public static ICrlValidityStage WithNumber(BigInteger number);
+}
+
+public interface ICrlValidityStage
+{
+    ICrlStage ValidFor(int days);
+    ICrlStage ValidFor(TimeSpan duration);
+    ICrlStage ValidBetween(DateTimeOffset thisUpdate, DateTimeOffset nextUpdate);
+}
+
+public interface ICrlStage
+{
+    ICrlStage Revoke(X509Certificate certificate, DateTimeOffset revokedAt, CrlReason reason = CrlReason.Unspecified);
+    ICrlStage Revoke(ReadOnlySpan<byte> serialNumber, DateTimeOffset revokedAt, CrlReason reason = CrlReason.Unspecified);
+    ICrlStage Revoke(X509CrlEntry entry);                       // with further entry extensions
+    ICrlStage WithEntriesFrom(X509Crl previous);                // carry over to the next CRL
+    ICrlStage AsDeltaOf(BigInteger baseCrlNumber);
+    ICrlStage WithIssuingDistributionPoint(X509IssuingDistributionPointExtension extension);
+    ICrlStage WithExtension(X509Extension extension);
+    ICrlStage SignedWith(CertificateSignatureAlgorithm algorithm);
+
+    X509Crl IssueFrom(CertificateWithKey issuer);
+}
+```
+
+`X509CrlEntry` replaces `RevokedCertificate`: serial number, revocation date, extensions, and
+`Reason`, `InvalidityDate` and `CertificateIssuer` read from them.
+
+- Always version 2. The issuer name is a byte copy of the issuer certificate's subject. The authority
+  key identifier is the issuer's subject key identifier, as for certificates.
+- Without entries, the list of revoked certificates is absent, not empty (§5.1.2.6).
+- Times follow section 7.
+- The issuer needs cRLSign if it has a key usage. It does not have to be a CA: a CA may delegate CRLs to
+  another certificate (RFC 5280 §5).
+- The signature is verified once after signing, as for certificates.
+
+Checks, with the exceptions of section 7:
+
+1. `nextUpdate` is not after `thisUpdate`.
+2. The same certificate is revoked twice. RFC 5280 has no rule for this; rejecting it is our choice.
+3. A certificate was not issued by the CRL issuer, unless the issuing distribution point says the CRL is
+   indirect. The builder then writes the certificate issuer extension where the issuer changes.
+4. removeFromCRL outside a delta CRL, freshest CRL inside one, or a base number that is not below the
+   CRL's own number.
+5. An extension occurs twice, or an issuing distribution point is empty.
+
+### Decoder
+
+- Follow section 8 for names, algorithm identifiers, duplicate extensions and trailing data.
+- Read all entry extensions and keep them. Apply the certificate issuer extension to the entries after it.
+- Accept version 1 CRLs and a missing `nextUpdate`, which real CAs still produce. Report the latter in
+  `Verify`.
+- The PEM label must be `X509 CRL`. Today it is ignored.
+- A CRL can have hundreds of thousands of entries. Finding one must not scan the list: index by issuer and
+  serial number on first use. The entry objects can be created on demand.
+
+### Verify
+
+```csharp
+public bool VerifySignature(X509Certificate issuer);            // signature only
+public bool VerifySignature(CertificatePublicKey key);
+public CrlVerificationStatus Verify(X509Certificate issuer, DateTimeOffset? time = null);
+public CertificateRevocationStatus GetStatus(X509Certificate certificate);
+```
+
+`Verify` returns flags, with zero meaning usable: wrong signature, issuer name differs, issuer lacks
+cRLSign, authority key identifier does not match, not yet valid, expired, no `nextUpdate`, unknown critical
+extension in the list or in any entry. An unknown critical extension makes the whole CRL unusable
+(RFC 5280 §5.2, §5.3).
+
+`GetStatus` returns `NotRevoked`, `Revoked` with the entry, or `Unknown`. It is `Unknown` if the CRL does
+not cover the certificate: another issuer, or excluded by the issuing distribution point. A delta CRL
+alone only answers `Revoked` or `Unknown`; a method that takes the base and the delta combines them, with
+removeFromCRL clearing an entry. The caller has to use `Verify` first, and the documentation must say so.
+The two `IsRevoked` methods are removed: they compare only the serial number.
+
+Whether the CRL issuer's own certificate is trusted is decided in chain validation, which must end at the
+same trust anchor as the certificate being checked (RFC 5280 §6.3.3).
+
+## 11. OCSP
+
+**Now:** the extensions of section 9, reading them in requests and responses, writing the nonce in
+requests, and correct verification of responses.
+
+**Verification of a response.** The signer must be one of (RFC 6960 §4.2.2.2):
+
+1. the CA that issued the certificate in question, or
+2. a certificate issued **directly** by that CA, with the OCSP signing extended key usage, valid at the
+   time of checking, or
+3. a responder the caller has configured as trusted.
+
+Embedded certificates are only candidates for 2 and are checked in full. The responder ID must match the
+signer. `thisUpdate` must not be in the future, `nextUpdate` not in the past, the nonce must match if one
+was sent and the response has one, and the certificate ID must be the one asked for.
+
+**Signing, later.** It needs nothing new from the key types:
+
+- The signature is over the DER encoding of `ResponseData`, made with `CertificateKey.SignData`. Unlike
+  certificates and CRLs, the algorithm identifier appears only once, outside the signed data.
+- The signer is a `CertificateWithKey`: the CA itself, or a delegated responder. Such a responder
+  certificate can already be issued with section 7: the OCSP signing extended key usage, digitalSignature
+  and the no check extension, usually with a short life. Its certificate is embedded in the response.
+- The response holds the responder ID (the signer's name, or the SHA-1 hash of its key), the time it was
+  produced, and for each certificate its ID, status, `thisUpdate` and `nextUpdate`. Times are
+  GeneralizedTime.
+- Error responses (`tryLater`, `malformedRequest` and so on) are not signed.
+- A builder can follow the CRL builder: `ValidFor`, then `Good`, `Revoked` or `Unknown` per certificate ID,
+  `WithNonce`, `SignFrom(responder)`. Where the status comes from, and the HTTP side, stay with the caller.
+
+PQC signatures make each response several kilobytes larger. This does not change the API, but is a reason to
+prefer short-lived certificates.
+
+## 12. Short-lived certificates and profiles
+
+Short-lived certificates replace revocation: they expire before revoking them would have helped. Public
+TLS certificates are limited to 200 days since 2026-03-15, 100 days from 2027-03-15 and 47 days from
+2029-03-15 (CA/Browser Forum TLS Baseline Requirements §1.2.2).
+
+### Issuing
+
+- Durations of hours must work, so `ValidFor` takes a `TimeSpan`. Let's Encrypt, for example, uses 160
+  hours.
+- `backdate` moves the start into the past for clients whose clock is behind. It is part of the duration,
+  not added to it, so a limit is never exceeded.
+- The end is inclusive: one day is `notBefore` + 86,399 seconds. Getting this wrong exceeds a limit by one
+  second.
+- `WithoutRevocationInformation` writes the "no revocation available" extension (RFC 9608). The builder
+  rejects it together with CRL distribution points, freshest CRL or an OCSP address. It exists only for end
+  entities. The CA issuers address is still allowed.
+- It is never added automatically. Leaving out all revocation information without the extension is also
+  valid, and is what the Baseline Requirements allow for short-lived certificates.
+- Renewal happens often, so the builder is reusable, and issuing needs no state besides the issuer. Renewing
+  with a new key must be as easy as with the old one.
+
+### Verifying
+
+For chain validation, when it is reworked:
+
+- Skip the revocation check, without an error, for a certificate with a valid "no revocation available"
+  extension, or OCSP no check on a responder (RFC 9608 §4).
+- A certificate that has the extension but is a CA, or also has CRL or OCSP addresses, is invalid (RFC 9608
+  §3).
+- A policy lets the caller skip revocation below a total lifetime they choose. It is off by default and the
+  library has no built-in limit, because such limits change.
+- Missing revocation information is reported as "unknown", never as "not revoked".
+- The time to check against is a parameter. A clock tolerance can be set and is zero by default; with
+  certificates that live for hours, a fixed tolerance would be a large part of their life.
+
+### Profiles
+
+`CertificateProfiles` returns builder stages with the right options set, so a caller can still change them.
+
+| Profile | Content | Source |
+| --- | --- | --- |
+| TLS server | DNS names or IP addresses; serverAuth; digitalSignature; no keyEncipherment; empty subject allowed | Baseline Requirements §7.1.2; see section 14 |
+| TLS server, short-lived | As above, `TimeSpan` validity, no CRL or OCSP address, no subject key identifier, optional "no revocation available" | Let's Encrypt "shortlived" profile |
+| TLS client | clientAuth; digitalSignature | |
+| OPC UA application, RSA | CN and O in the subject; exactly one URI, the application URI; DNS name or IP address; digitalSignature, nonRepudiation, keyEncipherment, dataEncipherment; serverAuth and clientAuth; basic constraints present with `cA` false | OPC 10000-6 §6.2.2 |
+| OPC UA application, ECC | As above, but only digitalSignature is required, and the extended key usages are optional. The current profile sets the two encipherment bits for ECC too; remove them | §6.2.2 |
+| OPC UA application, self-signed | Also keyCertSign and an authority key identifier | §6.2.2 |
+| OPC UA CA and its CRL | CN; authority key identifier in both, also for a self-signed CA | §6.2.4, §6.2.5 |
+| OCSP responder | OCSP signing; digitalSignature; OCSP no check | RFC 6960 §4.2.2.2 |
+
+The self-signed OPC UA certificate needs keyCertSign with `cA` false, which RFC 5280 §4.2.1.3 forbids. The
+exception in section 7, check 4, exists only for this.
+
+## 13. Work order and tests
+
+Each step is one commit, or PR, that builds on its own.
+
+1. **OCSP fix:** responses signed by an arbitrary embedded certificate must no longer verify. Small, and
+   independent of the rest.
+2. **Key formats:** parameters in `Spki` and `Pkcs8`, reachable from the Certificates package through
+   the existing `InternalsVisibleTo`.
+3. **Names:** section 6, `X509GeneralName`, and the parser changes of section 8.
+4. **Keys:** `CertificateSignatureAlgorithm`, `CertificatePublicKey`, `CertificateKey`, the verify
+   functions and the shared sign and verify helpers.
+5. **Extensions:** section 9. First those a certificate or CRL needs, then the rest in any order.
+6. **Certificate builder:** section 7, all algorithms at once, as the key hides the difference.
+7. **CRL:** builder, decoder and verification, section 10.
+8. **Profiles and short-lived certificates:** section 12, without the part on chain validation.
+9. **Migration:** move the tests to the new builders, then delete the old `CreateFor*`, `Build*` and
+   `ExtensionParsers` members. Nothing has been published, so no compatibility is needed.
+10. **OCSP signing:** section 11, after the user has confirmed it.
+
+Tests to have, in `tests/Security/Certificates/X509`, parameterised over key types where possible:
+
+- Every signing key type self-signs, and issues a leaf for every key type, including ML-KEM.
+- Platform verification: certificates with RSA and ECDSA keys load in the platform's
+  `X509Certificate2`, and its chain accepts a leaf under its root. PQC certificates are checked with
+  BouncyCastle, if the referenced version supports them, and with the platform on .NET 10 and later
+  where `MLDsa.IsSupported`.
+- A leaf issued by a platform-made CA with the default name encoding chains in `X509Chain`. This
+  fails today because the issuer name is re-encoded.
+- Certificates made by the platform's `CertificateRequest` parse and verify, including PSS with
+  each hash.
+- Example certificates from the RFCs parse and verify: RFC 8410 §10.2, RFC 9881 Appendix C.3,
+  RFC 9909 Appendix C.3, RFC 9935 Appendix C.3.
+- RFC 4514 §4 examples, plus `DC=`, escaped and quoted commas, and multi-valued RDNs, round-trip.
+- One test per check in section 7, and one per accepted or rejected parameter form in section 5.
+- Every typed extension round-trips, and matches the bytes written by BouncyCastle or the platform where
+  they support it.
+- CRLs: every signing key type; load in the platform and BouncyCastle; a CRL made by the platform's
+  `CertificateRevocationListBuilder` parses and verifies; empty, delta and indirect CRLs; an unknown
+  critical extension in an entry makes the CRL unusable; one test per check in section 10.
+- OCSP: a response signed by an unrelated embedded certificate is rejected, as is a responder without the
+  OCSP signing usage or issued by another CA.
+- Validity: 47 days and 160 hours give the exact `notAfter`, with and without `backdate`.
+- "No revocation available" with each forbidden extension is rejected by the builder.
+- No test holds a private key as a PEM `string`; `KeyEncodingTests` does so today.
+- Malformed input to the parsers and to `Decode` throws `CryptographicException` and nothing else.
+
+Follow `CLAUDE.md` for code style, secrets, randomness and testing. Public API needs XML docs. Ask
+before committing.
+
+## 14. Open questions
+
+For the user to decide. Work can start with the proposed answer.
+
+| Question | Proposal |
+| --- | --- |
+| Subject key identifier hash: SHA-1 as in RFC 5280 §4.2.1.2, or truncated SHA-256 (RFC 7093)? | Truncated SHA-256. RFC 5280 lists SHA-1 as a common method only, and the value is opaque to others |
+| RSA default: PKCS#1 v1.5 or PSS? | PKCS#1 v1.5, for compatibility. PSS through `SignedWith` |
+| RSA and ECDSA on the platform conflicts with the goal of no platform cryptography | Accept for now. Switch to managed signing once its timing problems are fixed; the API does not change |
+| Should the CRL builder accept a delegated CRL issuer and indirect CRLs in the first version? | Yes in the decoder, as ignoring them gives wrong answers. In the builder only if it stays small |
+| Short-lived profile: add "no revocation available" by default? | No. The caller opts in, as clients may not know it yet |
+| OCSP response signing | Extensions and verification now, signing as a separate step |
+| Brainpool and secp256k1 | Verify only, as the managed code supports them. No signing in this version |
+
+To check in the source documents, as they were not verified while writing this spec:
+
+- RFC 5480 for the EC key parameters, and RFC 7093 for the key identifier method.
+- NULL or absent parameters in the hash identifiers inside RSASSA-PSS parameters when **writing**.
+  RFC 4055 §2.1 says the correct form is to omit them; its ASN.1 module and other implementations may
+  differ. Compare with the bytes the platform writes.
+- RFC 3280 for the private key usage period.
+- The TLS Baseline Requirements: the definition of a short-lived certificate (reported as at most 7 days
+  since 2026-03-15), how validity is counted, the serial number rule and the extension table in §7.1.2.
+  Only a summary of these was available.
+- The numbers of the TLS extensions used in the TLS feature extension.
+- Which extension and CRL classes the platform has on which target, for the comparison tests.
+- The contents of the RFC example appendices, which were only seen in the tables of contents, and
+  the licence terms for copying them into the repository.
