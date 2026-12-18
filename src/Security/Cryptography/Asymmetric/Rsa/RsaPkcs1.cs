@@ -69,6 +69,8 @@ internal static class RsaPkcs1
         RsaKeyParameters key)
     {
         int k = key.Modulus.Length;
+        if (signature.Length != k) return false;
+
         byte[] expected;
         try
         {
@@ -143,8 +145,10 @@ internal static class RsaPkcs1
     /// <exception cref="CryptographicException">Thrown if the padding is invalid.</exception>
     public static byte[] Decrypt(ReadOnlySpan<byte> ciphertext, RsaKeyParameters key)
     {
+        int k = key.Modulus.Length;
+        if (ciphertext.Length != k || k < 11) throw new CryptographicException("The ciphertext length does not match the key.");
+
         byte[] em = RsaCore.PrivateOp(ciphertext, key);
-        int k = em.Length;
 
         // Validate: EM = 0x00 || 0x02 || PS || 0x00 || M
         // Constant-time validation to prevent Bleichenbacher attack
@@ -152,13 +156,18 @@ internal static class RsaPkcs1
         valid &= ConstantTimeByteEq(em[0], 0x00);
         valid &= ConstantTimeByteEq(em[1], 0x02);
 
+        for (int i = 2; i < 10; i++)
+        {
+            valid &= 1 - ConstantTimeByteEq(em[i], 0x00);
+        }
+
         // Find the 0x00 separator after PS (PS must be at least 8 bytes)
         int separatorIdx = 0;
         int foundSep = 0;
-        for (int i = 2; i < k; i++)
+        for (int i = 10; i < k; i++)
         {
             int isZero = ConstantTimeByteEq(em[i], 0x00);
-            int isFirst = isZero & (1 - foundSep) & (i >= 10 ? 1 : 0);
+            int isFirst = isZero & (1 - foundSep);
             separatorIdx = ConstantTimeSelect(isFirst, i, separatorIdx);
             foundSep |= isFirst;
         }

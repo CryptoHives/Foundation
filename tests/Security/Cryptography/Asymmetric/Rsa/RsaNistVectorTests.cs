@@ -10,7 +10,7 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using NUnit.Framework;
 
 /// <summary>
-/// Vectors from the NIST CAVP files SigGen15_186-3.txt and SigGenPSS_186-3.txt, and faults injected into their keys.
+/// Vectors from the NIST CAVP files SigGen15_186-3.txt and SigGenPSS_186-3.txt, with faults injected into their keys and malformed input.
 /// </summary>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -332,6 +332,63 @@ public class RsaNistVectorTests
 
         Assert.Throws<CryptographicException>(() => RsaPkcs1.Sign(hash, HashAlgorithmName.SHA256, key));
         Assert.Throws<CryptographicException>(() => RsaPss.Sign(hash, HashAlgorithmName.SHA256, key));
+    }
+
+    [TestCase(1)]
+    [TestCase(5)]
+    [TestCase(-1)]
+    public void SignatureOfWrongLengthIsRejected(int extraBytes)
+    {
+        using RsaKeyParameters key = CreateKey("Pkcs1Key2048");
+        byte[] hash = CryptoHelper.HashData(HashAlgorithmName.SHA256, [1, 2, 3]);
+
+        byte[] pkcs1 = RsaPkcs1.Sign(hash, HashAlgorithmName.SHA256, key);
+        byte[] pss = RsaPss.Sign(hash, HashAlgorithmName.SHA256, key);
+        Array.Resize(ref pkcs1, pkcs1.Length + extraBytes);
+        Array.Resize(ref pss, pss.Length + extraBytes);
+
+        Assert.That(RsaPkcs1.Verify(hash, pkcs1, HashAlgorithmName.SHA256, key), Is.False);
+        Assert.That(RsaPss.Verify(hash, pss, HashAlgorithmName.SHA256, key), Is.False);
+    }
+
+    [TestCase(1)]
+    [TestCase(-1)]
+    public void CiphertextOfWrongLengthIsRejected(int extraBytes)
+    {
+        using RsaKeyParameters key = CreateKey("Pkcs1Key2048");
+        byte[] pkcs1 = RsaPkcs1.Encrypt([1, 2, 3], key);
+        byte[] oaep = RsaOaep.Encrypt([1, 2, 3], key, HashAlgorithmName.SHA256);
+        Array.Resize(ref pkcs1, pkcs1.Length + extraBytes);
+        Array.Resize(ref oaep, oaep.Length + extraBytes);
+
+        Assert.Throws<CryptographicException>(() => RsaPkcs1.Decrypt(pkcs1, key));
+        Assert.Throws<CryptographicException>(() => RsaOaep.Decrypt(oaep, key, HashAlgorithmName.SHA256));
+    }
+
+    /// <summary>RFC 8017 §7.2.2 needs at least eight non-zero padding octets.</summary>
+    [TestCase(2, false)]
+    [TestCase(5, false)]
+    [TestCase(9, false)]
+    [TestCase(10, true)]
+    public void Pkcs1PaddingNeedsEightNonZeroOctets(int zeroIndex, bool valid)
+    {
+        using RsaKeyParameters key = CreateKey("Pkcs1Key2048");
+        byte[] encoded = new byte[key.Modulus.Length];
+        encoded.AsSpan().Fill(0xFF);
+        encoded[0] = 0x00;
+        encoded[1] = 0x02;
+        encoded[zeroIndex] = 0x00;
+        encoded[100] = 0x00;
+        byte[] ciphertext = RsaCore.PublicOp(encoded, key);
+
+        if (valid)
+        {
+            Assert.That(RsaPkcs1.Decrypt(ciphertext, key), Is.EqualTo(encoded.AsSpan(zeroIndex + 1).ToArray()));
+        }
+        else
+        {
+            Assert.Throws<CryptographicException>(() => RsaPkcs1.Decrypt(ciphertext, key));
+        }
     }
 
     private static RsaKeyParameters CreateKey(string name, int faultyParameter = -1)

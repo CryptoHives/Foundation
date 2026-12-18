@@ -127,6 +127,9 @@ internal static class EcDsaCore
         int n = curve.LimbCount;
         int fs = curve.FieldSize;
 
+        // Longer values would lose their high bytes in the conversion.
+        if (r.Length != fs || s.Length != fs || publicKeyX.Length != fs || publicKeyY.Length != fs) return false;
+
         Span<ulong> order = stackalloc ulong[n];
         BigUInt.FromBigEndianBytes(curve.N, order);
 

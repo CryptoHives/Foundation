@@ -56,6 +56,8 @@ internal static class RsaOaep
         HashAlgorithmName hashAlgorithm,
         ReadOnlySpan<byte> label = default)
     {
+        if (ciphertext.Length != key.Modulus.Length) throw new CryptographicException("The ciphertext length does not match the key.");
+
         byte[] em = RsaCore.PrivateOp(ciphertext, key);
         return OaepDecode(em, hashAlgorithm, label);
     }

@@ -57,6 +57,8 @@ internal static class RsaPss
         int saltLength = -1)
     {
         int k = key.Modulus.Length;
+        if (signature.Length != k) return false;
+
         int emBits = (k * 8) - 1;
         int hLen = GetHashLength(hashAlgorithm);
         if (saltLength < 0) saltLength = hLen;

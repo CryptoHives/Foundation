@@ -292,12 +292,10 @@ internal static class RsaCore
     /// <summary>
     /// Left-pads a byte span to the specified length.
     /// </summary>
+    /// <exception cref="ArgumentException">Thrown if <paramref name="data"/> is longer than <paramref name="length"/>.</exception>
     private static byte[] PadLeft(ReadOnlySpan<byte> data, int length)
     {
-        if (data.Length >= length)
-        {
-            return data[..length].ToArray();
-        }
+        if (data.Length > length) throw new ArgumentException("The value is too long.", nameof(data));
 
         byte[] padded = new byte[length];
         data.CopyTo(padded.AsSpan(length - data.Length));

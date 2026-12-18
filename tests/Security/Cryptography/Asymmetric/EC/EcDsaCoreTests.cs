@@ -116,4 +116,37 @@ public class EcDsaCoreTests
         Assert.That(r, Is.EqualTo(TestHelpers.FromHexString(expectedR)));
         Assert.That(s, Is.EqualTo(TestHelpers.FromHexString(expectedS)));
     }
+
+    [TestCase("nistP256")]
+    [TestCase("nistP384")]
+    [TestCase("nistP521")]
+    public void ValueLongerThanFieldIsRejected(string curveName)
+    {
+        var curve = EcDsaCipher.ResolveCurve(curveName);
+        byte[] hash = CryptoHelper.HashData(HashAlgorithmName.SHA256, [1, 2, 3]);
+        byte[] privateKey = new byte[curve.FieldSize];
+        privateKey[^1] = 5;
+        ulong[] scalar = new ulong[curve.LimbCount];
+        scalar[0] = 5;
+        byte[] x = new byte[curve.FieldSize];
+        byte[] y = new byte[curve.FieldSize];
+        new EcMath(curve).ScalarMulBase(scalar, x, y);
+
+        var (r, s) = EcDsaCore.Sign(hash, privateKey, curve, HashAlgorithmName.SHA256);
+
+        Assert.That(EcDsaCore.Verify(hash, r, s, x, y, curve), Is.True);
+        Assert.That(EcDsaCore.Verify(hash, Extend(r), s, x, y, curve), Is.False);
+        Assert.That(EcDsaCore.Verify(hash, r, Extend(s), x, y, curve), Is.False);
+        Assert.That(EcDsaCore.Verify(hash, r, s, Extend(x), y, curve), Is.False);
+        Assert.That(EcDsaCore.Verify(hash, r, s, x, Extend(y), curve), Is.False);
+
+        // The added leading byte lies beyond the limbs of the curve.
+        byte[] Extend(byte[] value)
+        {
+            byte[] result = new byte[(curve.LimbCount * 8) + 1];
+            result[0] = 1;
+            value.CopyTo(result, result.Length - value.Length);
+            return result;
+        }
+    }
 }
