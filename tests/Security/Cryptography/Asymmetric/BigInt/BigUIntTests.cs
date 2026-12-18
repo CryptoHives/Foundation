@@ -4,6 +4,7 @@
 namespace Cryptography.Tests.Asymmetric.BigInt;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Rng;
 using NUnit.Framework;
 using System;
 using System.Numerics;
@@ -497,6 +498,72 @@ public class BigUIntTests
         BigUInt.Sub(sum, b, diff);
 
         Assert.That(BigUInt.ConstantTimeEqual(diff, a), Is.True);
+    }
+
+    // ========================================================================
+    // Reduction
+    // ========================================================================
+
+    [TestCase(1, 1)]
+    [TestCase(4, 8)]
+    [TestCase(7, 15)]
+    [TestCase(9, 9)]
+    [TestCase(16, 32)]
+    [TestCase(16, 3)]
+    public void ModReduceMatchesBigInteger(int modulusLimbs, int valueLimbs)
+    {
+        ulong[][] moduli = [RandomLimbs(modulusLimbs), Filled(modulusLimbs, ulong.MaxValue), Filled(modulusLimbs, 0)];
+        moduli[0][0] |= 1;
+        moduli[2][0] = 3;
+
+        foreach (ulong[] modulus in moduli)
+        {
+            ulong[][] values =
+            [
+                RandomLimbs(valueLimbs), Filled(valueLimbs, ulong.MaxValue), Filled(valueLimbs, 0),
+                .. valueLimbs >= modulusLimbs ? new[] { Widen(modulus, valueLimbs) } : [],
+            ];
+
+            foreach (ulong[] value in values)
+            {
+                ulong[] result = new ulong[modulusLimbs];
+                BigUInt.ModReduce(value, modulus, result);
+
+                Assert.That(ToBigInteger(result), Is.EqualTo(ToBigInteger(value) % ToBigInteger(modulus)));
+            }
+        }
+    }
+
+    [Test]
+    public void IsZeroBitIsOneOnlyForZero()
+    {
+        Assert.That(BigUInt.IsZeroBit([0, 0]), Is.EqualTo(1UL));
+        Assert.That(BigUInt.IsZeroBit([1, 0]), Is.Zero);
+        Assert.That(BigUInt.IsZeroBit([0, 1UL << 63]), Is.Zero);
+        Assert.That(BigUInt.IsZeroBit([ulong.MaxValue, ulong.MaxValue]), Is.Zero);
+    }
+
+    private static ulong[] RandomLimbs(int count)
+    {
+        byte[] bytes = new byte[count * 8];
+        RandomNumberGenerator.Fill(bytes);
+        ulong[] limbs = new ulong[count];
+        BigUInt.FromBigEndianBytes(bytes, limbs);
+        return limbs;
+    }
+
+    private static ulong[] Filled(int count, ulong value)
+    {
+        ulong[] limbs = new ulong[count];
+        limbs.AsSpan().Fill(value);
+        return limbs;
+    }
+
+    private static ulong[] Widen(ulong[] value, int count)
+    {
+        ulong[] limbs = new ulong[count];
+        value.CopyTo(limbs, 0);
+        return limbs;
     }
 
     // ========================================================================

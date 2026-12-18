@@ -87,10 +87,12 @@ internal static class Ed448
     private static readonly ulong[] BxCoord;
 
     private static readonly MontgomeryContext FieldCtx;
+    private static readonly MontgomeryContext OrderCtx;
 
     static Ed448()
     {
         FieldCtx = new MontgomeryContext(PField);
+        OrderCtx = new MontgomeryContext(LOrder);
 
         // D2Coeff = 2*d mod p
         D2Coeff = new ulong[N];
@@ -472,6 +474,10 @@ internal static class Ed448
     /// <summary>
     /// Computes [k]P where P is given in affine Montgomery form. Returns extended coordinates in Montgomery form.
     /// </summary>
+    /// <remarks>
+    /// Always processes every bit of the limbs. Stopping at the highest set bit would reveal the length of the
+    /// nonce through the execution time, which is enough to recover the private key.
+    /// </remarks>
     private static void ScalarMulPoint(
         ReadOnlySpan<ulong> k,
         ReadOnlySpan<ulong> pxMont, ReadOnlySpan<ulong> pyMont,
@@ -509,10 +515,7 @@ internal static class Ed448
         Span<ulong> tmpZ = stackalloc ulong[N];
         Span<ulong> tmpT = stackalloc ulong[N];
 
-        int totalBits = BigUInt.BitLength(k);
-        if (totalBits == 0) return;
-
-        for (int i = totalBits - 1; i >= 0; i--)
+        for (int i = N * 64 - 1; i >= 0; i--)
         {
             // Double
             PointDouble(rx, ry, rz, rt, tmpX, tmpY, tmpZ, tmpT);
@@ -526,7 +529,7 @@ internal static class Ed448
 
             int limbIdx = i / 64;
             int bitIdx = i % 64;
-            ulong bit = limbIdx < k.Length ? (k[limbIdx] >> bitIdx) & 1 : 0;
+            ulong bit = (k[limbIdx] >> bitIdx) & 1;
 
             BigUInt.ConditionalCopy(bit, rx, tmpX);
             BigUInt.ConditionalCopy(bit, ry, tmpY);
@@ -684,63 +687,7 @@ internal static class Ed448
         // 114 bytes → 15 limbs (last limb uses only 2 bytes)
         Span<ulong> wide = stackalloc ulong[15];
         X25519.FromLittleEndianBytes(hash114[..114], wide);
-        ReduceWideMod(wide, LOrder, result);
-    }
-
-    /// <summary>
-    /// Reduces a wide value mod a smaller modulus using schoolbook shift-subtract.
-    /// </summary>
-    private static void ReduceWideMod(ReadOnlySpan<ulong> wide, ReadOnlySpan<ulong> modulus, Span<ulong> result)
-    {
-        int wideLimbs = wide.Length;
-        int modLimbs = modulus.Length;
-
-        Span<ulong> rem = stackalloc ulong[wideLimbs];
-        wide.CopyTo(rem);
-
-        int wideBits = 0;
-        for (int i = wideLimbs - 1; i >= 0; i--)
-        {
-            if (rem[i] != 0)
-            {
-                wideBits = i * 64 + (64 - LeadingZeroCount(rem[i]));
-                break;
-            }
-        }
-
-        int modBits = BigUInt.BitLength(modulus);
-
-        Span<ulong> shifted = stackalloc ulong[wideLimbs];
-        Span<ulong> temp = stackalloc ulong[wideLimbs];
-        for (int shift = wideBits - modBits; shift >= 0; shift--)
-        {
-            shifted.Clear();
-
-            int limbShift = shift / 64;
-            int bitShift = shift % 64;
-
-            for (int j = 0; j < modLimbs && (j + limbShift) < wideLimbs; j++)
-            {
-                shifted[j + limbShift] |= modulus[j] << bitShift;
-                if (bitShift > 0 && (j + limbShift + 1) < wideLimbs)
-                    shifted[j + limbShift + 1] |= modulus[j] >> (64 - bitShift);
-            }
-
-            ulong borrow = 0;
-            for (int j = 0; j < wideLimbs; j++)
-            {
-                ulong diff = rem[j] - shifted[j] - borrow;
-                borrow = ((~rem[j] & shifted[j]) | (~(rem[j] ^ shifted[j]) & diff)) >> 63;
-                temp[j] = diff;
-            }
-
-            if (borrow == 0)
-            {
-                temp.CopyTo(rem);
-            }
-        }
-
-        rem[..modLimbs].CopyTo(result);
+        BigUInt.ModReduce(wide, LOrder, result);
     }
 
     /// <summary>
@@ -749,63 +696,14 @@ internal static class Ed448
     private static void ComputeS(
         ReadOnlySpan<ulong> r, ReadOnlySpan<ulong> k, ReadOnlySpan<ulong> s, Span<byte> sEncoded)
     {
-        // k·s: both < L (< 2^446), product fits in 14 limbs
-        Span<ulong> ks = stackalloc ulong[14];
-        ks.Clear();
+        // MontMul(k, s·R) = k·s; s may exceed L, as ToMontgomery also reduces it
+        Span<ulong> sMont = stackalloc ulong[N];
+        Span<ulong> ks = stackalloc ulong[N];
+        OrderCtx.ToMontgomery(s, sMont);
+        OrderCtx.MontMul(k, sMont, ks);
 
-        for (int i = 0; i < N; i++)
-        {
-            ulong carry = 0;
-            ulong carryHi = 0;
-            for (int j = 0; j < N; j++)
-            {
-                ulong hi = BigUInt.Mul128(k[i], s[j], out ulong lo);
-                ulong sum = ks[i + j] + lo;
-                ulong c1 = sum < lo ? 1UL : 0UL;
-                sum += carry;
-                ulong c2 = sum < carry ? 1UL : 0UL;
-                ks[i + j] = sum;
-
-                carry = hi + c1;
-                carryHi = carry < hi ? 1UL : 0UL;
-                carry += c2;
-                carryHi += carry < c2 ? 1UL : 0UL;
-            }
-
-            int pos = i + N;
-            if (pos < 14)
-            {
-                ulong sum = ks[pos] + carry;
-                ulong c = sum < carry ? 1UL : 0UL;
-                ks[pos] = sum;
-                carryHi += c;
-                if (carryHi != 0 && pos + 1 < 14)
-                    ks[pos + 1] += carryHi;
-            }
-        }
-
-        // Add r to ks
-        ulong addCarry = 0;
-        for (int i = 0; i < N; i++)
-        {
-            ulong temp = ks[i] + r[i];
-            ulong c1 = ((ks[i] & r[i]) | ((ks[i] | r[i]) & ~temp)) >> 63;
-            ulong sum = temp + addCarry;
-            ulong c2 = ((temp & addCarry) | ((temp | addCarry) & ~sum)) >> 63;
-            ks[i] = sum;
-            addCarry = c1 | c2;
-        }
-
-        for (int i = N; i < 14 && addCarry != 0; i++)
-        {
-            ulong sum = ks[i] + addCarry;
-            addCarry = sum < addCarry ? 1UL : 0UL;
-            ks[i] = sum;
-        }
-
-        // Reduce mod L
         Span<ulong> result = stackalloc ulong[N];
-        ReduceWideMod(ks, LOrder, result);
+        OrderCtx.ModAdd(ks, r, result);
 
         X25519.ToLittleEndianBytes(result, sEncoded[..56]);
         sEncoded[56] = 0;
@@ -820,22 +718,4 @@ internal static class Ed448
         scalar[55] |= 128;
         scalar[56] = 0;
     }
-
-    private static int LeadingZeroCount(ulong value)
-    {
-#if NET8_0_OR_GREATER
-        return System.Numerics.BitOperations.LeadingZeroCount(value);
-#else
-        if (value == 0) return 64;
-        int count = 0;
-        if ((value & 0xFFFFFFFF00000000UL) == 0) { count += 32; value <<= 32; }
-        if ((value & 0xFFFF000000000000UL) == 0) { count += 16; value <<= 16; }
-        if ((value & 0xFF00000000000000UL) == 0) { count += 8; value <<= 8; }
-        if ((value & 0xF000000000000000UL) == 0) { count += 4; value <<= 4; }
-        if ((value & 0xC000000000000000UL) == 0) { count += 2; value <<= 2; }
-        if ((value & 0x8000000000000000UL) == 0) { count += 1; }
-        return count;
-#endif
-    }
 }
-

@@ -127,6 +127,80 @@ public class EcMathTests
         Assert.That(ec.IsOnCurve(rx, ry), Is.True, "3·G should be on curve");
     }
 
+    // ========================================================================
+    // Scalar Edge Cases
+    // ========================================================================
+
+    private static readonly string[] CurveNames =
+    [
+        "nistP256", "nistP384", "nistP521", "secp256k1", "brainpoolP256r1", "brainpoolP384r1", "brainpoolP512r1"
+    ];
+
+    [TestCaseSource(nameof(CurveNames))]
+    public void ScalarMulBaseOfNegativeScalarIsNegatedPoint(string curveName)
+    {
+        var curve = EcDsaCipher.ResolveCurve(curveName);
+        var ec = new EcMath(curve);
+        var order = ToInteger(curve.N);
+        var prime = ToInteger(curve.P);
+
+        foreach (int bits in new[] { 1, 2, 63, 64, 65, 128, curve.FieldBits - 8, curve.FieldBits - 1 })
+        {
+            var scalar = BigInteger.One << (bits - 1);
+            var (x, y) = MultiplyBase(ec, scalar);
+            var (negatedX, negatedY) = MultiplyBase(ec, order - scalar);
+
+            Assert.That(ec.IsOnCurve(x, y), Is.True);
+            Assert.That(negatedX, Is.EqualTo(x));
+            Assert.That(ToInteger(negatedY), Is.EqualTo(prime - ToInteger(y)));
+        }
+    }
+
+    [TestCaseSource(nameof(CurveNames))]
+    public void ScalarMulBaseOfZeroAndOrderIsInfinity(string curveName)
+    {
+        var curve = EcDsaCipher.ResolveCurve(curveName);
+        var ec = new EcMath(curve);
+
+        foreach (var scalar in new[] { BigInteger.Zero, ToInteger(curve.N) })
+        {
+            var (x, y) = MultiplyBase(ec, scalar);
+
+            Assert.That(x, Is.All.Zero);
+            Assert.That(y, Is.All.Zero);
+        }
+    }
+
+    [Test]
+    public void ScalarLongerThanOrderThrows()
+    {
+        var ec = new EcMath(WeierstrassCurve.P521);
+
+        Assert.Throws<ArgumentException>(() => MultiplyBase(ec, BigInteger.One << 521));
+    }
+
+    private static (byte[] x, byte[] y) MultiplyBase(EcMath ec, BigInteger scalar)
+    {
+        ulong[] k = new ulong[ec.LimbCount];
+        for (int i = 0; i < k.Length; i++)
+        {
+            k[i] = (ulong)((scalar >> (64 * i)) & ulong.MaxValue);
+        }
+
+        byte[] x = new byte[ec.Curve.FieldSize];
+        byte[] y = new byte[ec.Curve.FieldSize];
+        ec.ScalarMulBase(k, x, y);
+        return (x, y);
+    }
+
+    private static BigInteger ToInteger(byte[] bigEndian)
+    {
+        byte[] littleEndian = new byte[bigEndian.Length + 1];
+        bigEndian.CopyTo(littleEndian, 1);
+        Array.Reverse(littleEndian);
+        return new BigInteger(littleEndian);
+    }
+
 #if NET8_0_OR_GREATER
     // ========================================================================
     // Cross-validation with BCL ECDsa

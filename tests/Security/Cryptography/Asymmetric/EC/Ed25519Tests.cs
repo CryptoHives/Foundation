@@ -21,6 +21,51 @@ public class Ed25519Tests
     // ========================================================================
 
     [Test]
+    [TestCase(
+        "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7",
+        "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
+        "af82",
+        "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c" +
+        "15e9716ed28dc027beceea1ec40a")]
+    [TestCase(
+        "833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42",
+        "ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf",
+        "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d" +
+        "4423643ce80e2a9ac94fa54ca49f",
+        "dc2a4459e7369633a52b1bf277839a00201009a3efbf3ecb69bea2186c26b58909351fc9ac90b3ecfdfbc7c66431e0303dca" +
+        "179c138ac17ad9bef1177331a704")]
+    public void Rfc8032Vectors(string seedHex, string publicKeyHex, string messageHex, string signatureHex)
+    {
+        byte[] seed = TestHelpers.FromHexString(seedHex);
+        byte[] message = TestHelpers.FromHexString(messageHex);
+        byte[] publicKey = new byte[32];
+        Ed25519.PublicKeyFromSeed(seed, publicKey);
+        byte[] signature = Ed25519.Sign(seed, message);
+
+        Assert.That(publicKey, Is.EqualTo(TestHelpers.FromHexString(publicKeyHex)));
+        Assert.That(signature, Is.EqualTo(TestHelpers.FromHexString(signatureHex)));
+        Assert.That(Ed25519.Verify(publicKey, message, signature), Is.True);
+    }
+
+    [Test]
+    public void SignatureMatchesBouncyCastleForRandomKeys()
+    {
+        for (int length = 0; length < 64; length++)
+        {
+            byte[] seed = new byte[32];
+            byte[] message = new byte[length];
+            RandomNumberGenerator.Fill(seed);
+            RandomNumberGenerator.Fill(message);
+
+            var signer = new Org.BouncyCastle.Crypto.Signers.Ed25519Signer();
+            signer.Init(true, new Org.BouncyCastle.Crypto.Parameters.Ed25519PrivateKeyParameters(seed));
+            signer.BlockUpdate(message, 0, message.Length);
+
+            Assert.That(Ed25519.Sign(seed, message), Is.EqualTo(signer.GenerateSignature()));
+        }
+    }
+
+    [Test]
     public void Rfc8032Vector1PublicKey()
     {
         // TEST 1 — empty message

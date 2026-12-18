@@ -28,6 +28,7 @@ internal sealed class EcMath
     private readonly MontgomeryContext _field;
     private readonly WeierstrassCurve _curve;
     private readonly int _n;
+    private readonly int _orderBits;
     private readonly ulong[] _aMont;  // curve coefficient 'a' in Montgomery form
     private readonly bool _aIsMinusThree; // optimization flag for NIST curves
 
@@ -39,6 +40,10 @@ internal sealed class EcMath
     {
         _curve = curve;
         _n = curve.LimbCount;
+
+        Span<ulong> order = stackalloc ulong[_n];
+        BigUInt.FromBigEndianBytes(curve.N, order);
+        _orderBits = BigUInt.BitLength(order);
 
         Span<ulong> p = stackalloc ulong[_n];
         BigUInt.FromBigEndianBytes(curve.P, p);
@@ -233,16 +238,24 @@ internal sealed class EcMath
     /// <summary>
     /// Computes scalar multiplication: R = k·P using constant-time double-and-add-always.
     /// </summary>
-    /// <param name="k">The scalar (little-endian limbs).</param>
+    /// <param name="k">The scalar (little-endian limbs), not longer than the group order in bits.</param>
     /// <param name="px">P.X in Montgomery form (affine).</param>
     /// <param name="py">P.Y in Montgomery form (affine).</param>
     /// <param name="rx">R.X in Montgomery form (output, affine).</param>
     /// <param name="ry">R.Y in Montgomery form (output, affine).</param>
+    /// <exception cref="ArgumentException">The scalar is longer than the group order.</exception>
+    /// <remarks>
+    /// The number of iterations is the bit length of the group order. Using the bit length of the scalar would
+    /// reveal it through the execution time, which for an ECDSA nonce is enough to recover the private key.
+    /// </remarks>
     public void ScalarMul(
         ReadOnlySpan<ulong> k,
         ReadOnlySpan<ulong> px, ReadOnlySpan<ulong> py,
         Span<ulong> rx, Span<ulong> ry)
     {
+        int excessShift = _orderBits % 64;
+        if (excessShift != 0 && k[_orderBits / 64] >> excessShift != 0) throw new ArgumentException("The scalar is too long.", nameof(k));
+
         int n = _n;
 
         // Start with point at infinity in Jacobian: (1, 1, 0)
@@ -263,15 +276,7 @@ internal sealed class EcMath
         Span<ulong> tmpY = stackalloc ulong[n];
         Span<ulong> tmpZ = stackalloc ulong[n];
 
-        int totalBits = BigUInt.BitLength(k);
-        if (totalBits == 0)
-        {
-            rx.Clear();
-            ry.Clear();
-            return;
-        }
-
-        for (int i = totalBits - 1; i >= 0; i--)
+        for (int i = _orderBits - 1; i >= 0; i--)
         {
             // Always double
             PointDouble(accX, accY, accZ, tmpX, tmpY, tmpZ);
@@ -280,7 +285,7 @@ internal sealed class EcMath
             tmpZ.CopyTo(accZ);
 
             // Check if acc is at infinity (Z = 0) before addition
-            ulong accIsInf = BigUInt.IsZero(accZ) ? 1UL : 0UL;
+            ulong accIsInf = BigUInt.IsZeroBit(accZ);
 
             // Always compute mixed addition (result may be garbage if accZ = 0)
             PointAddMixed(accX, accY, accZ, px, py, tmpX, tmpY, tmpZ);
@@ -293,7 +298,7 @@ internal sealed class EcMath
             // Conditionally use addition result based on the current bit of k
             int limbIdx = i / 64;
             int bitIdx = i % 64;
-            ulong bit = limbIdx < k.Length ? (k[limbIdx] >> bitIdx) & 1 : 0;
+            ulong bit = (k[limbIdx] >> bitIdx) & 1;
 
             BigUInt.ConditionalCopy(bit, accX, tmpX);
             BigUInt.ConditionalCopy(bit, accY, tmpY);

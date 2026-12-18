@@ -227,6 +227,50 @@ internal static class BigUInt
         return acc == 0;
     }
 
+    /// <summary>
+    /// Returns 1 if the value is zero, 0 otherwise, for use as a condition in <see cref="ConditionalCopy"/>.
+    /// </summary>
+    /// <param name="a">The value to check.</param>
+    /// <returns>1 if all limbs are zero; otherwise 0.</returns>
+    public static ulong IsZeroBit(ReadOnlySpan<ulong> a)
+    {
+        ulong acc = 0;
+        for (int i = 0; i < a.Length; i++)
+        {
+            acc |= a[i];
+        }
+
+        return ((acc | (0UL - acc)) >> 63) ^ 1;
+    }
+
+    // ========================================================================
+    // Reduction (constant-time)
+    // ========================================================================
+
+    /// <summary>
+    /// Computes <paramref name="value"/> mod <paramref name="modulus"/>.
+    /// </summary>
+    /// <param name="value">The value to reduce (little-endian limbs, any length).</param>
+    /// <param name="modulus">The modulus (little-endian limbs, not zero).</param>
+    /// <param name="result">Destination (same length as <paramref name="modulus"/>). Must not alias the inputs.</param>
+    /// <remarks>
+    /// The sequence of operations depends only on the lengths, not on the values.
+    /// </remarks>
+    public static void ModReduce(ReadOnlySpan<ulong> value, ReadOnlySpan<ulong> modulus, Span<ulong> result)
+    {
+        Span<ulong> difference = stackalloc ulong[modulus.Length];
+        result.Clear();
+
+        for (int i = value.Length * 64 - 1; i >= 0; i--)
+        {
+            ulong overflow = ShiftLeft(result, 1, result);
+            result[0] |= (value[i / 64] >> (i % 64)) & 1;
+
+            ulong borrow = Sub(result, modulus, difference);
+            ConditionalCopy(overflow | (1 - borrow), result, difference);
+        }
+    }
+
     // ========================================================================
     // Shifts
     // ========================================================================

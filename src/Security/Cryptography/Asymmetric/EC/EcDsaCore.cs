@@ -36,8 +36,7 @@ internal static class EcDsaCore
         Span<ulong> d = stackalloc ulong[n];
         BigUInt.FromBigEndianBytes(privateKey, d);
 
-        // Truncate hash to curve order bit length
-        byte[] truncHash = TruncateHash(hash, curve);
+        byte[] truncHash = BitsToOctets(hash, curve);
 
         Span<ulong> z = stackalloc ulong[n];
         BigUInt.FromBigEndianBytes(truncHash, z);
@@ -142,7 +141,7 @@ internal static class EcDsaCore
 
         var nCtx = new MontgomeryContext(order);
 
-        byte[] truncHash = TruncateHash(hash, curve);
+        byte[] truncHash = BitsToOctets(hash, curve);
         Span<ulong> z = stackalloc ulong[n];
         BigUInt.FromBigEndianBytes(truncHash, z);
 
@@ -307,18 +306,12 @@ internal static class EcDsaCore
             byte[] candidate = new byte[qLen];
             Buffer.BlockCopy(t, 0, candidate, 0, qLen);
 
-            // Clear excess bits for curves where order bit length < qLen * 8
-            int excessBits = qLen * 8 - orderBits;
-            if (excessBits > 0)
-            {
-                candidate[0] &= (byte)(0xFF >> excessBits);
-            }
-
-            BigUInt.FromBigEndianBytes(candidate, kLimbs);
+            BitsToInteger(candidate, orderBits, kLimbs);
 
             // Check 1 <= k < n
             if (!BigUInt.IsZero(kLimbs) && BigUInt.Compare(kLimbs, order) < 0)
             {
+                BigUInt.ToBigEndianBytes(kLimbs, candidate);
                 return candidate;
             }
 
@@ -336,31 +329,34 @@ internal static class EcDsaCore
     // Helpers
     // ========================================================================
 
-    private static byte[] TruncateHash(ReadOnlySpan<byte> hash, WeierstrassCurve curve)
+    /// <summary>
+    /// Takes the leftmost <paramref name="orderBits"/> bits as an integer (bits2int, RFC 6979 §2.3.2).
+    /// </summary>
+    private static void BitsToInteger(ReadOnlySpan<byte> bits, int orderBits, Span<ulong> result)
     {
-        int fs = curve.FieldSize;
-        Span<ulong> order = stackalloc ulong[curve.LimbCount];
+        int length = Math.Min(bits.Length, (orderBits + 7) / 8);
+        BigUInt.FromBigEndianBytes(bits[..length], result);
+        BigUInt.ShiftRight(result, Math.Max(0, length * 8 - orderBits), result);
+    }
+
+    /// <summary>
+    /// Converts a hash to an integer modulo the group order (bits2octets, RFC 6979 §2.3.4).
+    /// </summary>
+    private static byte[] BitsToOctets(ReadOnlySpan<byte> hash, WeierstrassCurve curve)
+    {
+        int n = curve.LimbCount;
+        Span<ulong> order = stackalloc ulong[n];
         BigUInt.FromBigEndianBytes(curve.N, order);
-        int orderBits = BigUInt.BitLength(order);
 
-        byte[] result;
-        if (hash.Length > fs)
-        {
-            result = hash[..fs].ToArray();
-        }
-        else
-        {
-            result = new byte[fs];
-            hash.CopyTo(result.AsSpan(fs - hash.Length));
-        }
+        Span<ulong> value = stackalloc ulong[n];
+        BitsToInteger(hash, BigUInt.BitLength(order), value);
 
-        // Clear excess bits
-        int excessBits = fs * 8 - orderBits;
-        if (excessBits > 0)
-        {
-            result[0] &= (byte)(0xFF >> excessBits);
-        }
+        Span<ulong> reduced = stackalloc ulong[n];
+        ulong borrow = BigUInt.Sub(value, order, reduced);
+        BigUInt.ConditionalCopy(1 - borrow, value, reduced);
 
+        byte[] result = new byte[curve.FieldSize];
+        BigUInt.ToBigEndianBytes(value, result);
         return result;
     }
 
