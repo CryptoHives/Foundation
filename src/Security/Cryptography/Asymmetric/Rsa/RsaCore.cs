@@ -4,8 +4,10 @@
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Rng;
 using System;
-using System.Security.Cryptography;
+using System.Numerics;
+using CryptographicException = System.Security.Cryptography.CryptographicException;
 
 /// <summary>
 /// Provides low-level RSA operations: raw modular exponentiation with CRT optimization and blinding.
@@ -16,8 +18,8 @@ using System.Security.Cryptography;
 /// operations from RFC 8017 §5.1. Padding schemes (PKCS#1, OAEP, PSS) are built on top.
 /// </para>
 /// <para>
-/// Private-key operations use Chinese Remainder Theorem (CRT) for ~4× speedup and
-/// RSA blinding to prevent timing side-channel attacks on the private exponent.
+/// Private-key operations use the Chinese Remainder Theorem (CRT) and RSA blinding. They are written
+/// to avoid branches and memory accesses that depend on secrets, which the JIT does not guarantee.
 /// </para>
 /// </remarks>
 internal static class RsaCore
@@ -63,6 +65,8 @@ internal static class RsaCore
     /// <returns>The result as a big-endian byte array of length equal to the modulus.</returns>
     /// <exception cref="ArgumentException">Thrown if the key does not contain private components.</exception>
     /// <exception cref="ArgumentException">Thrown if the ciphertext is not less than the modulus.</exception>
+    /// <exception cref="CryptographicException">Thrown if the result does not match the public key, after a
+    /// calculation fault or because the key parameters are inconsistent.</exception>
     public static byte[] PrivateOp(ReadOnlySpan<byte> ciphertext, RsaKeyParameters key)
     {
         if (!key.HasPrivateKey)
@@ -85,9 +89,8 @@ internal static class RsaCore
         // Apply RSA blinding: c' = c · r^e mod n
         Span<ulong> r = stackalloc ulong[nLimbs];
         Span<ulong> rInv = stackalloc ulong[nLimbs];
-        GenerateBlindingFactor(n, e, r, rInv);
-
         var nCtx = new MontgomeryContext(n);
+        GenerateBlindingFactor(nCtx, r, rInv);
 
         // c' = c · r^e mod n (blinded input)
         Span<ulong> reBlind = stackalloc ulong[nLimbs];
@@ -117,6 +120,12 @@ internal static class RsaCore
         nCtx.ToMontgomery(rInv, rInvMont);
         nCtx.MontMul(mMont, rInvMont, resMont);
         nCtx.FromMontgomery(resMont, result);
+
+        // A result that is wrong modulo only one prime reveals the factors of n.
+        Span<ulong> check = stackalloc ulong[nLimbs];
+        nCtx.ModExp(result, e, check);
+        if (!BigUInt.ConstantTimeEqual(check, c))
+            throw new CryptographicException("The RSA private-key operation failed.");
 
         byte[] output = new byte[nLen];
         BigUInt.ToBigEndianBytes(result, output);
@@ -151,21 +160,21 @@ internal static class RsaCore
 
         // m1 = c^dp mod p
         Span<ulong> cModP = stackalloc ulong[pLimbs];
-        ModReduce(c, p, cModP);
+        BigUInt.ModReduce(c, p, cModP);
         var pCtx = new MontgomeryContext(p);
         Span<ulong> m1 = stackalloc ulong[pLimbs];
-        pCtx.ModExp(cModP, dp, m1);
+        pCtx.ModExp(cModP, dp, pLen * 8, m1);
 
         // m2 = c^dq mod q
         Span<ulong> cModQ = stackalloc ulong[qLimbs];
-        ModReduce(c, q, cModQ);
+        BigUInt.ModReduce(c, q, cModQ);
         var qCtx = new MontgomeryContext(q);
         Span<ulong> m2 = stackalloc ulong[qLimbs];
-        qCtx.ModExp(cModQ, dq, m2);
+        qCtx.ModExp(cModQ, dq, qLen * 8, m2);
 
         // h = qInv · (m1 - m2) mod p
         Span<ulong> m2InP = stackalloc ulong[pLimbs];
-        ModReduce(m2, p, m2InP);
+        BigUInt.ModReduce(m2, p, m2InP);
 
         Span<ulong> diff = stackalloc ulong[pLimbs];
         pCtx.ModSub(m1, m2InP, diff);
@@ -199,171 +208,85 @@ internal static class RsaCore
     }
 
     /// <summary>
-    /// Reduces a value modulo m using bit-by-bit long division.
+    /// Generates a random blinding factor r and its modular inverse r⁻¹ mod n.
     /// </summary>
-    private static void ModReduce(ReadOnlySpan<ulong> value, ReadOnlySpan<ulong> modulus, Span<ulong> result)
+    private static void GenerateBlindingFactor(MontgomeryContext nCtx, Span<ulong> r, Span<ulong> rInv)
     {
-        int mLen = modulus.Length;
+        int nLimbs = nCtx.LimbCount;
+        Span<ulong> mask = stackalloc ulong[nLimbs];
+        Span<ulong> maskMont = stackalloc ulong[nLimbs];
+        Span<ulong> product = stackalloc ulong[nLimbs];
+        Span<ulong> inverse = stackalloc ulong[nLimbs];
 
-        // If value fits in modulus and is less, just copy
-        if (value.Length <= mLen)
-        {
-            result.Clear();
-            value.CopyTo(result);
+        RandomNonZero(nCtx.Modulus, r);
+        RandomNonZero(nCtx.Modulus, mask);
 
-            // May still need reduction if value >= modulus
-            Span<ulong> temp = stackalloc ulong[mLen];
-            ulong borrow = BigUInt.Sub(result, modulus, temp);
-
-            // If no borrow (result >= modulus), use the subtracted value
-            BigUInt.ConditionalCopy(1 - borrow, result, temp);
-            return;
-        }
-
-        // Reduce via shift-and-subtract (like long division)
-        Span<ulong> acc = stackalloc ulong[mLen + 1];
-        acc.Clear();
-
-        int valueBits = BigUInt.BitLength(value);
-
-        for (int i = valueBits - 1; i >= 0; i--)
-        {
-            // Shift acc left by 1
-            for (int j = mLen; j > 0; j--)
-            {
-                acc[j] = (acc[j] << 1) | (acc[j - 1] >> 63);
-            }
-
-            acc[0] <<= 1;
-
-            // Bring in the next bit from value
-            int limbIdx = i / 64;
-            int bitIdx = i % 64;
-            acc[0] |= (value[limbIdx] >> bitIdx) & 1;
-
-            // If acc >= m, subtract m
-            bool overflow = acc[mLen] != 0;
-            int cmp = overflow ? 1 : BigUInt.Compare(acc[..mLen], modulus);
-
-            if (cmp >= 0)
-            {
-                BigUInt.Sub(acc[..mLen], modulus, acc[..mLen]);
-                acc[mLen] = 0;
-            }
-        }
-
-        acc[..mLen].CopyTo(result);
+        // The inverse is variable-time, so it only sees r · mask, which is independent of r.
+        nCtx.ToMontgomery(mask, maskMont);
+        nCtx.MontMul(r, maskMont, product);
+        ModInverse(product, nCtx.Modulus, inverse);
+        nCtx.MontMul(inverse, maskMont, rInv);
     }
 
     /// <summary>
-    /// Generates a random blinding factor r and its modular inverse r⁻¹ mod n.
+    /// Generates a uniformly distributed random value in [1, n-1].
     /// </summary>
-    private static void GenerateBlindingFactor(
-        ReadOnlySpan<ulong> n,
-        ReadOnlySpan<ulong> e,
-        Span<ulong> r,
-        Span<ulong> rInv)
+    private static void RandomNonZero(ReadOnlySpan<ulong> n, Span<ulong> result)
     {
-        int nLimbs = n.Length;
-        int nBytes = nLimbs * 8;
+        int excessBits = (n.Length * 64) - BigUInt.BitLength(n);
+        Span<byte> bytes = stackalloc byte[n.Length * 8];
 
-        // Generate random r < n
-        byte[] rBytes = new byte[nBytes];
-        using var rng = RandomNumberGenerator.Create();
-
-        // Keep trying until we get a valid r that is coprime with n
-        // (overwhelming probability for typical RSA moduli)
-        Span<ulong> rTemp = stackalloc ulong[nLimbs];
         do
         {
-            rng.GetBytes(rBytes);
-            BigUInt.FromBigEndianBytes(rBytes, rTemp);
-
-            // Ensure r < n by clearing top bits
-            int nBits = BigUInt.BitLength(n);
-            int topLimb = nLimbs - 1;
-            int bitsInTopLimb = ((nBits - 1) % 64) + 1;
-            if (bitsInTopLimb < 64)
-                rTemp[topLimb] &= (1UL << bitsInTopLimb) - 1;
+            RandomNumberGenerator.Fill(bytes);
+            BigUInt.FromBigEndianBytes(bytes, result);
+            result[^1] &= ulong.MaxValue >> excessBits;
         }
-        while (BigUInt.Compare(rTemp, n) >= 0 || BigUInt.IsZero(rTemp));
-
-        rTemp.CopyTo(r);
-
-        // r⁻¹ = r^(φ(n)-1) mod n, but we don't have φ(n) easily
-        // Instead, use r⁻¹ = r^(n-2) mod n (works when n is product of two primes and gcd(r,n)=1)
-        // Actually for blinding we only need: if m' = (c · r^e)^d mod n = m · r mod n,
-        // then m = m' · r^(-1) mod n. We compute r^(-1) via extended GCD.
-        // For simplicity and since this is not constant-time-critical (r is random),
-        // we use Fermat/Euler approach: r^(-1) mod n
-        // Since n = p·q, Euler totient φ(n) = (p-1)(q-1), and r^φ(n) ≡ 1 mod n
-        // But we don't have p,q here in this function. Use extended Euclidean algorithm.
-        ModInverse(r, n, rInv);
+        while (BigUInt.Compare(result, n) >= 0 || BigUInt.IsZero(result));
     }
 
     /// <summary>
     /// Computes the modular inverse a⁻¹ mod m using the extended Euclidean algorithm.
     /// </summary>
     /// <remarks>
-    /// This is not constant-time, but is only used for the random blinding factor
-    /// which does not leak information about the private key.
+    /// The run time depends on the values. Do not pass a secret.
     /// </remarks>
     private static void ModInverse(ReadOnlySpan<ulong> a, ReadOnlySpan<ulong> m, Span<ulong> result)
     {
-        int n = m.Length;
+        BigInteger modulus = ToBigInteger(m);
+        BigInteger r0 = modulus;
+        BigInteger r1 = ToBigInteger(a);
+        BigInteger t0 = BigInteger.Zero;
+        BigInteger t1 = BigInteger.One;
 
-        // Extended Euclidean Algorithm using BigInteger for simplicity
-        // (the blinding factor is random, so this is not a side-channel concern)
-        System.Numerics.BigInteger aBig = SpanToBigInteger(a);
-        System.Numerics.BigInteger mBig = SpanToBigInteger(m);
+        while (!r1.IsZero)
+        {
+            BigInteger quotient = BigInteger.DivRem(r0, r1, out BigInteger remainder);
+            (r0, r1) = (r1, remainder);
+            (t0, t1) = (t1, t0 - (quotient * t1));
+        }
 
-        // Extended Euclidean: find x such that a·x ≡ 1 (mod m)
-        System.Numerics.BigInteger x = ModInverseBigInt(aBig, mBig);
+        if (!r0.IsOne)
+            throw new CryptographicException("The modular inverse does not exist.");
 
-        // Convert back to limbs
-        BigIntegerToSpan(x, result);
+        if (t0.Sign < 0) t0 += modulus;
+
+        for (int i = 0; i < result.Length; i++)
+        {
+            result[i] = (ulong)(t0 & ulong.MaxValue);
+            t0 >>= 64;
+        }
     }
 
-    private static System.Numerics.BigInteger ModInverseBigInt(
-        System.Numerics.BigInteger a,
-        System.Numerics.BigInteger m)
+    private static BigInteger ToBigInteger(ReadOnlySpan<ulong> limbs)
     {
-        var (g, x, _) = ExtendedGcd(a, m);
-        if (g != 1)
-            throw new InvalidOperationException("Modular inverse does not exist.");
-
-        return ((x % m) + m) % m;
-    }
-
-    private static (System.Numerics.BigInteger g, System.Numerics.BigInteger x, System.Numerics.BigInteger y)
-        ExtendedGcd(System.Numerics.BigInteger a, System.Numerics.BigInteger b)
-    {
-        if (a == 0)
-            return (b, 0, 1);
-
-        var (g, x, y) = ExtendedGcd(b % a, a);
-        return (g, y - (b / a) * x, x);
-    }
-
-    private static System.Numerics.BigInteger SpanToBigInteger(ReadOnlySpan<ulong> limbs)
-    {
-        System.Numerics.BigInteger result = 0;
+        BigInteger result = BigInteger.Zero;
         for (int i = limbs.Length - 1; i >= 0; i--)
         {
             result = (result << 64) | limbs[i];
         }
 
         return result;
-    }
-
-    private static void BigIntegerToSpan(System.Numerics.BigInteger value, Span<ulong> result)
-    {
-        result.Clear();
-        for (int i = 0; i < result.Length && value > 0; i++)
-        {
-            result[i] = (ulong)(value & ulong.MaxValue);
-            value >>= 64;
-        }
     }
 
     /// <summary>

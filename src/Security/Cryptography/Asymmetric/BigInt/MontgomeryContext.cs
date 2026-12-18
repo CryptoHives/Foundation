@@ -173,10 +173,23 @@ internal sealed class MontgomeryContext
     /// <param name="exponent">Exponent in normal form (little-endian limbs).</param>
     /// <param name="result">Result in normal form (length <see cref="LimbCount"/>).</param>
     /// <remarks>
-    /// Uses a constant-time fixed-window method (window size 1, i.e., square-and-multiply-always)
-    /// to prevent timing leaks from the exponent.
+    /// The run time reveals the bit length of the exponent. For a secret exponent, use the overload that
+    /// takes the number of bits.
     /// </remarks>
-    public void ModExp(ReadOnlySpan<ulong> baseValue, ReadOnlySpan<ulong> exponent, Span<ulong> result)
+    public void ModExp(ReadOnlySpan<ulong> baseValue, ReadOnlySpan<ulong> exponent, Span<ulong> result) =>
+        ModExp(baseValue, exponent, BigUInt.BitLength(exponent), result);
+
+    /// <summary>
+    /// Computes modular exponentiation: base^exp mod m, processing a fixed number of exponent bits.
+    /// </summary>
+    /// <param name="baseValue">Base value in normal form (less than modulus).</param>
+    /// <param name="exponent">Exponent in normal form (little-endian limbs).</param>
+    /// <param name="exponentBits">The number of exponent bits to process. Higher bits are ignored.</param>
+    /// <param name="result">Result in normal form (length <see cref="LimbCount"/>).</param>
+    /// <remarks>
+    /// Uses square-and-multiply-always, so the sequence of operations depends only on the lengths.
+    /// </remarks>
+    public void ModExp(ReadOnlySpan<ulong> baseValue, ReadOnlySpan<ulong> exponent, int exponentBits, Span<ulong> result)
     {
         int n = _limbCount;
 
@@ -194,10 +207,7 @@ internal sealed class MontgomeryContext
         Span<ulong> temp = stackalloc ulong[n];
 
         // Square-and-multiply-always (constant-time)
-        int totalBits = BigUInt.BitLength(exponent);
-        if (totalBits == 0) totalBits = 1;
-
-        for (int i = totalBits - 1; i >= 0; i--)
+        for (int i = exponentBits - 1; i >= 0; i--)
         {
             // Always square
             MontMul(accMont, accMont, temp);

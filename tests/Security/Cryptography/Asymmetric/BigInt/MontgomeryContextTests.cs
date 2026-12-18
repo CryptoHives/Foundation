@@ -230,6 +230,23 @@ public class MontgomeryContextTests
         Assert.That(ToBigInteger(result), Is.EqualTo(expected));
     }
 
+    [TestCase(0)]
+    [TestCase(17)]
+    [TestCase(64)]
+    [TestCase(256)]
+    public void ModExpWithFixedBitsIgnoresExponentLength(int exponentBits)
+    {
+        ulong[] modulus = [0xFFFFFFFFFFFFFFC5, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0x7FFFFFFFFFFFFFFF];
+        ulong[] value = [0xA5A5A5A5A5A5A5A5, 0x5A5A5A5A5A5A5A5A, 0, 0];
+        ulong exponent = exponentBits == 0 ? 0UL : 65537UL;
+
+        var ctx = new MontgomeryContext(modulus);
+        ulong[] result = new ulong[4];
+        ctx.ModExp(value, [exponent, 0, 0, 0], exponentBits, result);
+
+        Assert.That(ToBigInteger(result), Is.EqualTo(BigInteger.ModPow(ToBigInteger(value), exponent, ToBigInteger(modulus))));
+    }
+
     [Test]
     public void ModExpCrossValidateWithBigInteger()
     {
