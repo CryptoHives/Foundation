@@ -6,20 +6,14 @@ namespace CryptoHives.Foundation.Security.Certificates.X509;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
-using System.Text;
+using System.Security.Cryptography;
 
 /// <summary>
-/// Represents an X.500 Distinguished Name (DN) per RFC 5280 §4.1.2.4.
+/// An immutable X.500 distinguished name (RFC 5280 §4.1.2.4) that keeps its DER encoding.
 /// </summary>
 /// <remarks>
-/// <para>
-/// A Distinguished Name is an ordered sequence of Relative Distinguished Name (RDN)
-/// attribute type-value pairs such as CN, O, OU, C, ST, and L.
-/// </para>
-/// <para>
-/// This class stores the attributes in DER encoding order and renders
-/// <see cref="ToString()"/> in RFC 2253 reverse order.
-/// </para>
+/// Names are equal if their types and values are. Values are compared without regard to case, string type and
+/// the amount of white space. Unlike RFC 4518, the comparison does not normalize Unicode.
 /// </remarks>
 public sealed class X509Name : IEquatable<X509Name>
 {
@@ -41,194 +35,159 @@ public sealed class X509Name : IEquatable<X509Name>
     /// <summary>OID for Locality (L).</summary>
     public const string OidL = "2.5.4.7";
 
+    /// <summary>OID for Street Address (STREET).</summary>
+    public const string OidStreet = "2.5.4.9";
+
+    /// <summary>OID for Domain Component (DC).</summary>
+    public const string OidDC = "0.9.2342.19200300.100.1.25";
+
+    /// <summary>OID for User ID (UID).</summary>
+    public const string OidUid = "0.9.2342.19200300.100.1.1";
+
     /// <summary>OID for Email Address (E).</summary>
     public const string OidE = "1.2.840.113549.1.9.1";
 
     /// <summary>OID for Serial Number.</summary>
     public const string OidSerialNumber = "2.5.4.5";
 
-    private static readonly Dictionary<string, string> OidToShortName = new() {
-        [OidCN] = "CN",
-        [OidO] = "O",
-        [OidOU] = "OU",
-        [OidC] = "C",
-        [OidST] = "ST",
-        [OidL] = "L",
-        [OidE] = "E",
-        [OidSerialNumber] = "SERIALNUMBER",
-    };
-
-    private static readonly Dictionary<string, string> ShortNameToOid = new(StringComparer.OrdinalIgnoreCase) {
-        ["CN"] = OidCN,
-        ["O"] = OidO,
-        ["OU"] = OidOU,
-        ["C"] = OidC,
-        ["ST"] = OidST,
-        ["L"] = OidL,
-        ["E"] = OidE,
-        ["SERIALNUMBER"] = OidSerialNumber,
-    };
-
-    private readonly IReadOnlyList<(string Oid, string Value)> _attributes;
-
-    /// <summary>
-    /// Gets the ordered list of RDN attribute type-value pairs in DER encoding order.
-    /// </summary>
-    public IReadOnlyList<(string Oid, string Value)> Attributes => _attributes;
-
-    /// <summary>
-    /// Initializes a new <see cref="X509Name"/> with the given attributes.
-    /// </summary>
-    /// <param name="attributes">The ordered RDN attribute type-value pairs.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="attributes"/> is <c>null</c>.</exception>
-    public X509Name(IReadOnlyList<(string Oid, string Value)> attributes)
+    private X509Name(IReadOnlyList<IReadOnlyList<X509NameAttribute>> relativeNames, ReadOnlyMemory<byte> encoded)
     {
-        if (attributes is null) throw new ArgumentNullException(nameof(attributes));
-        _attributes = new List<(string, string)>(attributes).AsReadOnly();
+        RelativeNames = relativeNames;
+        Encoded = encoded;
     }
 
     /// <summary>
-    /// Parses a Distinguished Name from DER-encoded bytes.
+    /// Gets the empty name.
     /// </summary>
-    /// <param name="data">The DER-encoded Name structure.</param>
-    /// <returns>The parsed <see cref="X509Name"/>.</returns>
+    public static X509Name Empty { get; } = new([], new byte[] { 0x30, 0x00 });
+
+    /// <summary>
+    /// Gets the relative distinguished names in the order of the DER encoding, which is the reverse of the string
+    /// form. Most have one attribute.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<X509NameAttribute>> RelativeNames { get; }
+
+    /// <summary>
+    /// Gets the DER encoding. For a parsed name these are the original bytes.
+    /// </summary>
+    public ReadOnlyMemory<byte> Encoded { get; }
+
+    /// <summary>
+    /// Parses a name from its DER encoding.
+    /// </summary>
+    /// <param name="data">The DER-encoded <c>Name</c>.</param>
+    /// <returns>The name.</returns>
+    /// <exception cref="CryptographicException">The data is not a valid name.</exception>
     public static X509Name ParseDer(ReadOnlySpan<byte> data)
     {
-        var reader = new AsnReader(data.ToArray(), AsnEncodingRules.DER);
-        return ParseDer(reader);
+        try
+        {
+            var reader = new AsnReader(data.ToArray(), AsnEncodingRules.DER);
+            X509Name name = ParseDer(reader);
+            reader.ThrowIfNotEmpty();
+            return name;
+        }
+        catch (AsnContentException e)
+        {
+            throw new CryptographicException("The name is malformed.", e);
+        }
     }
 
     /// <summary>
-    /// Parses a Distinguished Name from an <see cref="AsnReader"/> positioned at a Name SEQUENCE.
+    /// Reads a name, which refers to the memory of the reader.
     /// </summary>
-    /// <param name="reader">The ASN.1 reader positioned at the Name SEQUENCE.</param>
-    /// <returns>The parsed <see cref="X509Name"/>.</returns>
+    /// <param name="reader">The reader positioned at the name.</param>
+    /// <exception cref="AsnContentException">The data is malformed.</exception>
     internal static X509Name ParseDer(AsnReader reader)
     {
-        var nameSeq = reader.ReadSequence();
-        var attributes = new List<(string, string)>();
-
-        while (nameSeq.HasData)
+        ReadOnlyMemory<byte> encoded = reader.PeekEncodedValue();
+        AsnReader sequence = reader.ReadSequence();
+        var relativeNames = new List<IReadOnlyList<X509NameAttribute>>();
+        while (sequence.HasData)
         {
-            var rdnSet = nameSeq.ReadSetOf();
-            while (rdnSet.HasData)
+            AsnReader set = sequence.ReadSetOf();
+            var attributes = new List<X509NameAttribute>(1);
+            do
             {
-                var attrSeq = rdnSet.ReadSequence();
-                string oid = attrSeq.ReadObjectIdentifier();
-                string value = ReadDirectoryString(attrSeq);
-                attrSeq.ThrowIfNotEmpty();
-                attributes.Add((oid, value));
+                attributes.Add(X509NameAttribute.Read(set));
             }
+            while (set.HasData);
+
+            relativeNames.Add(attributes.AsReadOnly());
         }
 
-        return new X509Name(attributes);
+        return new X509Name(relativeNames.AsReadOnly(), encoded);
     }
 
     /// <summary>
-    /// Encodes this Distinguished Name as DER.
+    /// Creates a name from its string form (RFC 4514).
     /// </summary>
-    /// <returns>The DER-encoded Name structure.</returns>
-    public byte[] EncodeDer()
-    {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
-        WriteTo(writer);
-        return writer.Encode();
-    }
-
-    /// <summary>
-    /// Writes this Distinguished Name to an <see cref="AsnWriter"/>.
-    /// </summary>
-    /// <param name="writer">The ASN.1 writer to write to.</param>
-    internal void WriteTo(AsnWriter writer)
-    {
-        writer.PushSequence();
-        foreach (var (oid, value) in _attributes)
-        {
-            writer.PushSetOf();
-            writer.PushSequence();
-            writer.WriteObjectIdentifier(oid);
-
-            if (oid == OidC)
-                writer.WriteCharacterString(UniversalTagNumber.PrintableString, value);
-            else if (oid == OidE)
-                writer.WriteCharacterString(UniversalTagNumber.IA5String, value);
-            else
-                writer.WriteCharacterString(UniversalTagNumber.UTF8String, value);
-
-            writer.PopSequence();
-            writer.PopSetOf();
-        }
-        writer.PopSequence();
-    }
-
-    /// <summary>
-    /// Creates an <see cref="X509Name"/> from an RFC 2253 DN string.
-    /// </summary>
-    /// <param name="dn">The DN string (e.g., "CN=example.com, O=Example Inc, C=US").</param>
-    /// <returns>The parsed <see cref="X509Name"/>.</returns>
+    /// <param name="dn">The name, for example <c>CN=example.com,O=Example Inc,C=US</c>. Quoted values and spaces around
+    /// separators are accepted too.</param>
+    /// <returns>The name.</returns>
+    /// <remarks>
+    /// Use <see cref="FromAttributes"/> for values that are not trusted or not escaped.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="dn"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentException">The DN string is malformed.</exception>
+    /// <exception cref="ArgumentException">The string is malformed, or a value has characters that its type does not
+    /// allow.</exception>
     public static X509Name FromString(string dn)
     {
         if (dn is null) throw new ArgumentNullException(nameof(dn));
 
-        var attributes = new List<(string, string)>();
-        string[] parts = dn.Split(',');
-
-        for (int i = parts.Length - 1; i >= 0; i--)
-        {
-            string part = parts[i].Trim();
-            int eqIdx = part.IndexOf('=');
-            if (eqIdx < 0) throw new ArgumentException($"Invalid DN component: '{part}'");
-
-            string shortName = part[..eqIdx].Trim();
-            string value = part[(eqIdx + 1)..].Trim();
-
-            if (!ShortNameToOid.TryGetValue(shortName, out string? oid))
-                throw new ArgumentException($"Unknown attribute: '{shortName}'");
-
-            attributes.Add((oid, value));
-        }
-
-        return new X509Name(attributes);
+        return Create(X509NameString.Parse(dn));
     }
 
     /// <summary>
-    /// Returns the RFC 2253 string representation of this Distinguished Name.
+    /// Creates a name with one attribute in each relative name.
     /// </summary>
-    /// <returns>A string such as "CN=example.com, O=Example Inc, C=US".</returns>
-    public override string ToString()
+    /// <param name="attributes">The attribute types as dotted-decimal object identifiers and their values, in the order
+    /// of the DER encoding, which usually starts with the country.</param>
+    /// <returns>The name.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="attributes"/> or one of its values is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">A type is not an object identifier, or a value has characters that its type does
+    /// not allow.</exception>
+    public static X509Name FromAttributes(params (string Oid, string Value)[] attributes)
     {
-        var sb = new StringBuilder();
-        for (int i = _attributes.Count - 1; i >= 0; i--)
+        if (attributes is null) throw new ArgumentNullException(nameof(attributes));
+
+        var names = new List<List<(ObjectIdentifier, byte[])>>(attributes.Length);
+        foreach ((string oid, string value) in attributes)
         {
-            if (sb.Length > 0) sb.Append(", ");
-            var (oid, value) = _attributes[i];
-            string name = OidToShortName.TryGetValue(oid, out string? shortName) ? shortName : oid;
-            sb.Append(name).Append('=').Append(value);
+            if (oid is null || value is null) throw new ArgumentNullException(nameof(attributes));
+
+            ObjectIdentifier type = ObjectIdentifier.FromString(oid);
+            names.Add([(type, NameAttributeType.EncodeValue(type, value))]);
         }
-        return sb.ToString();
+
+        return Create(names);
     }
+
+    /// <summary>
+    /// Writes the original encoding of the name.
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    internal void WriteTo(AsnWriter writer) => writer.WriteEncodedValue(Encoded.Span);
+
+    /// <summary>
+    /// Returns the string form of the name (RFC 4514).
+    /// </summary>
+    /// <returns>A string such as <c>CN=example.com,O=Example Inc,C=US</c>.</returns>
+    public override string ToString() => X509NameString.Format(RelativeNames);
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => Equals(obj as X509Name);
 
-    /// <summary>
-    /// Determines whether this name is equal to another name by comparing all attributes.
-    /// </summary>
-    /// <param name="other">The other name to compare.</param>
-    /// <returns><c>true</c> if the names are equal; otherwise, <c>false</c>.</returns>
+    /// <inheritdoc />
     public bool Equals(X509Name? other)
     {
         if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        if (_attributes.Count != other._attributes.Count) return false;
+        if (ReferenceEquals(this, other) || Encoded.Span.SequenceEqual(other.Encoded.Span)) return true;
+        if (RelativeNames.Count != other.RelativeNames.Count) return false;
 
-        for (int i = 0; i < _attributes.Count; i++)
+        for (int i = 0; i < RelativeNames.Count; i++)
         {
-            if (_attributes[i].Oid != other._attributes[i].Oid) return false;
-            if (!string.Equals(_attributes[i].Value, other._attributes[i].Value, StringComparison.OrdinalIgnoreCase))
-                return false;
+            if (!AreEqual(RelativeNames[i], other.RelativeNames[i])) return false;
         }
 
         return true;
@@ -238,29 +197,62 @@ public sealed class X509Name : IEquatable<X509Name>
     public override int GetHashCode()
     {
         var hash = new HashCode();
-        foreach (var (oid, value) in _attributes)
+        foreach (IReadOnlyList<X509NameAttribute> attributes in RelativeNames)
         {
-            hash.Add(oid);
-            hash.Add(StringComparer.OrdinalIgnoreCase.GetHashCode(value));
+            int setHash = 0;
+            foreach (X509NameAttribute attribute in attributes) setHash ^= attribute.GetMatchHashCode();
+            hash.Add(setHash);
         }
 
         return hash.ToHashCode();
     }
 
-    private static string ReadDirectoryString(AsnReader reader)
+    // The order in a SET OF depends on the string types, so it does not tell whether two sets are equal.
+    private static bool AreEqual(IReadOnlyList<X509NameAttribute> x, IReadOnlyList<X509NameAttribute> y)
     {
-        Asn1Tag tag = reader.PeekTag();
-        if (tag.HasSameClassAndValue(new Asn1Tag(UniversalTagNumber.UTF8String)))
-            return reader.ReadCharacterString(UniversalTagNumber.UTF8String);
-        if (tag.HasSameClassAndValue(new Asn1Tag(UniversalTagNumber.PrintableString)))
-            return reader.ReadCharacterString(UniversalTagNumber.PrintableString);
-        if (tag.HasSameClassAndValue(new Asn1Tag(UniversalTagNumber.IA5String)))
-            return reader.ReadCharacterString(UniversalTagNumber.IA5String);
-        if (tag.HasSameClassAndValue(new Asn1Tag(UniversalTagNumber.T61String)))
-            return reader.ReadCharacterString(UniversalTagNumber.T61String);
-        if (tag.HasSameClassAndValue(new Asn1Tag(UniversalTagNumber.BMPString)))
-            return reader.ReadCharacterString(UniversalTagNumber.BMPString);
-        throw new System.Security.Cryptography.CryptographicException(
-            $"Unsupported DirectoryString tag: {tag}");
+        if (x.Count != y.Count) return false;
+        if (x.Count == 1) return X509NameAttribute.Compare(x[0], y[0]) == 0;
+
+        var sortedX = new List<X509NameAttribute>(x);
+        var sortedY = new List<X509NameAttribute>(y);
+        sortedX.Sort(X509NameAttribute.Compare);
+        sortedY.Sort(X509NameAttribute.Compare);
+        for (int i = 0; i < sortedX.Count; i++)
+        {
+            if (X509NameAttribute.Compare(sortedX[i], sortedY[i]) != 0) return false;
+        }
+
+        return true;
+    }
+
+    private static X509Name Create(List<List<(ObjectIdentifier Type, byte[] Value)>> names)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            foreach (List<(ObjectIdentifier Type, byte[] Value)> attributes in names)
+            {
+                using (writer.PushSetOf())
+                {
+                    foreach ((ObjectIdentifier type, byte[] value) in attributes)
+                    {
+                        using (writer.PushSequence())
+                        {
+                            type.WriteTo(writer);
+                            writer.WriteEncodedValue(value);
+                        }
+                    }
+                }
+            }
+        }
+
+        try
+        {
+            return ParseDer(new AsnReader(writer.Encode(), AsnEncodingRules.DER));
+        }
+        catch (AsnContentException e)
+        {
+            throw new ArgumentException("The name has an invalid value.", nameof(names), e);
+        }
     }
 }

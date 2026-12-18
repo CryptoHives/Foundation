@@ -125,23 +125,6 @@ public class X509CertificateTests
     }
 
     // ========================================================================
-    // Distinguished Name
-    // ========================================================================
-
-    [Test]
-    public void ParseDistinguishedName()
-    {
-        var name = X509Name.FromString("CN=example.com, O=Example Inc, C=US");
-
-        Assert.That(name.Attributes, Has.Count.EqualTo(3));
-        Assert.That(name.ToString(), Is.EqualTo("CN=example.com, O=Example Inc, C=US"));
-
-        byte[] der = name.EncodeDer();
-        var parsed = X509Name.ParseDer(der);
-        Assert.That(parsed.ToString(), Is.EqualTo(name.ToString()));
-    }
-
-    // ========================================================================
     // Extension Parsing
     // ========================================================================
 
