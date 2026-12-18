@@ -106,6 +106,22 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
+eXtended Keccak Code Package (XKCP)
+https://github.com/XKCP/XKCP
+
+Used in: src/Security/Cryptography/Hash/Keccak/KeccakCoreState.cs (Keccak-f[1600]
+permutations, based on
+lib/low/KeccakP-1600/common/KeccakP-1600-64.macros and
+lib/low/KeccakP-1600/AVX512/C/KeccakP-1600-AVX512.c, translated to C# and modified)
+------------------------------------------------------------------------------
+
+Implementations by Gilles Van Assche and Ronny Van Keer. The AVX-512 file uses parts
+of code by Vladimir Sedach. To the extent possible under law, the implementers have
+waived all copyright and related or neighboring rights to the source code in these
+files under CC0 1.0:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+------------------------------------------------------------------------------
 BLAKE3
 https://github.com/BLAKE3-team/BLAKE3
 

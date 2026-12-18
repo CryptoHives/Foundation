@@ -47,6 +47,11 @@ public sealed class HmacSha3_256 : HmacCore
     {
     }
 
+    internal HmacSha3_256(byte[] key, SimdSupport simdSupport)
+        : base("HMAC-SHA3-256", SHA3_256.Create(simdSupport), SHA3_256.Create(simdSupport), key)
+    {
+    }
+
     /// <summary>
     /// Creates a new instance of the <see cref="HmacSha3_256"/> class.
     /// </summary>

@@ -86,6 +86,28 @@ internal enum SimdSupport
     /// </summary>
     ArmSha1 = 1 << 12,
 
+#if EXPERIMENTAL
+    /// <summary>
+    /// Selects an algorithm's first experimental kernel, to benchmark it beside the others.
+    /// </summary>
+    Experimental1 = 1 << 24,
+
+    /// <summary>
+    /// Selects an algorithm's second experimental kernel.
+    /// </summary>
+    Experimental2 = 1 << 25,
+
+    /// <summary>
+    /// Selects an algorithm's third experimental kernel.
+    /// </summary>
+    Experimental3 = 1 << 26,
+
+    /// <summary>
+    /// Selects an algorithm's fourth experimental kernel.
+    /// </summary>
+    Experimental4 = 1 << 27,
+#endif
+
     /// <summary>
     /// All available SIMD optimizations (default behavior).
     /// </summary>
