@@ -180,6 +180,14 @@ public static class MacAlgorithmRegistry
         // SHA-3 HMAC: no OS comparison — matches HmacTests.cs precedent (System.Security.Cryptography's
         // HMACSHA3_* availability isn't reliable across this repo's TFM matrix, so only BouncyCastle is used).
         list.Add(new("HMAC-SHA3-256", "CryptoHives-Scalar", () => CH.HmacSha3_256.Create(SharedKey), Source.Managed));
+#if EXPERIMENTAL
+        foreach (var flag in AlgorithmRegistry.GetSimdVariantFlags(CryptoHives.Foundation.Security.Cryptography.Hash.KeccakCore.SimdSupport)
+            .Where(f => f >= CryptoHives.Foundation.Security.Cryptography.SimdSupport.Experimental1))
+        {
+            list.Add(new("HMAC-SHA3-256", AlgorithmRegistry.GetSimdVariantName(flag),
+                () => new CH.HmacSha3_256(SharedKey, flag), Source.Managed));
+        }
+#endif
         list.Add(new("HMAC-SHA3-256", "BouncyCastle",
             () => new BouncyCastleMacAdapter(new BCMacs.HMac(new BC.Sha3Digest(256)), SharedKey), Source.BouncyCastle));
 

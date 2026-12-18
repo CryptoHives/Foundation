@@ -15,7 +15,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 #if NET8_0_OR_GREATER
 using System.Runtime.Intrinsics;
-using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 #endif
 
@@ -82,7 +81,6 @@ internal unsafe partial struct KeccakCoreState
 #if NET8_0_OR_GREATER
             if (Avx2.IsSupported) support |= SimdSupport.Avx2;
             if (Avx512F.IsSupported) support |= SimdSupport.Avx512F;
-            if (AdvSimd.Arm64.IsSupported) support |= SimdSupport.Arm64;
 #endif
             return support;
         }
@@ -148,11 +146,6 @@ internal unsafe partial struct KeccakCoreState
     public void Permute()
     {
 #if NET8_0_OR_GREATER
-        if (AdvSimd.Arm64.IsSupported && (_simdSupport & SimdSupport.Arm64) != 0)
-        {
-            PermuteScalarArm64();
-            return;
-        }
 #if EXPERIMENTAL
         if (Avx512F.IsSupported && (_simdSupport & SimdSupport.Avx512F) != 0)
         {
@@ -174,12 +167,10 @@ internal unsafe partial struct KeccakCoreState
 
     #region AVX512F Implementation
 #if NET8_0_OR_GREATER
-    // All static constants hosted outside method
     private readonly record struct PermuteAvx512FVectors
     {
         public PermuteAvx512FVectors()
         {
-            Mask5 = Vector512.Create(ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, 0UL, 0UL, 0UL);
             MoveThetaPrev = Vector512.Create(4UL, 0UL, 1UL, 2UL, 3UL, 5UL, 6UL, 7UL);
             MoveThetaNext = Vector512.Create(1UL, 2UL, 3UL, 4UL, 0UL, 5UL, 6UL, 7UL);
             RhoB = Vector512.Create(0UL, 1UL, 62UL, 28UL, 27UL, 0UL, 0UL, 0UL);
@@ -187,22 +178,19 @@ internal unsafe partial struct KeccakCoreState
             RhoK = Vector512.Create(3UL, 10UL, 43UL, 25UL, 39UL, 0UL, 0UL, 0UL);
             RhoM = Vector512.Create(41UL, 45UL, 15UL, 21UL, 8UL, 0UL, 0UL, 0UL);
             RhoS = Vector512.Create(18UL, 2UL, 61UL, 56UL, 14UL, 0UL, 0UL, 0UL);
-
             Pi1B = Vector512.Create(0UL, 3UL, 1UL, 4UL, 2UL, 5UL, 6UL, 7UL);
             Pi1G = Vector512.Create(1UL, 4UL, 2UL, 0UL, 3UL, 5UL, 6UL, 7UL);
             Pi1K = Vector512.Create(2UL, 0UL, 3UL, 1UL, 4UL, 5UL, 6UL, 7UL);
             Pi1M = Vector512.Create(3UL, 1UL, 4UL, 2UL, 0UL, 5UL, 6UL, 7UL);
             Pi1S = Vector512.Create(4UL, 2UL, 0UL, 3UL, 1UL, 5UL, 6UL, 7UL);
-
             Pi2S1 = Vector512.Create(0UL, 1UL, 2UL, 3UL, 4UL, 5UL, 8UL, 10UL);
             Pi2S2 = Vector512.Create(0UL, 1UL, 2UL, 3UL, 4UL, 5UL, 9UL, 11UL);
             Pi2BG = Vector512.Create(0UL, 1UL, 8UL, 9UL, 6UL, 5UL, 6UL, 7UL);
             Pi2KM = Vector512.Create(2UL, 3UL, 10UL, 11UL, 7UL, 5UL, 6UL, 7UL);
             Pi2S3 = Vector512.Create(4UL, 5UL, 12UL, 13UL, 4UL, 5UL, 6UL, 7UL);
-            Pi2SL4 = Vector512.Create(0UL, 1UL, 2UL, 3UL, 12UL, 5UL, 6UL, 7UL);
+            Pi2S4 = Vector512.Create(0UL, 1UL, 2UL, 3UL, 12UL, 5UL, 6UL, 7UL);
         }
 
-        public readonly Vector512<ulong> Mask5;
         public readonly Vector512<ulong> MoveThetaPrev;
         public readonly Vector512<ulong> MoveThetaNext;
         public readonly Vector512<ulong> RhoB;
@@ -210,20 +198,17 @@ internal unsafe partial struct KeccakCoreState
         public readonly Vector512<ulong> RhoK;
         public readonly Vector512<ulong> RhoM;
         public readonly Vector512<ulong> RhoS;
-
         public readonly Vector512<ulong> Pi1B;
         public readonly Vector512<ulong> Pi1G;
         public readonly Vector512<ulong> Pi1K;
         public readonly Vector512<ulong> Pi1M;
         public readonly Vector512<ulong> Pi1S;
-
         public readonly Vector512<ulong> Pi2S1;
         public readonly Vector512<ulong> Pi2S2;
         public readonly Vector512<ulong> Pi2BG;
         public readonly Vector512<ulong> Pi2KM;
         public readonly Vector512<ulong> Pi2S3;
-        public readonly Vector512<ulong> Pi2SL4;
-
+        public readonly Vector512<ulong> Pi2S4;
     }
 
     // Built only where the AVX-512 permutation can actually run. Every read of these two
@@ -232,7 +217,7 @@ internal unsafe partial struct KeccakCoreState
     //
     // Note this reclaims the round-constant array, not the vector struct: Avx512FVectors is a
     // struct field, so its storage exists in the type's statics either way and only the
-    // nineteen Vector512.Create calls are saved. Reclaiming those bytes would mean putting the
+    // Vector512.Create calls are saved. Reclaiming those bytes would mean putting the
     // struct behind a reference, which adds an indirection to the hottest permute path.
     private static readonly PermuteAvx512FVectors Avx512FVectors = Avx512F.IsSupported ? new() : default;
     private static readonly Vector512<ulong>[] RoundConstantsAvx512 = CreateRoundConstantsAvx512();
@@ -252,174 +237,103 @@ internal unsafe partial struct KeccakCoreState
         return constants;
     }
 
+    /// <summary>
+    /// AVX-512 Keccak-f[1600] permutation with one plane per vector.
+    /// </summary>
+    /// <remarks>
+    /// Translated from <c>KeccakP_Round</c> in the XKCP file <c>KeccakP-1600-AVX512.c</c>,
+    /// see THIRD-PARTY-NOTICES.txt.
+    /// </remarks>
     [SkipLocalsInit]
     [MethodImpl(MethodImplOptionsEx.OptimizedLoop)]
     public void PermuteAvx512F()
     {
-        const byte xorThreeOperands = 0x96;
-        const byte chiNonlinearity = 0xD2;
+        Vector512<ulong> b0, b1, b2, b3, b4;
 
-        Vector512<ulong> ab, ag, ak, am, @as;
-        Vector512<ulong> eb, eg, ek, em, es;
-        Vector512<ulong> ca;
-
-        fixed (ulong* statePtr = _state)
+        fixed (ulong* s = _state)
         {
             ref Vector512<ulong> rcBase = ref MemoryMarshal.GetArrayDataReference(RoundConstantsAvx512);
             ref readonly PermuteAvx512FVectors vectors = ref Avx512FVectors;
-            Vector512<ulong> mask5 = vectors.Mask5;
 
-            // Load state
-            ab = Vector512.BitwiseAnd(mask5, Unsafe.As<ulong, Vector512<ulong>>(ref statePtr[0]));
-            ag = Vector512.BitwiseAnd(mask5, Unsafe.As<ulong, Vector512<ulong>>(ref statePtr[5]));
-            ak = Vector512.BitwiseAnd(mask5, Unsafe.As<ulong, Vector512<ulong>>(ref statePtr[10]));
-            am = Vector512.BitwiseAnd(mask5, Unsafe.As<ulong, Vector512<ulong>>(ref statePtr[15]));
-            var asLow = Unsafe.As<ulong, Vector256<ulong>>(ref statePtr[20]);
-            @as = Vector512.Create(asLow, Vector256.Create(statePtr[24], 0UL, 0UL, 0UL));
+            Vector512<ulong> baeiou = LoadPlane(s + 0);
+            Vector512<ulong> gaeiou = LoadPlane(s + 5);
+            Vector512<ulong> kaeiou = LoadPlane(s + 10);
+            Vector512<ulong> maeiou = LoadPlane(s + 15);
+            Vector512<ulong> saeiou = LoadPlane(s + 20);
 
-            // Initial parity computation (before loop)
-            ca = Avx512F.TernaryLogic(
-                Avx512F.TernaryLogic(ab, ag, ak, xorThreeOperands),
-                am, @as, xorThreeOperands);
-
-            for (int round = _startRound; round < Rounds; round += 2)
+            for (int round = _startRound; round < Rounds; round++)
             {
-                // =================================================================
-                // ROUND 1 (A -> E) - Uses pre-computed caeiou
-                // =================================================================
-                {
-                    var rc = Unsafe.Add(ref rcBase, round);
-                    {
-                        // Theta: Use parity accumulated during Round 1's Pi2
-                        Vector512<ulong> cu = Avx512F.PermuteVar8x64(ca, vectors.MoveThetaPrev);
-                        Vector512<ulong> cuda = Avx512F.Xor(cu, Avx512F.PermuteVar8x64(Avx512F.RotateLeft(ca, 1), vectors.MoveThetaNext));
-
-                        // Apply Theta
-                        ab = Avx512F.Xor(ab, cuda);
-                        ag = Avx512F.Xor(ag, cuda);
-                        ak = Avx512F.Xor(ak, cuda);
-                        am = Avx512F.Xor(am, cuda);
-                        @as = Avx512F.Xor(@as, cuda);
-                    }
-
-                    // Rho
-                    ab = Avx512F.RotateLeftVariable(ab, vectors.RhoB);
-                    ag = Avx512F.RotateLeftVariable(ag, vectors.RhoG);
-                    ak = Avx512F.RotateLeftVariable(ak, vectors.RhoK);
-                    am = Avx512F.RotateLeftVariable(am, vectors.RhoM);
-                    @as = Avx512F.RotateLeftVariable(@as, vectors.RhoS);
-
-                    // Pi
-                    ab = Avx512F.PermuteVar8x64(ab, vectors.Pi1B);
-                    ag = Avx512F.PermuteVar8x64(ag, vectors.Pi1G);
-                    ak = Avx512F.PermuteVar8x64(ak, vectors.Pi1K);
-                    am = Avx512F.PermuteVar8x64(am, vectors.Pi1M);
-                    @as = Avx512F.PermuteVar8x64(@as, vectors.Pi1S);
-
-                    // Chi
-                    eb = Avx512F.TernaryLogic(ab, ag, ak, chiNonlinearity);
-                    eg = Avx512F.TernaryLogic(ag, ak, am, chiNonlinearity);
-                    ek = Avx512F.TernaryLogic(ak, am, @as, chiNonlinearity);
-                    em = Avx512F.TernaryLogic(am, @as, ab, chiNonlinearity);
-                    es = Avx512F.TernaryLogic(@as, ab, ag, chiNonlinearity);
-
-                    // Iota
-                    eb = Avx512F.Xor(eb, rc);
-
-                    // Pi2 reorganization with parity accumulation
-                    Vector512<ulong> s0 = Avx512F.UnpackLow(eb, eg);
-                    Vector512<ulong> s1 = Avx512F.UnpackLow(ek, em);
-                    Vector512<ulong> s2 = Avx512F.UnpackHigh(eb, eg);
-                    Vector512<ulong> s3 = Avx512F.UnpackHigh(ek, em);
-                    s0 = Avx512F.PermuteVar8x64x2(s0, vectors.Pi2S1, es);
-                    s2 = Avx512F.PermuteVar8x64x2(s2, vectors.Pi2S2, es);
-
-                    // Compute reorganized state AND accumulate parity simultaneously
-                    eb = Avx512F.PermuteVar8x64x2(s0, vectors.Pi2BG, s1);
-                    eg = Avx512F.PermuteVar8x64x2(s2, vectors.Pi2BG, s3);
-                    ek = Avx512F.PermuteVar8x64x2(s0, vectors.Pi2KM, s1);
-                    em = Avx512F.PermuteVar8x64x2(s2, vectors.Pi2KM, s3);
-                    s0 = Avx512F.PermuteVar8x64x2(s0, vectors.Pi2S3, s1);
-                    es = Avx512F.PermuteVar8x64x2(s0, vectors.Pi2SL4, es);
-                    ca = Avx512F.TernaryLogic(eb, eg, ek, xorThreeOperands);
-                    ca = Avx512F.TernaryLogic(ca, em, es, xorThreeOperands);
-                }
-
-                // =================================================================
-                // ROUND 2 (E -> A) - Uses parity accumulated in Round 1
-                // =================================================================
-                {
-                    var rc = Unsafe.Add(ref rcBase, round + 1);
-                    {
-                        // Theta: Use parity accumulated during Round 1's Pi2
-                        Vector512<ulong> cu = Avx512F.PermuteVar8x64(ca, vectors.MoveThetaPrev);
-                        Vector512<ulong> cuda = Avx512F.Xor(cu, Avx512F.PermuteVar8x64(Avx512F.RotateLeft(ca, 1), vectors.MoveThetaNext));
-
-                        // Apply Theta
-                        eb = Avx512F.Xor(eb, cuda);
-                        eg = Avx512F.Xor(eg, cuda);
-                        ek = Avx512F.Xor(ek, cuda);
-                        em = Avx512F.Xor(em, cuda);
-                        es = Avx512F.Xor(es, cuda);
-                    }
-
-                    // Rho
-                    eb = Avx512F.RotateLeftVariable(eb, vectors.RhoB);
-                    eg = Avx512F.RotateLeftVariable(eg, vectors.RhoG);
-                    ek = Avx512F.RotateLeftVariable(ek, vectors.RhoK);
-                    em = Avx512F.RotateLeftVariable(em, vectors.RhoM);
-                    es = Avx512F.RotateLeftVariable(es, vectors.RhoS);
-
-                    // Pi
-                    eb = Avx512F.PermuteVar8x64(eb, vectors.Pi1B);
-                    eg = Avx512F.PermuteVar8x64(eg, vectors.Pi1G);
-                    ek = Avx512F.PermuteVar8x64(ek, vectors.Pi1K);
-                    em = Avx512F.PermuteVar8x64(em, vectors.Pi1M);
-                    es = Avx512F.PermuteVar8x64(es, vectors.Pi1S);
-
-                    // Chi
-                    ab = Avx512F.TernaryLogic(eb, eg, ek, chiNonlinearity);
-                    ag = Avx512F.TernaryLogic(eg, ek, em, chiNonlinearity);
-                    ak = Avx512F.TernaryLogic(ek, em, es, chiNonlinearity);
-                    am = Avx512F.TernaryLogic(em, es, eb, chiNonlinearity);
-                    @as = Avx512F.TernaryLogic(es, eb, eg, chiNonlinearity);
-
-                    // Iota
-                    ab = Avx512F.Xor(ab, rc);
-
-                    // Pi2 reorganization with parity accumulation
-                    Vector512<ulong> s0 = Avx512F.UnpackLow(ab, ag);
-                    Vector512<ulong> s1 = Avx512F.UnpackLow(ak, am);
-                    Vector512<ulong> s2 = Avx512F.UnpackHigh(ab, ag);
-                    Vector512<ulong> s3 = Avx512F.UnpackHigh(ak, am);
-                    s0 = Avx512F.PermuteVar8x64x2(s0, vectors.Pi2S1, @as);
-                    s2 = Avx512F.PermuteVar8x64x2(s2, vectors.Pi2S2, @as);
-
-                    // Pi2 with parity accumulation for next iteration
-                    ab = Avx512F.PermuteVar8x64x2(s0, vectors.Pi2BG, s1);
-                    ag = Avx512F.PermuteVar8x64x2(s2, vectors.Pi2BG, s3);
-                    ak = Avx512F.PermuteVar8x64x2(s0, vectors.Pi2KM, s1);
-                    am = Avx512F.PermuteVar8x64x2(s2, vectors.Pi2KM, s3);
-                    s0 = Avx512F.PermuteVar8x64x2(s0, vectors.Pi2S3, s1);
-                    @as = Avx512F.PermuteVar8x64x2(s0, vectors.Pi2SL4, @as);
-                    ca = Avx512F.TernaryLogic(ab, ag, ak, xorThreeOperands);
-                    ca = Avx512F.TernaryLogic(ca, am, @as, xorThreeOperands);
-                }
+                // Theta
+                b0 = Xor3(Xor3(baeiou, gaeiou, kaeiou), maeiou, saeiou);
+                b1 = Avx512F.PermuteVar8x64(b0, vectors.MoveThetaPrev);
+                b0 = Avx512F.PermuteVar8x64(b0, vectors.MoveThetaNext);
+                b0 = Avx512F.RotateLeft(b0, 1);
+                baeiou = Xor3(baeiou, b0, b1);
+                gaeiou = Xor3(gaeiou, b0, b1);
+                kaeiou = Xor3(kaeiou, b0, b1);
+                maeiou = Xor3(maeiou, b0, b1);
+                saeiou = Xor3(saeiou, b0, b1);
+                // Rho
+                baeiou = Avx512F.RotateLeftVariable(baeiou, vectors.RhoB);
+                gaeiou = Avx512F.RotateLeftVariable(gaeiou, vectors.RhoG);
+                kaeiou = Avx512F.RotateLeftVariable(kaeiou, vectors.RhoK);
+                maeiou = Avx512F.RotateLeftVariable(maeiou, vectors.RhoM);
+                saeiou = Avx512F.RotateLeftVariable(saeiou, vectors.RhoS);
+                // Pi 1
+                b0 = Avx512F.PermuteVar8x64(baeiou, vectors.Pi1B);
+                b1 = Avx512F.PermuteVar8x64(gaeiou, vectors.Pi1G);
+                b2 = Avx512F.PermuteVar8x64(kaeiou, vectors.Pi1K);
+                b3 = Avx512F.PermuteVar8x64(maeiou, vectors.Pi1M);
+                b4 = Avx512F.PermuteVar8x64(saeiou, vectors.Pi1S);
+                // Chi
+                baeiou = Chi(b0, b1, b2);
+                gaeiou = Chi(b1, b2, b3);
+                kaeiou = Chi(b2, b3, b4);
+                maeiou = Chi(b3, b4, b0);
+                saeiou = Chi(b4, b0, b1);
+                // Iota
+                baeiou = Avx512F.Xor(baeiou, Unsafe.Add(ref rcBase, round));
+                // Pi 2
+                b0 = Avx512F.UnpackLow(baeiou, gaeiou);
+                b1 = Avx512F.UnpackLow(kaeiou, maeiou);
+                b0 = Avx512F.PermuteVar8x64x2(b0, vectors.Pi2S1, saeiou);
+                b2 = Avx512F.UnpackHigh(baeiou, gaeiou);
+                b3 = Avx512F.UnpackHigh(kaeiou, maeiou);
+                b2 = Avx512F.PermuteVar8x64x2(b2, vectors.Pi2S2, saeiou);
+                baeiou = Avx512F.PermuteVar8x64x2(b0, vectors.Pi2BG, b1);
+                gaeiou = Avx512F.PermuteVar8x64x2(b2, vectors.Pi2BG, b3);
+                kaeiou = Avx512F.PermuteVar8x64x2(b0, vectors.Pi2KM, b1);
+                maeiou = Avx512F.PermuteVar8x64x2(b2, vectors.Pi2KM, b3);
+                b0 = Avx512F.PermuteVar8x64x2(b0, vectors.Pi2S3, b1);
+                saeiou = Avx512F.PermuteVar8x64x2(b0, vectors.Pi2S4, saeiou);
             }
 
-            // Store state back
-            Unsafe.As<ulong, Vector256<ulong>>(ref statePtr[0]) = ab.GetLower();
-            statePtr[4] = ab.GetElement(4);
-            Unsafe.As<ulong, Vector256<ulong>>(ref statePtr[5]) = ag.GetLower();
-            statePtr[9] = ag.GetElement(4);
-            Unsafe.As<ulong, Vector256<ulong>>(ref statePtr[10]) = ak.GetLower();
-            statePtr[14] = ak.GetElement(4);
-            Unsafe.As<ulong, Vector256<ulong>>(ref statePtr[15]) = am.GetLower();
-            statePtr[19] = am.GetElement(4);
-            Unsafe.As<ulong, Vector256<ulong>>(ref statePtr[20]) = @as.GetLower();
-            statePtr[24] = @as.GetElement(4);
+            StorePlane(s + 0, baeiou);
+            StorePlane(s + 5, gaeiou);
+            StorePlane(s + 10, kaeiou);
+            StorePlane(s + 15, maeiou);
+            StorePlane(s + 20, saeiou);
         }
     }
+
+    [MethodImpl(MethodImplOptionsEx.HotPath)]
+    private static Vector512<ulong> LoadPlane(ulong* plane)
+        => Vector512.Create(Vector256.Load(plane), Vector256.CreateScalar(plane[4]));
+
+    [MethodImpl(MethodImplOptionsEx.HotPath)]
+    private static void StorePlane(ulong* plane, Vector512<ulong> value)
+    {
+        value.GetLower().Store(plane);
+        plane[4] = value.GetElement(4);
+    }
+
+    [MethodImpl(MethodImplOptionsEx.HotPath)]
+    private static Vector512<ulong> Xor3(Vector512<ulong> a, Vector512<ulong> b, Vector512<ulong> c)
+        => Avx512F.TernaryLogic(a, b, c, 0x96);
+
+    [MethodImpl(MethodImplOptionsEx.HotPath)]
+    private static Vector512<ulong> Chi(Vector512<ulong> a, Vector512<ulong> b, Vector512<ulong> c)
+        => Avx512F.TernaryLogic(a, b, c, 0xD2);
 #endif
     #endregion
 
@@ -921,38 +835,13 @@ internal unsafe partial struct KeccakCoreState
 #endif
 
     #region Scalar Implementation
-    [MethodImpl(MethodImplOptionsEx.HotPath)]
-    private static ulong GetRoundConstants(int round)
-    {
-#if NET8_0_OR_GREATER
-        return Unsafe.Add(ref MemoryMarshalEx.GetArrayDataReference(RoundConstants), round);
-#else
-        return RoundConstants[round];
-#endif
-    }
-
     /// <summary>
-    /// Scalar Keccak-f[1600] permutation implementation.
+    /// Scalar Keccak-f[1600] permutation, two rounds per loop iteration.
     /// </summary>
-
     /// <remarks>
-    /// Implementation notes:
-    /// - This follows the reference-style structure used in the XKCP optimized C code
-    ///   (see KeccakP-1600-opt64), with explicit local variables named per lane to
-    ///   maximize register allocation and clarity.
-    /// - The routine computes two rounds per loop iteration (round and round+1). The
-    ///   Theta parities are accumulated for the next round while Rho/Pi/Chi/Iota are
-    ///   applied to the current lanes. This interleaving reduces temporary storage and
-    ///   improves instruction-level parallelism on scalar cores.
-    /// - The local variable naming matches the conventional Keccak layout: rows (A/E)
-    ///   and columns (y=0..4) with lanes named by their x coordinate and row (e.g., aba,
-    ///   abe, ..., asu). Temporary variables for Theta parity (ca, ce, ...) and
-    ///   D effects (da, de, ...) are used to express the algorithm steps directly.
-    /// - Use BitOperations.RotateLeft for 64-bit rotations which maps to efficient
-    ///   CPU instructions on supported runtimes.
-    /// On any benchmarked x64 CPU architecture, this scalar implementation is outperforming
-    /// all SIMD variants in this class including the native Windows 11 OS SHA3
-    /// implementation. ARM and linux results may vary and need to be benchmarked as well.
+    /// Translated from <c>thetaRhoPiChiIotaPrepareTheta</c> in the XKCP file
+    /// <c>KeccakP-1600-64.macros</c>, see THIRD-PARTY-NOTICES.txt. Each value is computed just before
+    /// the chi output that needs it, which measured faster than the macro's statement order.
     /// </remarks>
     [SkipLocalsInit]
     [MethodImpl(MethodImplOptionsEx.OptimizedLoop)]
@@ -963,170 +852,251 @@ internal unsafe partial struct KeccakCoreState
         ulong aka, ake, aki, ako, aku;
         ulong ama, ame, ami, amo, amu;
         ulong asa, ase, asi, aso, asu;
-        ulong ca, ce, ci, co, cu;
-        ulong da, de, di, @do, du;
+        ulong ba, be, bi, bo, bu;
         ulong eba, ebe, ebi, ebo, ebu;
         ulong ega, ege, egi, ego, egu;
         ulong eka, eke, eki, eko, eku;
         ulong ema, eme, emi, emo, emu;
         ulong esa, ese, esi, eso, esu;
+        ulong ca, ce, ci, co, cu;
+        ulong da, de, di, @do, du;
 
-        fixed (ulong* state = _state)
+        fixed (ulong* s = _state)
+        fixed (ulong* roundConstants = RoundConstants)
         {
-            asu = state[24]; aso = state[23]; asi = state[22]; ase = state[21]; asa = state[20];
-            amu = state[19]; amo = state[18]; ami = state[17]; ame = state[16]; ama = state[15];
-            aku = state[14]; ako = state[13]; aki = state[12]; ake = state[11]; aka = state[10];
-            agu = state[9]; ago = state[8]; agi = state[7]; age = state[6]; aga = state[5];
-            abu = state[4]; abo = state[3]; abi = state[2]; abe = state[1]; aba = state[0];
+            aba = s[0]; abe = s[1]; abi = s[2]; abo = s[3]; abu = s[4];
+            aga = s[5]; age = s[6]; agi = s[7]; ago = s[8]; agu = s[9];
+            aka = s[10]; ake = s[11]; aki = s[12]; ako = s[13]; aku = s[14];
+            ama = s[15]; ame = s[16]; ami = s[17]; amo = s[18]; amu = s[19];
+            asa = s[20]; ase = s[21]; asi = s[22]; aso = s[23]; asu = s[24];
 
-            for (int round = _startRound; round < Rounds; round += 2)
+            ca = aba ^ aga ^ aka ^ ama ^ asa;
+            ce = abe ^ age ^ ake ^ ame ^ ase;
+            ci = abi ^ agi ^ aki ^ ami ^ asi;
+            co = abo ^ ago ^ ako ^ amo ^ aso;
+            cu = abu ^ agu ^ aku ^ amu ^ asu;
+
+            for (ulong* rc = roundConstants + _startRound; rc < roundConstants + Rounds; rc += 2)
             {
-                // prepareTheta
-                ce = abe ^ age ^ ake ^ ame ^ ase;
-                cu = abu ^ agu ^ aku ^ amu ^ asu;
-
-                // thetaRhoPiChiIotaPrepareTheta(round, A, E)
                 da = cu ^ BitOperations.RotateLeft(ce, 1);
-                co = abo ^ ago ^ ako ^ amo ^ aso;
-                di = ce ^ BitOperations.RotateLeft(co, 1);
-                ci = abi ^ agi ^ aki ^ ami ^ asi;
-                @do = ci ^ BitOperations.RotateLeft(cu, 1);
-                ca = aba ^ aga ^ aka ^ ama ^ asa;
-                du = co ^ BitOperations.RotateLeft(ca, 1);
+                aba ^= da;
+                ba = aba;
                 de = ca ^ BitOperations.RotateLeft(ci, 1);
-
-                ca = aba ^ da;
-                ce = BitOperations.RotateLeft(age ^ de, 44);
-                ci = BitOperations.RotateLeft(aki ^ di, 43);
-                eba = ca ^ ((~ce) & ci) ^ GetRoundConstants(round);
-                co = BitOperations.RotateLeft(amo ^ @do, 21);
-                ebe = ce ^ ((~ci) & co);
-                cu = BitOperations.RotateLeft(asu ^ du, 14);
-                ebu = cu ^ ((~ca) & ce);
-                ce = BitOperations.RotateLeft(agu ^ du, 20);
-                ebo = co ^ ((~cu) & ca);
-                ca = BitOperations.RotateLeft(abo ^ @do, 28);
-                ebi = ci ^ ((~co) & cu);
-
-                ci = BitOperations.RotateLeft(aka ^ da, 3);
-                ega = ca ^ ((~ce) & ci);
-                co = BitOperations.RotateLeft(ame ^ de, 45);
-                ege = ce ^ ((~ci) & co);
-                cu = BitOperations.RotateLeft(asi ^ di, 61);
-                egu = cu ^ ((~ca) & ce);
-                ce = BitOperations.RotateLeft(agi ^ di, 6);
-                ego = co ^ ((~cu) & ca);
-                ca = BitOperations.RotateLeft(abe ^ de, 1);
-                egi = ci ^ ((~co) & cu);
-
-                ci = BitOperations.RotateLeft(ako ^ @do, 25);
-                eka = ca ^ ((~ce) & ci);
-                co = BitOperations.RotateLeft(amu ^ du, 8);
-                eke = ce ^ ((~ci) & co);
-                cu = BitOperations.RotateLeft(asa ^ da, 18);
-                eku = cu ^ ((~ca) & ce);
-                ce = BitOperations.RotateLeft(aga ^ da, 36);
-                eko = co ^ ((~cu) & ca);
-                ca = BitOperations.RotateLeft(abu ^ du, 27);
-                eki = ci ^ ((~co) & cu);
-
-                ci = BitOperations.RotateLeft(ake ^ de, 10);
-                ema = ca ^ ((~ce) & ci);
-                co = BitOperations.RotateLeft(ami ^ di, 15);
-                eme = ce ^ ((~ci) & co);
-                cu = BitOperations.RotateLeft(aso ^ @do, 56);
-                emu = cu ^ ((~ca) & ce);
-                ce = BitOperations.RotateLeft(ago ^ @do, 55);
-                emo = co ^ ((~cu) & ca);
-                ca = BitOperations.RotateLeft(abi ^ di, 62);
-                emi = ci ^ ((~co) & cu);
-
-                ci = BitOperations.RotateLeft(aku ^ du, 39);
-                esa = ca ^ ((~ce) & ci);
-                co = BitOperations.RotateLeft(ama ^ da, 41);
-                ese = ce ^ ((~ci) & co);
-                cu = BitOperations.RotateLeft(ase ^ de, 2);
-                esi = ci ^ ((~co) & cu);
-                eso = co ^ ((~cu) & ca);
-                esu = cu ^ ((~ca) & ce);
-
-                // prepareTheta (more interleaved with rotations)
-                ce = ebe ^ ege ^ eke ^ eme ^ ese;
-                cu = ebu ^ egu ^ eku ^ emu ^ esu;
-
-                // thetaRhoPiChiIotaPrepareTheta(round+1, E, A)
-                // Compute D values for the next round from the newly accumulated parities.
+                age ^= de;
+                be = BitOperations.RotateLeft(age, 44);
+                di = ce ^ BitOperations.RotateLeft(co, 1);
+                aki ^= di;
+                bi = BitOperations.RotateLeft(aki, 43);
+                eba = ba ^ (~be & bi);
+                eba ^= rc[0];
+                du = co ^ BitOperations.RotateLeft(ca, 1);
+                ca = eba;
+                @do = ci ^ BitOperations.RotateLeft(cu, 1);
+                amo ^= @do;
+                bo = BitOperations.RotateLeft(amo, 21);
+                ebe = be ^ (~bi & bo);
+                ce = ebe;
+                asu ^= du;
+                bu = BitOperations.RotateLeft(asu, 14);
+                ebi = bi ^ (~bo & bu);
+                ci = ebi;
+                ebo = bo ^ (~bu & ba);
+                co = ebo;
+                ebu = bu ^ (~ba & be);
+                cu = ebu;
+                abo ^= @do;
+                ba = BitOperations.RotateLeft(abo, 28);
+                agu ^= du;
+                be = BitOperations.RotateLeft(agu, 20);
+                aka ^= da;
+                bi = BitOperations.RotateLeft(aka, 3);
+                ega = ba ^ (~be & bi);
+                ca ^= ega;
+                ame ^= de;
+                bo = BitOperations.RotateLeft(ame, 45);
+                ege = be ^ (~bi & bo);
+                ce ^= ege;
+                asi ^= di;
+                bu = BitOperations.RotateLeft(asi, 61);
+                egi = bi ^ (~bo & bu);
+                ci ^= egi;
+                ego = bo ^ (~bu & ba);
+                co ^= ego;
+                egu = bu ^ (~ba & be);
+                cu ^= egu;
+                abe ^= de;
+                ba = BitOperations.RotateLeft(abe, 1);
+                agi ^= di;
+                be = BitOperations.RotateLeft(agi, 6);
+                ako ^= @do;
+                bi = BitOperations.RotateLeft(ako, 25);
+                eka = ba ^ (~be & bi);
+                ca ^= eka;
+                amu ^= du;
+                bo = BitOperations.RotateLeft(amu, 8);
+                eke = be ^ (~bi & bo);
+                ce ^= eke;
+                asa ^= da;
+                bu = BitOperations.RotateLeft(asa, 18);
+                eki = bi ^ (~bo & bu);
+                ci ^= eki;
+                eko = bo ^ (~bu & ba);
+                co ^= eko;
+                eku = bu ^ (~ba & be);
+                cu ^= eku;
+                abu ^= du;
+                ba = BitOperations.RotateLeft(abu, 27);
+                aga ^= da;
+                be = BitOperations.RotateLeft(aga, 36);
+                ake ^= de;
+                bi = BitOperations.RotateLeft(ake, 10);
+                ema = ba ^ (~be & bi);
+                ca ^= ema;
+                ami ^= di;
+                bo = BitOperations.RotateLeft(ami, 15);
+                eme = be ^ (~bi & bo);
+                ce ^= eme;
+                aso ^= @do;
+                bu = BitOperations.RotateLeft(aso, 56);
+                emi = bi ^ (~bo & bu);
+                ci ^= emi;
+                emo = bo ^ (~bu & ba);
+                co ^= emo;
+                emu = bu ^ (~ba & be);
+                cu ^= emu;
+                abi ^= di;
+                ba = BitOperations.RotateLeft(abi, 62);
+                ago ^= @do;
+                be = BitOperations.RotateLeft(ago, 55);
+                aku ^= du;
+                bi = BitOperations.RotateLeft(aku, 39);
+                esa = ba ^ (~be & bi);
+                ca ^= esa;
+                ama ^= da;
+                bo = BitOperations.RotateLeft(ama, 41);
+                ese = be ^ (~bi & bo);
+                ce ^= ese;
+                ase ^= de;
+                bu = BitOperations.RotateLeft(ase, 2);
+                esi = bi ^ (~bo & bu);
+                ci ^= esi;
+                eso = bo ^ (~bu & ba);
+                co ^= eso;
+                esu = bu ^ (~ba & be);
+                cu ^= esu;
                 da = cu ^ BitOperations.RotateLeft(ce, 1);
-                ci = ebi ^ egi ^ eki ^ emi ^ esi;
-                @do = ci ^ BitOperations.RotateLeft(cu, 1);
-                ca = eba ^ ega ^ eka ^ ema ^ esa;
+                eba ^= da;
+                ba = eba;
                 de = ca ^ BitOperations.RotateLeft(ci, 1);
-                co = ebo ^ ego ^ eko ^ emo ^ eso;
+                ege ^= de;
+                be = BitOperations.RotateLeft(ege, 44);
                 di = ce ^ BitOperations.RotateLeft(co, 1);
+                eki ^= di;
+                bi = BitOperations.RotateLeft(eki, 43);
+                aba = ba ^ (~be & bi);
+                aba ^= rc[1];
                 du = co ^ BitOperations.RotateLeft(ca, 1);
-
-                ci = BitOperations.RotateLeft(eki ^ di, 43);
-                ce = BitOperations.RotateLeft(ege ^ de, 44);
-                ca = eba ^ da;
-                aba = ca ^ ((~ce) & ci) ^ GetRoundConstants(round + 1);
-                co = BitOperations.RotateLeft(emo ^ @do, 21);
-                abe = ce ^ ((~ci) & co);
-                cu = BitOperations.RotateLeft(esu ^ du, 14);
-                abu = cu ^ ((~ca) & ce);
-                ce = BitOperations.RotateLeft(egu ^ du, 20);
-                abo = co ^ ((~cu) & ca);
-                ca = BitOperations.RotateLeft(ebo ^ @do, 28);
-                abi = ci ^ ((~co) & cu);
-
-                ci = BitOperations.RotateLeft(eka ^ da, 3);
-                aga = ca ^ ((~ce) & ci);
-                co = BitOperations.RotateLeft(eme ^ de, 45);
-                age = ce ^ ((~ci) & co);
-                cu = BitOperations.RotateLeft(esi ^ di, 61);
-                agu = cu ^ ((~ca) & ce);
-                ce = BitOperations.RotateLeft(egi ^ di, 6);
-                ago = co ^ ((~cu) & ca);
-                ca = BitOperations.RotateLeft(ebe ^ de, 1);
-                agi = ci ^ ((~co) & cu);
-
-                ci = BitOperations.RotateLeft(eko ^ @do, 25);
-                aka = ca ^ ((~ce) & ci);
-                co = BitOperations.RotateLeft(emu ^ du, 8);
-                ake = ce ^ ((~ci) & co);
-                cu = BitOperations.RotateLeft(esa ^ da, 18);
-                aku = cu ^ ((~ca) & ce);
-                ce = BitOperations.RotateLeft(ega ^ da, 36);
-                ako = co ^ ((~cu) & ca);
-                ca = BitOperations.RotateLeft(ebu ^ du, 27);
-                aki = ci ^ ((~co) & cu);
-
-                ci = BitOperations.RotateLeft(eke ^ de, 10);
-                ama = ca ^ ((~ce) & ci);
-                co = BitOperations.RotateLeft(emi ^ di, 15);
-                ame = ce ^ ((~ci) & co);
-                cu = BitOperations.RotateLeft(eso ^ @do, 56);
-                amu = cu ^ ((~ca) & ce);
-                ce = BitOperations.RotateLeft(ego ^ @do, 55);
-                amo = co ^ ((~cu) & ca);
-                ca = BitOperations.RotateLeft(ebi ^ di, 62);
-                ami = ci ^ ((~co) & cu);
-
-                ci = BitOperations.RotateLeft(eku ^ du, 39);
-                asa = ca ^ ((~ce) & ci);
-                co = BitOperations.RotateLeft(ema ^ da, 41);
-                ase = ce ^ ((~ci) & co);
-                cu = BitOperations.RotateLeft(ese ^ de, 2);
-                asi = ci ^ ((~co) & cu);
-                aso = co ^ ((~cu) & ca);
-                asu = cu ^ ((~ca) & ce);
+                ca = aba;
+                @do = ci ^ BitOperations.RotateLeft(cu, 1);
+                emo ^= @do;
+                bo = BitOperations.RotateLeft(emo, 21);
+                abe = be ^ (~bi & bo);
+                ce = abe;
+                esu ^= du;
+                bu = BitOperations.RotateLeft(esu, 14);
+                abi = bi ^ (~bo & bu);
+                ci = abi;
+                abo = bo ^ (~bu & ba);
+                co = abo;
+                abu = bu ^ (~ba & be);
+                cu = abu;
+                ebo ^= @do;
+                ba = BitOperations.RotateLeft(ebo, 28);
+                egu ^= du;
+                be = BitOperations.RotateLeft(egu, 20);
+                eka ^= da;
+                bi = BitOperations.RotateLeft(eka, 3);
+                aga = ba ^ (~be & bi);
+                ca ^= aga;
+                eme ^= de;
+                bo = BitOperations.RotateLeft(eme, 45);
+                age = be ^ (~bi & bo);
+                ce ^= age;
+                esi ^= di;
+                bu = BitOperations.RotateLeft(esi, 61);
+                agi = bi ^ (~bo & bu);
+                ci ^= agi;
+                ago = bo ^ (~bu & ba);
+                co ^= ago;
+                agu = bu ^ (~ba & be);
+                cu ^= agu;
+                ebe ^= de;
+                ba = BitOperations.RotateLeft(ebe, 1);
+                egi ^= di;
+                be = BitOperations.RotateLeft(egi, 6);
+                eko ^= @do;
+                bi = BitOperations.RotateLeft(eko, 25);
+                aka = ba ^ (~be & bi);
+                ca ^= aka;
+                emu ^= du;
+                bo = BitOperations.RotateLeft(emu, 8);
+                ake = be ^ (~bi & bo);
+                ce ^= ake;
+                esa ^= da;
+                bu = BitOperations.RotateLeft(esa, 18);
+                aki = bi ^ (~bo & bu);
+                ci ^= aki;
+                ako = bo ^ (~bu & ba);
+                co ^= ako;
+                aku = bu ^ (~ba & be);
+                cu ^= aku;
+                ebu ^= du;
+                ba = BitOperations.RotateLeft(ebu, 27);
+                ega ^= da;
+                be = BitOperations.RotateLeft(ega, 36);
+                eke ^= de;
+                bi = BitOperations.RotateLeft(eke, 10);
+                ama = ba ^ (~be & bi);
+                ca ^= ama;
+                emi ^= di;
+                bo = BitOperations.RotateLeft(emi, 15);
+                ame = be ^ (~bi & bo);
+                ce ^= ame;
+                eso ^= @do;
+                bu = BitOperations.RotateLeft(eso, 56);
+                ami = bi ^ (~bo & bu);
+                ci ^= ami;
+                amo = bo ^ (~bu & ba);
+                co ^= amo;
+                amu = bu ^ (~ba & be);
+                cu ^= amu;
+                ebi ^= di;
+                ba = BitOperations.RotateLeft(ebi, 62);
+                ego ^= @do;
+                be = BitOperations.RotateLeft(ego, 55);
+                eku ^= du;
+                bi = BitOperations.RotateLeft(eku, 39);
+                asa = ba ^ (~be & bi);
+                ca ^= asa;
+                ema ^= da;
+                bo = BitOperations.RotateLeft(ema, 41);
+                ase = be ^ (~bi & bo);
+                ce ^= ase;
+                ese ^= de;
+                bu = BitOperations.RotateLeft(ese, 2);
+                asi = bi ^ (~bo & bu);
+                ci ^= asi;
+                aso = bo ^ (~bu & ba);
+                co ^= aso;
+                asu = bu ^ (~ba & be);
+                cu ^= asu;
             }
 
-            // copyToState(statePtr, A)
-            state[24] = asu; state[23] = aso; state[22] = asi; state[21] = ase; state[20] = asa;
-            state[19] = amu; state[18] = amo; state[17] = ami; state[16] = ame; state[15] = ama;
-            state[14] = aku; state[13] = ako; state[12] = aki; state[11] = ake; state[10] = aka;
-            state[9] = agu; state[8] = ago; state[7] = agi; state[6] = age; state[5] = aga;
-            state[4] = abu; state[3] = abo; state[2] = abi; state[1] = abe; state[0] = aba;
+            s[0] = aba; s[1] = abe; s[2] = abi; s[3] = abo; s[4] = abu;
+            s[5] = aga; s[6] = age; s[7] = agi; s[8] = ago; s[9] = agu;
+            s[10] = aka; s[11] = ake; s[12] = aki; s[13] = ako; s[14] = aku;
+            s[15] = ama; s[16] = ame; s[17] = ami; s[18] = amo; s[19] = amu;
+            s[20] = asa; s[21] = ase; s[22] = asi; s[23] = aso; s[24] = asu;
         }
     }
     #endregion

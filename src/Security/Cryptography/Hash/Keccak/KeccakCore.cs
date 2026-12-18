@@ -23,11 +23,10 @@ using System;
 public abstract class KeccakCore : HashAlgorithm
 {
     /// <summary>
-    /// The default optimization to use for Keccak based algorithms.
-    /// Enables the ARM64 scalar path (<see cref="SimdSupport.Arm64"/>) which is automatically
-    /// masked to <see cref="SimdSupport.None"/> on non-ARM64 platforms.
+    /// The default optimization to use for Keccak based algorithms: the scalar permutation, which
+    /// measured faster than the vectorized ones on every benchmarked CPU.
     /// </summary>
-    internal const SimdSupport KeccakDefault = SimdSupport.Arm64;
+    internal const SimdSupport KeccakDefault = SimdSupport.None;
 
     // KeccakCoreState is a struct and shall never be readonly
     private protected KeccakCoreState _keccakCore;
