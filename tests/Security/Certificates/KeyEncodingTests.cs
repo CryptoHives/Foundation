@@ -52,6 +52,17 @@ public class KeyEncodingTests
     }
 
     [Test]
+    public void RsaPrivateKeyWithLeadingZerosRoundTrips()
+    {
+        using var key = new RsaKeyParameters([0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6], [0, 7], [0, 0x80]);
+
+        using var imported = KeyEncoding.ImportRsaPrivateKey(KeyEncoding.ExportRsaPrivateKey(key));
+
+        Assert.That(imported.PrivateExponent, Is.EqualTo(new byte[] { 3 }));
+        Assert.That(imported.QInv, Is.EqualTo(new byte[] { 0x80 }));
+    }
+
+    [Test]
     public void RsaPublicKeyInteropWithBcl()
     {
         using var rsa = RSA.Create(2048);

@@ -49,8 +49,8 @@ internal static class KeyEncoding
 
         var writer = new AsnWriter(AsnEncodingRules.DER);
         writer.PushSequence();
-        writer.WriteIntegerUnsigned(key.Modulus);
-        writer.WriteIntegerUnsigned(key.PublicExponent);
+        writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(key.Modulus));
+        writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(key.PublicExponent));
         writer.PopSequence();
         return writer.Encode();
     }
@@ -86,14 +86,14 @@ internal static class KeyEncoding
         var writer = new AsnWriter(AsnEncodingRules.DER);
         writer.PushSequence();
         writer.WriteInteger(0);
-        writer.WriteIntegerUnsigned(key.Modulus);
-        writer.WriteIntegerUnsigned(key.PublicExponent);
-        writer.WriteIntegerUnsigned(key.PrivateExponent!);
-        writer.WriteIntegerUnsigned(key.P!);
-        writer.WriteIntegerUnsigned(key.Q!);
-        writer.WriteIntegerUnsigned(key.Dp!);
-        writer.WriteIntegerUnsigned(key.Dq!);
-        writer.WriteIntegerUnsigned(key.QInv!);
+        writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(key.Modulus));
+        writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(key.PublicExponent));
+        writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(key.PrivateExponent!));
+        writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(key.P!));
+        writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(key.Q!));
+        writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(key.Dp!));
+        writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(key.Dq!));
+        writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(key.QInv!));
         writer.PopSequence();
         return writer.Encode();
     }
