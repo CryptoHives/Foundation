@@ -16,7 +16,7 @@ using System;
 /// a private scalar and a peer's public u-coordinate.
 /// </para>
 /// <para>
-/// All operations use the Montgomery ladder for constant-time scalar multiplication
+/// All operations use the Montgomery ladder for scalar multiplication
 /// with only the x-coordinate, following RFC 7748 section 5.
 /// </para>
 /// </remarks>
@@ -38,8 +38,11 @@ internal static class X448
     /// <param name="result">The 56-byte shared secret (little-endian).</param>
     public static void ScalarMult(ReadOnlySpan<byte> k, ReadOnlySpan<byte> u, Span<byte> result)
     {
+        using var secretBytes = new SecretBuffer<byte>(stackalloc byte[KeySize]);
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[19 * N]);
+
         // Clamp scalar per RFC 7748 §5
-        Span<byte> scalar = stackalloc byte[KeySize];
+        Span<byte> scalar = secretBytes.Take(KeySize);
         k[..KeySize].CopyTo(scalar);
         scalar[0] &= 252;
         scalar[55] |= 128;
@@ -84,10 +87,10 @@ internal static class X448
         field.ToMontgomery(a24Norm, a24Mont);
 
         // Montgomery ladder state: x2:z2 = 1:0, x3:z3 = u:1
-        Span<ulong> x2 = stackalloc ulong[N];
-        Span<ulong> z2 = stackalloc ulong[N];
-        Span<ulong> x3 = stackalloc ulong[N];
-        Span<ulong> z3 = stackalloc ulong[N];
+        Span<ulong> x2 = secrets.Take(N);
+        Span<ulong> z2 = secrets.Take(N);
+        Span<ulong> x3 = secrets.Take(N);
+        Span<ulong> z3 = secrets.Take(N);
 
         oneMont.CopyTo(x2);
         z2.Clear();
@@ -95,16 +98,16 @@ internal static class X448
         oneMont.CopyTo(z3);
 
         // Temporaries for the ladder step
-        Span<ulong> a = stackalloc ulong[N];
-        Span<ulong> aa = stackalloc ulong[N];
-        Span<ulong> b = stackalloc ulong[N];
-        Span<ulong> bb = stackalloc ulong[N];
-        Span<ulong> e = stackalloc ulong[N];
-        Span<ulong> c = stackalloc ulong[N];
-        Span<ulong> d = stackalloc ulong[N];
-        Span<ulong> da = stackalloc ulong[N];
-        Span<ulong> cb = stackalloc ulong[N];
-        Span<ulong> t0 = stackalloc ulong[N];
+        Span<ulong> a = secrets.Take(N);
+        Span<ulong> aa = secrets.Take(N);
+        Span<ulong> b = secrets.Take(N);
+        Span<ulong> bb = secrets.Take(N);
+        Span<ulong> e = secrets.Take(N);
+        Span<ulong> c = secrets.Take(N);
+        Span<ulong> d = secrets.Take(N);
+        Span<ulong> da = secrets.Take(N);
+        Span<ulong> cb = secrets.Take(N);
+        Span<ulong> t0 = secrets.Take(N);
 
         ulong swap = 0;
 
@@ -149,22 +152,22 @@ internal static class X448
         BigUInt.ConditionalSwap(swap, z2, z3);
 
         // Result = x2 · z2⁻¹ mod p
-        Span<ulong> z2Norm = stackalloc ulong[N];
+        Span<ulong> z2Norm = secrets.Take(N);
         field.FromMontgomery(z2, z2Norm);
 
         Span<ulong> pMinus2 = stackalloc ulong[N];
         BigUInt.SubWord(pLimbs, 2, pMinus2);
 
-        Span<ulong> z2Inv = stackalloc ulong[N];
+        Span<ulong> z2Inv = secrets.Take(N);
         field.ModExp(z2Norm, pMinus2, z2Inv);
 
-        Span<ulong> z2InvMont = stackalloc ulong[N];
+        Span<ulong> z2InvMont = secrets.Take(N);
         field.ToMontgomery(z2Inv, z2InvMont);
 
-        Span<ulong> resMont = stackalloc ulong[N];
+        Span<ulong> resMont = secrets.Take(N);
         field.MontMul(x2, z2InvMont, resMont);
 
-        Span<ulong> resNorm = stackalloc ulong[N];
+        Span<ulong> resNorm = secrets.Take(N);
         field.FromMontgomery(resMont, resNorm);
 
         X25519.ToLittleEndianBytes(resNorm, result[..KeySize]);

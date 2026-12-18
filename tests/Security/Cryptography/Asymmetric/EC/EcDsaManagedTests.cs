@@ -13,6 +13,61 @@ using System.Security.Cryptography;
 [Parallelizable(ParallelScope.All)]
 public class EcDsaManagedTests
 {
+    [TestCase("nistP256")]
+    [TestCase("nistP384")]
+    [TestCase("nistP521")]
+    public void GeneratedKeyWorksWithPlatform(string curveName)
+    {
+        using var managed = new EcDsaManaged();
+        managed.GenerateKey(ECCurve.CreateFromFriendlyName(curveName));
+        using var platform = ECDsa.Create(managed.ExportParameters(true));
+        byte[] data = [1, 2, 3];
+
+        byte[] signature = managed.SignData(data, HashAlgorithmName.SHA256);
+        Assert.That(platform.VerifyData(data, signature, HashAlgorithmName.SHA256), Is.True);
+
+        signature = platform.SignData(data, HashAlgorithmName.SHA256);
+        Assert.That(managed.VerifyData(data, signature, HashAlgorithmName.SHA256), Is.True);
+    }
+
+    [Test]
+    public void DisposeDoesNotEraseImportedParameters()
+    {
+        using var platform = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        ECParameters parameters = platform.ExportParameters(true);
+        byte[] expected = (byte[])parameters.D!.Clone();
+
+        var managed = new EcDsaManaged();
+        managed.ImportParameters(parameters);
+        managed.Dispose();
+
+        Assert.That(parameters.D, Is.EqualTo(expected));
+        Assert.Throws<CryptographicException>(() => managed.SignHash(new byte[32]));
+    }
+
+    [TestCase("MD5")]
+    [TestCase("SHA1")]
+    [TestCase("SHA256")]
+    [TestCase("SHA384")]
+    [TestCase("SHA512")]
+    [TestCase("SHA3-256")]
+    [TestCase("SHA3-384")]
+    [TestCase("SHA3-512")]
+    public void SignDataHashesArrayAndStreamAlike(string hashName)
+    {
+        var hashAlgorithm = new HashAlgorithmName(hashName);
+        byte[] data = new byte[10000];
+        for (int i = 0; i < data.Length; i++) data[i] = (byte)(i % 251);
+
+        using var managed = new EcDsaManaged();
+        managed.GenerateKey(ECCurve.NamedCurves.nistP256);
+        byte[] signature = managed.SignData(new System.IO.MemoryStream(data), hashAlgorithm);
+
+        Assert.That(managed.VerifyData(data, signature, hashAlgorithm), Is.True);
+        data[9999] ^= 1;
+        Assert.That(managed.VerifyData(data, signature, hashAlgorithm), Is.False);
+    }
+
     // ========================================================================
     // ECDSA Sign / Verify Round-Trip
     // ========================================================================

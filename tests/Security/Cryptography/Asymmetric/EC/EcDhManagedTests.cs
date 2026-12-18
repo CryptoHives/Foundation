@@ -69,6 +69,39 @@ public class EcDhManagedTests
 #endif
     }
 
+#if !(NET462 || NETSTANDARD2_0)
+    [TestCase("nistP256")]
+    [TestCase("nistP384")]
+    [TestCase("nistP521")]
+    public void GeneratedKeyMatchesPlatformAgreement(string curveName)
+    {
+        var curve = ECCurve.CreateFromFriendlyName(curveName);
+        using var managed = new EcDhManaged();
+        managed.GenerateKey(curve);
+        using var platform = ECDiffieHellman.Create(managed.ExportParameters(true));
+        using var other = ECDiffieHellman.Create(curve);
+
+        byte[] secret = managed.DeriveRawSecretAgreement(other.ExportParameters(false));
+
+        using SHA256 sha = SHA256.Create();
+        Assert.That(sha.ComputeHash(secret), Is.EqualTo(platform.DeriveKeyFromHash(other.PublicKey, HashAlgorithmName.SHA256)));
+    }
+
+    [Test]
+    public void DisposeDoesNotEraseImportedParameters()
+    {
+        using var platform = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        ECParameters parameters = platform.ExportParameters(true);
+        byte[] expected = (byte[])parameters.D!.Clone();
+
+        var managed = new EcDhManaged();
+        managed.ImportParameters(parameters);
+        managed.Dispose();
+
+        Assert.That(parameters.D, Is.EqualTo(expected));
+    }
+#endif
+
 #if !(NET462 || NETSTANDARD2_0 || NETFRAMEWORK)
     [Test]
     [TestCase("nistP256")]

@@ -3,8 +3,10 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 using System;
 using System.Security.Cryptography;
+using RandomNumberGenerator = CryptoHives.Foundation.Security.Cryptography.Rng.RandomNumberGenerator;
 
 /// <summary>
 /// Implements PKCS#1 v1.5 signature and encryption padding (RFC 8017 §§8.2, 7.2).
@@ -109,6 +111,7 @@ internal static class RsaPkcs1
 
         // EM = 0x00 || 0x02 || PS || 0x00 || M
         byte[] em = new byte[k];
+        using var emSecret = new SecretBuffer<byte>(em);
         em[0] = 0x00;
         em[1] = 0x02;
 
@@ -117,15 +120,14 @@ internal static class RsaPkcs1
         // PS must be random non-zero bytes
         byte[] singleBuf = new byte[1];
         byte[] psBytes = new byte[psLen];
-        using var rng = RandomNumberGenerator.Create();
-        rng.GetBytes(psBytes);
+        RandomNumberGenerator.Fill(psBytes);
         psBytes.CopyTo(em, 2);
         Span<byte> ps = em.AsSpan(2, psLen);
         for (int i = 0; i < ps.Length; i++)
         {
             while (ps[i] == 0)
             {
-                rng.GetBytes(singleBuf);
+                RandomNumberGenerator.Fill(singleBuf);
                 ps[i] = singleBuf[0];
             }
         }
@@ -149,6 +151,7 @@ internal static class RsaPkcs1
         if (ciphertext.Length != k || k < 11) throw new CryptographicException("The ciphertext length does not match the key.");
 
         byte[] em = RsaCore.PrivateOp(ciphertext, key);
+        using var emSecret = new SecretBuffer<byte>(em);
 
         // Validate: EM = 0x00 || 0x02 || PS || 0x00 || M
         // Constant-time validation to prevent Bleichenbacher attack

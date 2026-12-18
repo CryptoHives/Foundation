@@ -29,11 +29,12 @@ internal static class EcDsaCore
         var ec = new EcMath(curve);
         int n = curve.LimbCount;
         int fs = curve.FieldSize;
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[9 * n]);
 
         Span<ulong> order = stackalloc ulong[n];
         BigUInt.FromBigEndianBytes(curve.N, order);
 
-        Span<ulong> d = stackalloc ulong[n];
+        Span<ulong> d = secrets.Take(n);
         BigUInt.FromBigEndianBytes(privateKey, d);
 
         byte[] truncHash = BitsToOctets(hash, curve);
@@ -42,9 +43,8 @@ internal static class EcDsaCore
         BigUInt.FromBigEndianBytes(truncHash, z);
 
         // Generate deterministic k using RFC 6979
-        byte[] kBytes = Rfc6979K(privateKey, truncHash, curve, hashAlgorithm);
-        Span<ulong> k = stackalloc ulong[n];
-        BigUInt.FromBigEndianBytes(kBytes, k);
+        Span<ulong> k = secrets.Take(n);
+        Rfc6979K(d, truncHash, curve, hashAlgorithm, k);
 
         // Compute R = k·G
         byte[] rxBytes = new byte[fs];
@@ -65,10 +65,10 @@ internal static class EcDsaCore
         // s = k⁻¹ · (z + r·d) mod n
         var nCtx = new MontgomeryContext(order);
 
-        Span<ulong> rd = stackalloc ulong[n];
+        Span<ulong> rd = secrets.Take(n);
         Span<ulong> rMont = stackalloc ulong[n];
-        Span<ulong> dMont = stackalloc ulong[n];
-        Span<ulong> rdMont = stackalloc ulong[n];
+        Span<ulong> dMont = secrets.Take(n);
+        Span<ulong> rdMont = secrets.Take(n);
 
         nCtx.ToMontgomery(r, rMont);
         nCtx.ToMontgomery(d, dMont);
@@ -76,20 +76,20 @@ internal static class EcDsaCore
         nCtx.FromMontgomery(rdMont, rd);
 
         // z + r·d mod n
-        Span<ulong> zrd = stackalloc ulong[n];
+        Span<ulong> zrd = secrets.Take(n);
         nCtx.ModAdd(z, rd, zrd);
 
         // k⁻¹ mod n via Fermat: k^(n-2) mod n
         Span<ulong> nMinus2 = stackalloc ulong[n];
         BigUInt.SubWord(order, 2, nMinus2);
 
-        Span<ulong> kInv = stackalloc ulong[n];
+        Span<ulong> kInv = secrets.Take(n);
         nCtx.ModExp(k, nMinus2, kInv);
 
         // s = k⁻¹ · (z + r·d) mod n
         Span<ulong> s = stackalloc ulong[n];
-        Span<ulong> kInvMont = stackalloc ulong[n];
-        Span<ulong> zrdMont = stackalloc ulong[n];
+        Span<ulong> kInvMont = secrets.Take(n);
+        Span<ulong> zrdMont = secrets.Take(n);
         Span<ulong> sMont = stackalloc ulong[n];
 
         nCtx.ToMontgomery(kInv, kInvMont);
@@ -253,78 +253,59 @@ internal static class EcDsaCore
     // ========================================================================
 
     /// <summary>
-    /// Generates a deterministic nonce k per RFC 6979.
+    /// Generates a deterministic nonce k per RFC 6979 §3.2.
     /// </summary>
-    private static byte[] Rfc6979K(
-        ReadOnlySpan<byte> privateKey,
+    private static void Rfc6979K(
+        ReadOnlySpan<ulong> privateKey,
         ReadOnlySpan<byte> hash,
         WeierstrassCurve curve,
-        HashAlgorithmName hashAlgorithm)
+        HashAlgorithmName hashAlgorithm,
+        Span<ulong> k)
     {
         int qLen = curve.FieldSize;
+        int hLen = CryptoHelper.GetHashLength(hashAlgorithm);
+        int tLen = (qLen + hLen - 1) / hLen * hLen;
 
-        // Step a: h1 = hash (already provided)
-        // Step b: V = 0x01 01 01 ... (qLen bytes)
-        int hLen = GetHashLength(hashAlgorithm);
-        byte[] v = new byte[hLen];
-        v.AsSpan().Fill(0x01);
-
-        // Step c: K = 0x00 00 00 ... (hLen bytes)
-        byte[] kHmac = new byte[hLen];
-
-        // Step d: K = HMAC_K(V || 0x00 || int2octets(x) || bits2octets(h1))
-        byte[] payload = BuildRfc6979Payload(v, 0x00, privateKey, hash, qLen);
-        kHmac = HmacCompute(hashAlgorithm, kHmac, payload);
-
-        // Step e: V = HMAC_K(V)
-        v = HmacCompute(hashAlgorithm, kHmac, v);
-
-        // Step f: K = HMAC_K(V || 0x01 || int2octets(x) || bits2octets(h1))
-        payload = BuildRfc6979Payload(v, 0x01, privateKey, hash, qLen);
-        kHmac = HmacCompute(hashAlgorithm, kHmac, payload);
-
-        // Step g: V = HMAC_K(V)
-        v = HmacCompute(hashAlgorithm, kHmac, v);
-
-        // Step h: Generate k
-        int limbCount = curve.LimbCount;
-        Span<ulong> order = stackalloc ulong[limbCount];
+        Span<ulong> order = stackalloc ulong[curve.LimbCount];
         BigUInt.FromBigEndianBytes(curve.N, order);
         int orderBits = BigUInt.BitLength(order);
-        Span<ulong> kLimbs = stackalloc ulong[limbCount];
 
+        byte[] key = new byte[hLen];
+        using var keySecret = new SecretBuffer<byte>(key);
+
+        // V || separator || int2octets(x) || bits2octets(h1)
+        int payloadLength = hLen + 1 + qLen + hash.Length;
+        using var secrets = new SecretBuffer<byte>(stackalloc byte[payloadLength + tLen]);
+        Span<byte> payload = secrets.Take(payloadLength);
+        Span<byte> t = secrets.Take(tLen);
+        Span<byte> v = payload[..hLen];
+
+        // Steps b to g
+        v.Fill(0x01);
+        BigUInt.ToBigEndianBytes(privateKey, payload.Slice(hLen + 1, qLen));
+        hash.CopyTo(payload[(hLen + 1 + qLen)..]);
+        for (byte separator = 0; separator < 2; separator++)
+        {
+            payload[hLen] = separator;
+            CryptoHelper.HmacCompute(hashAlgorithm, key, payload, key);
+            CryptoHelper.HmacCompute(hashAlgorithm, key, v, v);
+        }
+
+        // Step h
+        payload[hLen] = 0x00;
         while (true)
         {
-            // Generate T
-            byte[] t = Array.Empty<byte>();
-            while (t.Length < qLen)
+            for (int offset = 0; offset < tLen; offset += hLen)
             {
-                v = HmacCompute(hashAlgorithm, kHmac, v);
-                byte[] newT = new byte[t.Length + v.Length];
-                Buffer.BlockCopy(t, 0, newT, 0, t.Length);
-                Buffer.BlockCopy(v, 0, newT, t.Length, v.Length);
-                t = newT;
+                CryptoHelper.HmacCompute(hashAlgorithm, key, v, v);
+                v.CopyTo(t[offset..]);
             }
 
-            byte[] candidate = new byte[qLen];
-            Buffer.BlockCopy(t, 0, candidate, 0, qLen);
+            BitsToInteger(t, orderBits, k);
+            if (!BigUInt.IsZero(k) && BigUInt.Compare(k, order) < 0) return;
 
-            BitsToInteger(candidate, orderBits, kLimbs);
-
-            // Check 1 <= k < n
-            if (!BigUInt.IsZero(kLimbs) && BigUInt.Compare(kLimbs, order) < 0)
-            {
-                BigUInt.ToBigEndianBytes(kLimbs, candidate);
-                return candidate;
-            }
-
-            // K = HMAC_K(V || 0x00)
-            byte[] vWith00 = new byte[v.Length + 1];
-            Buffer.BlockCopy(v, 0, vWith00, 0, v.Length);
-            kHmac = HmacCompute(hashAlgorithm, kHmac, vWith00);
-
-            // V = HMAC_K(V)
-            v = HmacCompute(hashAlgorithm, kHmac, v);
+            CryptoHelper.HmacCompute(hashAlgorithm, key, payload[..(hLen + 1)], key);
+            CryptoHelper.HmacCompute(hashAlgorithm, key, v, v);
         }
     }
 
@@ -362,29 +343,4 @@ internal static class EcDsaCore
         BigUInt.ToBigEndianBytes(value, result);
         return result;
     }
-
-    private static byte[] BuildRfc6979Payload(
-        byte[] v, byte separator, ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> hash, int qLen)
-    {
-        byte[] payload = new byte[v.Length + 1 + qLen + hash.Length];
-        Buffer.BlockCopy(v, 0, payload, 0, v.Length);
-        payload[v.Length] = separator;
-
-        // int2octets(x): pad private key to qLen
-        byte[] paddedKey = new byte[qLen];
-        if (privateKey.Length <= qLen)
-            privateKey.CopyTo(paddedKey.AsSpan(qLen - privateKey.Length));
-        else
-            privateKey[..qLen].CopyTo(paddedKey);
-
-        Buffer.BlockCopy(paddedKey, 0, payload, v.Length + 1, qLen);
-        hash.CopyTo(payload.AsSpan(v.Length + 1 + qLen));
-        return payload;
-    }
-
-    private static byte[] HmacCompute(HashAlgorithmName hashAlgorithm, byte[] key, byte[] data) =>
-        CryptoHelper.HmacCompute(hashAlgorithm, key, data);
-
-    private static int GetHashLength(HashAlgorithmName hashAlgorithm) =>
-        CryptoHelper.GetHashLength(hashAlgorithm);
 }

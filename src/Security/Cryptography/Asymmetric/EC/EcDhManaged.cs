@@ -5,8 +5,10 @@
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Mac;
 using System;
 using System.Security.Cryptography;
+using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 using System.Text;
 
 /// <summary>
@@ -77,10 +79,11 @@ public sealed class EcDhManaged : ECDiffieHellman
         byte[]? secretAppend)
     {
         byte[] secret = DeriveSharedSecret(otherPartyPublicKey);
+        using var secretBuffer = new SecretBuffer<byte>(secret);
         byte[] data = Concat(secretPrepend, secret, secretAppend);
+        using var dataBuffer = new SecretBuffer<byte>(data);
 
-        using HashAlgorithm hasher = CreateHashAlgorithm(hashAlgorithm);
-        return hasher.ComputeHash(data);
+        return CryptoHelper.HashData(hashAlgorithm, data);
     }
 
     /// <inheritdoc />
@@ -92,10 +95,11 @@ public sealed class EcDhManaged : ECDiffieHellman
         byte[]? secretAppend)
     {
         byte[] secret = DeriveSharedSecret(otherPartyPublicKey);
+        using var secretBuffer = new SecretBuffer<byte>(secret);
         byte[] data = Concat(secretPrepend, secret, secretAppend);
+        using var dataBuffer = new SecretBuffer<byte>(data);
 
-        using HMAC hmac = CreateHmac(hashAlgorithm, hmacKey ?? Array.Empty<byte>());
-        return hmac.ComputeHash(data);
+        return CryptoHelper.HmacCompute(hashAlgorithm, hmacKey ?? [], data);
     }
 
     /// <inheritdoc />
@@ -105,6 +109,7 @@ public sealed class EcDhManaged : ECDiffieHellman
         if (prfSeed is null) throw new ArgumentNullException(nameof(prfSeed));
 
         byte[] secret = DeriveSharedSecret(otherPartyPublicKey);
+        using var secretBuffer = new SecretBuffer<byte>(secret);
         return PHash(secret, Concat(prfLabel, prfSeed), 48);
     }
 
@@ -133,87 +138,29 @@ public sealed class EcDhManaged : ECDiffieHellman
         if (_privateKey is null || _curve is null)
             throw new CryptographicException("Private key required.");
 
-        var ec = new EcMath(_curve);
-        int n = _curve.LimbCount;
-        int fs = _curve.FieldSize;
-
-        byte[] qx = PadLeft(otherPublicKeyX, fs);
-        byte[] qy = PadLeft(otherPublicKeyY, fs);
-
-        if (!ec.IsOnCurve(qx, qy))
-            throw new CryptographicException("Other party's public key is not on the curve.");
-
-        Span<ulong> d = stackalloc ulong[n];
-        BigUInt.FromBigEndianBytes(_privateKey, d);
-
-        Span<ulong> qxMont = stackalloc ulong[n];
-        Span<ulong> qyMont = stackalloc ulong[n];
-        Span<ulong> qxLimbs = stackalloc ulong[n];
-        Span<ulong> qyLimbs = stackalloc ulong[n];
-
-        BigUInt.FromBigEndianBytes(qx, qxLimbs);
-        BigUInt.FromBigEndianBytes(qy, qyLimbs);
-        ec.Field.ToMontgomery(qxLimbs, qxMont);
-        ec.Field.ToMontgomery(qyLimbs, qyMont);
-
-        Span<ulong> sxMont = stackalloc ulong[n];
-        Span<ulong> syMont = stackalloc ulong[n];
-        ec.ScalarMul(d, qxMont, qyMont, sxMont, syMont);
-
-        Span<ulong> sx = stackalloc ulong[n];
-        ec.Field.FromMontgomery(sxMont, sx);
-
-        byte[] secret = new byte[fs];
-        BigUInt.ToBigEndianBytes(sx, secret);
-        return secret;
+        return EcMath.DeriveSharedSecret(_curve, _privateKey, otherPublicKeyX, otherPublicKeyY);
     }
 
     /// <inheritdoc />
     protected override void Dispose(bool disposing)
     {
-        if (disposing && _privateKey is not null)
-        {
-            Array.Clear(_privateKey, 0, _privateKey.Length);
-            _privateKey = null;
-        }
+        if (disposing) ErasePrivateKey();
 
         base.Dispose(disposing);
     }
 
     private void GenerateKeyPair(WeierstrassCurve curve)
     {
-        int n = curve.LimbCount;
-        int fs = curve.FieldSize;
-
-        var ec = new EcMath(curve);
-
-        Span<ulong> order = stackalloc ulong[n];
-        BigUInt.FromBigEndianBytes(curve.N, order);
-        int orderBits = BigUInt.BitLength(order);
-
-        byte[] dBytes = new byte[fs];
-        Span<ulong> dLimbs = stackalloc ulong[n];
-
-        using var rng = RandomNumberGenerator.Create();
-        do
-        {
-            rng.GetBytes(dBytes);
-            int excessBits = fs * 8 - orderBits;
-            if (excessBits > 0)
-                dBytes[0] &= (byte)(0xFF >> excessBits);
-            BigUInt.FromBigEndianBytes(dBytes, dLimbs);
-        }
-        while (BigUInt.IsZero(dLimbs) || BigUInt.Compare(dLimbs, order) >= 0);
-
-        byte[] qx = new byte[fs];
-        byte[] qy = new byte[fs];
-        ec.ScalarMulBase(dLimbs, qx, qy);
-
+        ErasePrivateKey();
+        (_privateKey, _publicKeyX, _publicKeyY) = EcMath.GenerateKeyPair(curve);
         _curve = curve;
-        _privateKey = dBytes;
-        _publicKeyX = qx;
-        _publicKeyY = qy;
         KeySizeValue = curve.FieldBits;
+    }
+
+    private void ErasePrivateKey()
+    {
+        if (_privateKey is not null) CryptographicOperations.ZeroMemory(_privateKey);
+        _privateKey = null;
     }
 
     private byte[] DeriveSharedSecret(ECDiffieHellmanPublicKey otherPartyPublicKey)
@@ -271,14 +218,6 @@ public sealed class EcDhManaged : ECDiffieHellman
             throw new CryptographicException("No key has been generated.");
     }
 
-    private static byte[] PadLeft(byte[] data, int length)
-    {
-        if (data.Length >= length) return data;
-        byte[] padded = new byte[length];
-        Buffer.BlockCopy(data, 0, padded, length - data.Length, data.Length);
-        return padded;
-    }
-
     private static byte[] Concat(byte[]? a, byte[] b, byte[]? c = null)
     {
         int al = a?.Length ?? 0;
@@ -290,36 +229,11 @@ public sealed class EcDhManaged : ECDiffieHellman
         return result;
     }
 
-    private static HashAlgorithm CreateHashAlgorithm(HashAlgorithmName hashAlgorithm)
-    {
-        string? name = hashAlgorithm.Name;
-        if (string.IsNullOrEmpty(name)) throw new CryptographicException("Hash algorithm name is required.");
-
-        HashAlgorithm? hash = HashAlgorithm.Create(name);
-        if (hash is null) throw new CryptographicException($"Unsupported hash algorithm: {name}");
-        return hash;
-    }
-
-    private static HMAC CreateHmac(HashAlgorithmName hashAlgorithm, byte[] key)
-    {
-        string? name = hashAlgorithm.Name;
-        if (string.IsNullOrEmpty(name)) throw new CryptographicException("Hash algorithm name is required.");
-
-        return name.ToUpperInvariant() switch {
-            "SHA1" => new HMACSHA1(key),
-            "SHA256" => new HMACSHA256(key),
-            "SHA384" => new HMACSHA384(key),
-            "SHA512" => new HMACSHA512(key),
-            "MD5" => new HMACMD5(key),
-            _ => throw new CryptographicException($"Unsupported HMAC algorithm: {name}")
-        };
-    }
-
     private static byte[] PHash(byte[] secret, byte[] seed, int outputLength)
     {
         byte[] result = new byte[outputLength];
 
-        using var hmac = new HMACSHA256(secret);
+        using var hmac = new HmacSha256(secret);
         byte[] a = hmac.ComputeHash(seed);
 
         int offset = 0;
@@ -400,7 +314,7 @@ namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
 using System;
 using System.Security.Cryptography;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 
 /// <summary>
 /// A fully managed ECDH implementation that inherits from <see cref="ECDiffieHellman"/>
@@ -434,37 +348,27 @@ public sealed class EcDhManaged : ECDiffieHellman
         if (_params is null)
             throw new CryptographicException("No key has been imported.");
 
-        var result = new ECParameters
-        {
-            Curve = _params.Value.Curve,
-            Q = new ECPoint
-            {
-                X = (byte[])_params.Value.Q.X!.Clone(),
-                Y = (byte[])_params.Value.Q.Y!.Clone()
-            }
-        };
-
-        if (includePrivateParameters && _params.Value.D is not null)
-            result.D = (byte[])_params.Value.D.Clone();
-
-        return result;
+        return Copy(_params.Value, includePrivateParameters);
     }
 
     /// <inheritdoc />
     public override void ImportParameters(ECParameters parameters)
     {
         _curve = ResolveCurve(parameters.Curve);
-        _params = parameters;
+        EraseKey();
+        _params = Copy(parameters, includePrivateKey: true);
         KeySizeValue = _curve.FieldBits;
     }
 
     /// <inheritdoc />
     public override void GenerateKey(ECCurve curve)
     {
-        _curve = ResolveCurve(curve);
-        using var tmp = ECDiffieHellman.Create(curve);
-        _params = tmp.ExportParameters(true);
-        KeySizeValue = _curve.FieldBits;
+        WeierstrassCurve resolved = ResolveCurve(curve);
+        var (d, x, y) = EcMath.GenerateKeyPair(resolved);
+        EraseKey();
+        _curve = resolved;
+        _params = new ECParameters { Curve = curve, Q = new ECPoint { X = x, Y = y }, D = d };
+        KeySizeValue = resolved.FieldBits;
     }
 
     /// <inheritdoc />
@@ -481,39 +385,27 @@ public sealed class EcDhManaged : ECDiffieHellman
         if (_params is null || _params.Value.D is null)
             throw new CryptographicException("Private key required.");
 
-        var ec = new EcMath(_curve!);
-        int n = _curve!.LimbCount;
-        int fs = _curve.FieldSize;
+        return EcMath.DeriveSharedSecret(_curve!, _params.Value.D, otherPartyPublicKey.Q.X, otherPartyPublicKey.Q.Y);
+    }
 
-        byte[] qx = PadLeft(otherPartyPublicKey.Q.X!, fs);
-        byte[] qy = PadLeft(otherPartyPublicKey.Q.Y!, fs);
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) EraseKey();
 
-        if (!ec.IsOnCurve(qx, qy))
-            throw new CryptographicException("Other party's public key is not on the curve.");
+        base.Dispose(disposing);
+    }
 
-        Span<ulong> d = stackalloc ulong[n];
-        BigUInt.FromBigEndianBytes(_params.Value.D, d);
+    private static ECParameters Copy(ECParameters source, bool includePrivateKey) => new() {
+        Curve = source.Curve,
+        Q = new ECPoint { X = (byte[]?)source.Q.X?.Clone(), Y = (byte[]?)source.Q.Y?.Clone() },
+        D = includePrivateKey ? (byte[]?)source.D?.Clone() : null
+    };
 
-        Span<ulong> qxMont = stackalloc ulong[n];
-        Span<ulong> qyMont = stackalloc ulong[n];
-        Span<ulong> qxLimbs = stackalloc ulong[n];
-        Span<ulong> qyLimbs = stackalloc ulong[n];
-
-        BigUInt.FromBigEndianBytes(qx, qxLimbs);
-        BigUInt.FromBigEndianBytes(qy, qyLimbs);
-        ec.Field.ToMontgomery(qxLimbs, qxMont);
-        ec.Field.ToMontgomery(qyLimbs, qyMont);
-
-        Span<ulong> sxMont = stackalloc ulong[n];
-        Span<ulong> syMont = stackalloc ulong[n];
-        ec.ScalarMul(d, qxMont, qyMont, sxMont, syMont);
-
-        Span<ulong> sx = stackalloc ulong[n];
-        ec.Field.FromMontgomery(sxMont, sx);
-
-        byte[] secret = new byte[fs];
-        BigUInt.ToBigEndianBytes(sx, secret);
-        return secret;
+    private void EraseKey()
+    {
+        if (_params?.D is byte[] d) CryptographicOperations.ZeroMemory(d);
+        _params = null;
     }
 
     private static WeierstrassCurve ResolveCurve(ECCurve curve)
@@ -546,14 +438,6 @@ public sealed class EcDhManaged : ECDiffieHellman
             "brainpoolP512r1" => WeierstrassCurve.BrainpoolP512r1,
             _ => throw new CryptographicException($"Unsupported curve: {name}")
         };
-    }
-
-    private static byte[] PadLeft(byte[] data, int length)
-    {
-        if (data.Length >= length) return data;
-        byte[] padded = new byte[length];
-        Buffer.BlockCopy(data, 0, padded, length - data.Length, data.Length);
-        return padded;
     }
 }
 #endif

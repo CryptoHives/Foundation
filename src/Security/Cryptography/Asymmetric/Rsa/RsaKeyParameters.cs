@@ -130,11 +130,11 @@ public sealed class RsaKeyParameters : IDisposable
         _disposed = true;
 
         // Zeroize private key material
-        if (PrivateExponent is not null) Array.Clear(PrivateExponent, 0, PrivateExponent.Length);
-        if (P is not null) Array.Clear(P, 0, P.Length);
-        if (Q is not null) Array.Clear(Q, 0, Q.Length);
-        if (Dp is not null) Array.Clear(Dp, 0, Dp.Length);
-        if (Dq is not null) Array.Clear(Dq, 0, Dq.Length);
-        if (QInv is not null) Array.Clear(QInv, 0, QInv.Length);
+        if (PrivateExponent is not null) CryptographicOperations.ZeroMemory(PrivateExponent);
+        if (P is not null) CryptographicOperations.ZeroMemory(P);
+        if (Q is not null) CryptographicOperations.ZeroMemory(Q);
+        if (Dp is not null) CryptographicOperations.ZeroMemory(Dp);
+        if (Dq is not null) CryptographicOperations.ZeroMemory(Dq);
+        if (QInv is not null) CryptographicOperations.ZeroMemory(QInv);
     }
 }

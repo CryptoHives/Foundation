@@ -4,7 +4,9 @@
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Rng;
 using System;
+using CryptographicException = System.Security.Cryptography.CryptographicException;
 
 /// <summary>
 /// Provides elliptic curve point arithmetic in Jacobian coordinates over short Weierstrass curves.
@@ -20,7 +22,8 @@ using System;
 /// conversion back to affine coordinates.
 /// </para>
 /// <para>
-/// All operations are constant-time to prevent timing side-channel attacks.
+/// The code is written to avoid branches and memory accesses that depend on secrets. The JIT gives no
+/// guarantee of constant time.
 /// </para>
 /// </remarks>
 internal sealed class EcMath
@@ -257,11 +260,12 @@ internal sealed class EcMath
         if (excessShift != 0 && k[_orderBits / 64] >> excessShift != 0) throw new ArgumentException("The scalar is too long.", nameof(k));
 
         int n = _n;
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[6 * n]);
 
         // Start with point at infinity in Jacobian: (1, 1, 0)
-        Span<ulong> accX = stackalloc ulong[n];
-        Span<ulong> accY = stackalloc ulong[n];
-        Span<ulong> accZ = stackalloc ulong[n];
+        Span<ulong> accX = secrets.Take(n);
+        Span<ulong> accY = secrets.Take(n);
+        Span<ulong> accZ = secrets.Take(n);
         SetInfinity(accX, accY, accZ);
 
         // P in Jacobian form: (px, py, R_mont) where R_mont = 1 in Montgomery form
@@ -272,9 +276,9 @@ internal sealed class EcMath
         _field.ToMontgomery(oneNorm, pzMont);
 
         // Temp for addition/double results
-        Span<ulong> tmpX = stackalloc ulong[n];
-        Span<ulong> tmpY = stackalloc ulong[n];
-        Span<ulong> tmpZ = stackalloc ulong[n];
+        Span<ulong> tmpX = secrets.Take(n);
+        Span<ulong> tmpY = secrets.Take(n);
+        Span<ulong> tmpZ = secrets.Take(n);
 
         for (int i = _orderBits - 1; i >= 0; i--)
         {
@@ -342,6 +346,84 @@ internal sealed class EcMath
 
         BigUInt.ToBigEndianBytes(normX, rx[..fieldSize]);
         BigUInt.ToBigEndianBytes(normY, ry[..fieldSize]);
+    }
+
+    // ========================================================================
+    // Keys
+    // ========================================================================
+
+    /// <summary>
+    /// Generates a key pair by rejection sampling (FIPS 186-5 Appendix A.2.2).
+    /// </summary>
+    /// <param name="curve">The elliptic curve.</param>
+    /// <returns>The private key d in [1, n-1] and the public key Q = d·G, each padded to the field size.</returns>
+    public static (byte[] d, byte[] x, byte[] y) GenerateKeyPair(WeierstrassCurve curve)
+    {
+        var ec = new EcMath(curve);
+        int n = curve.LimbCount;
+        int excessBits = (curve.FieldSize * 8) - ec._orderBits;
+
+        Span<ulong> order = stackalloc ulong[n];
+        BigUInt.FromBigEndianBytes(curve.N, order);
+
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[n]);
+        Span<ulong> scalar = secrets.Take(n);
+        byte[] d = new byte[curve.FieldSize];
+        do
+        {
+            RandomNumberGenerator.Fill(d);
+            d[0] &= (byte)(0xFF >> excessBits);
+            BigUInt.FromBigEndianBytes(d, scalar);
+        }
+        while (BigUInt.IsZero(scalar) || BigUInt.Compare(scalar, order) >= 0);
+
+        byte[] x = new byte[curve.FieldSize];
+        byte[] y = new byte[curve.FieldSize];
+        ec.ScalarMulBase(scalar, x, y);
+        return (d, x, y);
+    }
+
+    /// <summary>
+    /// Derives the ECDH shared secret, the X coordinate of d·Q.
+    /// </summary>
+    /// <param name="curve">The elliptic curve.</param>
+    /// <param name="privateKey">The private key d (big-endian).</param>
+    /// <param name="publicKeyX">The X coordinate of the other party's public key (big-endian).</param>
+    /// <param name="publicKeyY">The Y coordinate of the other party's public key (big-endian).</param>
+    /// <returns>The shared secret, padded to the field size.</returns>
+    /// <exception cref="CryptographicException">The public key is not a point on the curve.</exception>
+    public static byte[] DeriveSharedSecret(
+        WeierstrassCurve curve, ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> publicKeyX, ReadOnlySpan<byte> publicKeyY)
+    {
+        var ec = new EcMath(curve);
+        int n = curve.LimbCount;
+        int fieldSize = curve.FieldSize;
+
+        if (publicKeyX.Length > fieldSize || publicKeyY.Length > fieldSize || !ec.IsOnCurve(publicKeyX, publicKeyY))
+            throw new CryptographicException("Other party's public key is not on the curve.");
+
+        Span<ulong> qx = stackalloc ulong[n];
+        Span<ulong> qy = stackalloc ulong[n];
+        Span<ulong> qxMont = stackalloc ulong[n];
+        Span<ulong> qyMont = stackalloc ulong[n];
+        BigUInt.FromBigEndianBytes(publicKeyX, qx);
+        BigUInt.FromBigEndianBytes(publicKeyY, qy);
+        ec._field.ToMontgomery(qx, qxMont);
+        ec._field.ToMontgomery(qy, qyMont);
+
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[4 * n]);
+        Span<ulong> d = secrets.Take(n);
+        Span<ulong> sxMont = secrets.Take(n);
+        Span<ulong> syMont = secrets.Take(n);
+        Span<ulong> sx = secrets.Take(n);
+
+        BigUInt.FromBigEndianBytes(privateKey, d);
+        ec.ScalarMul(d, qxMont, qyMont, sxMont, syMont);
+        ec._field.FromMontgomery(sxMont, sx);
+
+        byte[] secret = new byte[fieldSize];
+        BigUInt.ToBigEndianBytes(sx, secret);
+        return secret;
     }
 
     // ========================================================================
@@ -434,6 +516,7 @@ internal sealed class EcMath
         Span<ulong> ax, Span<ulong> ay)
     {
         int n = _n;
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[5 * n]);
 
         // Compute Z⁻¹ mod p using Fermat's little theorem: Z^(p-2) mod p
         Span<ulong> pLimbs = stackalloc ulong[n];
@@ -443,22 +526,22 @@ internal sealed class EcMath
         BigUInt.SubWord(pLimbs, 2, pMinus2);
 
         // Z is in Montgomery form; convert to normal for modexp
-        Span<ulong> zNormal = stackalloc ulong[n];
+        Span<ulong> zNormal = secrets.Take(n);
         _field.FromMontgomery(jz, zNormal);
 
-        Span<ulong> zInv = stackalloc ulong[n];
+        Span<ulong> zInv = secrets.Take(n);
         _field.ModExp(zNormal, pMinus2, zInv);
 
         // Convert Z⁻¹ to Montgomery form
-        Span<ulong> zInvMont = stackalloc ulong[n];
+        Span<ulong> zInvMont = secrets.Take(n);
         _field.ToMontgomery(zInv, zInvMont);
 
         // Z⁻²
-        Span<ulong> zInv2 = stackalloc ulong[n];
+        Span<ulong> zInv2 = secrets.Take(n);
         _field.MontSquare(zInvMont, zInv2);
 
         // Z⁻³
-        Span<ulong> zInv3 = stackalloc ulong[n];
+        Span<ulong> zInv3 = secrets.Take(n);
         _field.MontMul(zInv2, zInvMont, zInv3);
 
         // x = X · Z⁻²

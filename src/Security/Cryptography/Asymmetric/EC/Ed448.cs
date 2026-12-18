@@ -144,7 +144,10 @@ internal static class Ed448
     /// <param name="publicKey">The 57-byte compressed public key.</param>
     public static void PublicKeyFromSeed(ReadOnlySpan<byte> seed, Span<byte> publicKey)
     {
-        Span<byte> h = stackalloc byte[114];
+        using var secretBytes = new SecretBuffer<byte>(stackalloc byte[114]);
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[5 * N]);
+
+        Span<byte> h = secretBytes.Take(114);
         using (var shake = new Shake256(114))
         {
             shake.AppendData(seed[..SeedSize]);
@@ -153,13 +156,13 @@ internal static class Ed448
 
         ClampScalar(h[..57]);
 
-        Span<ulong> s = stackalloc ulong[N];
+        Span<ulong> s = secrets.Take(N);
         X25519.FromLittleEndianBytes(h[..56], s);
 
-        Span<ulong> ax = stackalloc ulong[N];
-        Span<ulong> ay = stackalloc ulong[N];
-        Span<ulong> az = stackalloc ulong[N];
-        Span<ulong> at = stackalloc ulong[N];
+        Span<ulong> ax = secrets.Take(N);
+        Span<ulong> ay = secrets.Take(N);
+        Span<ulong> az = secrets.Take(N);
+        Span<ulong> at = secrets.Take(N);
         ScalarMulBase(s, ax, ay, az, at);
 
         EncodePoint(ay, ax, az, publicKey);
@@ -177,7 +180,10 @@ internal static class Ed448
     /// <returns>The 114-byte signature.</returns>
     public static byte[] Sign(ReadOnlySpan<byte> seed, ReadOnlySpan<byte> message)
     {
-        Span<byte> h = stackalloc byte[114];
+        using var secretBytes = new SecretBuffer<byte>(stackalloc byte[2 * 114]);
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[10 * N]);
+
+        Span<byte> h = secretBytes.Take(114);
         using (var shake = new Shake256(114))
         {
             shake.AppendData(seed[..SeedSize]);
@@ -186,21 +192,21 @@ internal static class Ed448
 
         ClampScalar(h[..57]);
 
-        Span<ulong> s = stackalloc ulong[N];
+        Span<ulong> s = secrets.Take(N);
         X25519.FromLittleEndianBytes(h[..56], s);
 
         // A = [s]B
-        Span<ulong> ax = stackalloc ulong[N];
-        Span<ulong> ay = stackalloc ulong[N];
-        Span<ulong> az = stackalloc ulong[N];
-        Span<ulong> at = stackalloc ulong[N];
+        Span<ulong> ax = secrets.Take(N);
+        Span<ulong> ay = secrets.Take(N);
+        Span<ulong> az = secrets.Take(N);
+        Span<ulong> at = secrets.Take(N);
         ScalarMulBase(s, ax, ay, az, at);
 
         Span<byte> publicKey = stackalloc byte[PublicKeySize];
         EncodePoint(ay, ax, az, publicKey);
 
         // r = SHAKE256(dom4 || prefix || M, 114) mod L
-        Span<byte> rHash = stackalloc byte[114];
+        Span<byte> rHash = secretBytes.Take(114);
         using (var shake = new Shake256(114))
         {
             shake.AppendData(Dom4Prefix);
@@ -209,14 +215,14 @@ internal static class Ed448
             shake.TryGetHashAndReset(rHash, out _);
         }
 
-        Span<ulong> rReduced = stackalloc ulong[N];
+        Span<ulong> rReduced = secrets.Take(N);
         ReduceModL(rHash, rReduced);
 
         // R = [r]B
-        Span<ulong> rx = stackalloc ulong[N];
-        Span<ulong> ry = stackalloc ulong[N];
-        Span<ulong> rz = stackalloc ulong[N];
-        Span<ulong> rt = stackalloc ulong[N];
+        Span<ulong> rx = secrets.Take(N);
+        Span<ulong> ry = secrets.Take(N);
+        Span<ulong> rz = secrets.Take(N);
+        Span<ulong> rt = secrets.Take(N);
         ScalarMulBase(rReduced, rx, ry, rz, rt);
 
         byte[] signature = new byte[SignatureSize];
@@ -483,6 +489,8 @@ internal static class Ed448
         ReadOnlySpan<ulong> pxMont, ReadOnlySpan<ulong> pyMont,
         Span<ulong> rx, Span<ulong> ry, Span<ulong> rz, Span<ulong> rt)
     {
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[4 * N]);
+
         Span<ulong> oneMont = stackalloc ulong[N];
         Span<ulong> oneNorm = stackalloc ulong[N];
         oneNorm.Clear();
@@ -510,10 +518,10 @@ internal static class Ed448
         oneMont.CopyTo(ppz);
         FieldCtx.MontMul(pxMont, pyMont, ppt);
 
-        Span<ulong> tmpX = stackalloc ulong[N];
-        Span<ulong> tmpY = stackalloc ulong[N];
-        Span<ulong> tmpZ = stackalloc ulong[N];
-        Span<ulong> tmpT = stackalloc ulong[N];
+        Span<ulong> tmpX = secrets.Take(N);
+        Span<ulong> tmpY = secrets.Take(N);
+        Span<ulong> tmpZ = secrets.Take(N);
+        Span<ulong> tmpT = secrets.Take(N);
 
         for (int i = N * 64 - 1; i >= 0; i--)
         {
@@ -550,16 +558,18 @@ internal static class Ed448
         ReadOnlySpan<ulong> yMont, ReadOnlySpan<ulong> xMont, ReadOnlySpan<ulong> zMont,
         Span<byte> encoded)
     {
-        Span<ulong> zNorm = stackalloc ulong[N];
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[3 * N]);
+
+        Span<ulong> zNorm = secrets.Take(N);
         FieldCtx.FromMontgomery(zMont, zNorm);
 
         Span<ulong> pMinus2 = stackalloc ulong[N];
         BigUInt.SubWord(PField, 2, pMinus2);
 
-        Span<ulong> zInv = stackalloc ulong[N];
+        Span<ulong> zInv = secrets.Take(N);
         FieldCtx.ModExp(zNorm, pMinus2, zInv);
 
-        Span<ulong> zInvMont = stackalloc ulong[N];
+        Span<ulong> zInvMont = secrets.Take(N);
         FieldCtx.ToMontgomery(zInv, zInvMont);
 
         Span<ulong> xAff = stackalloc ulong[N];
@@ -685,7 +695,8 @@ internal static class Ed448
     private static void ReduceModL(ReadOnlySpan<byte> hash114, Span<ulong> result)
     {
         // 114 bytes → 15 limbs (last limb uses only 2 bytes)
-        Span<ulong> wide = stackalloc ulong[15];
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[15]);
+        Span<ulong> wide = secrets.Take(15);
         X25519.FromLittleEndianBytes(hash114[..114], wide);
         BigUInt.ModReduce(wide, LOrder, result);
     }
@@ -696,9 +707,11 @@ internal static class Ed448
     private static void ComputeS(
         ReadOnlySpan<ulong> r, ReadOnlySpan<ulong> k, ReadOnlySpan<ulong> s, Span<byte> sEncoded)
     {
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[2 * N]);
+
         // MontMul(k, s·R) = k·s; s may exceed L, as ToMontgomery also reduces it
-        Span<ulong> sMont = stackalloc ulong[N];
-        Span<ulong> ks = stackalloc ulong[N];
+        Span<ulong> sMont = secrets.Take(N);
+        Span<ulong> ks = secrets.Take(N);
         OrderCtx.ToMontgomery(s, sMont);
         OrderCtx.MontMul(k, sMont, ks);
 

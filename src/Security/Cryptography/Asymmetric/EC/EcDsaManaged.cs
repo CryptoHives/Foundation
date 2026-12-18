@@ -6,7 +6,7 @@ namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
 using System;
 using System.Security.Cryptography;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 
 /// <summary>
 /// A fully managed ECDSA implementation that inherits from <see cref="ECDsa"/>
@@ -49,29 +49,15 @@ public sealed class EcDsaManaged : ECDsa
         if (_params is null)
             throw new CryptographicException("No key has been imported.");
 
-        var result = new ECParameters
-        {
-            Curve = _params.Value.Curve,
-            Q = new ECPoint
-            {
-                X = (byte[])_params.Value.Q.X!.Clone(),
-                Y = (byte[])_params.Value.Q.Y!.Clone()
-            }
-        };
-
-        if (includePrivateParameters && _params.Value.D is not null)
-        {
-            result.D = (byte[])_params.Value.D.Clone();
-        }
-
-        return result;
+        return Copy(_params.Value, includePrivateParameters);
     }
 
     /// <inheritdoc />
     public override void ImportParameters(ECParameters parameters)
     {
         _curve = ResolveCurve(parameters.Curve);
-        _params = parameters;
+        EraseKey();
+        _params = Copy(parameters, includePrivateKey: true);
         KeySizeValue = _curve.FieldBits;
     }
 
@@ -79,10 +65,10 @@ public sealed class EcDsaManaged : ECDsa
     public override void GenerateKey(ECCurve curve)
     {
         var resolved = ResolveCurve(curve);
-        using var tmp = ECDsa.Create(curve);
-        var p = tmp.ExportParameters(true);
+        var (d, x, y) = EcMath.GenerateKeyPair(resolved);
+        EraseKey();
         _curve = resolved;
-        _params = p;
+        _params = new ECParameters { Curve = curve, Q = new ECPoint { X = x, Y = y }, D = d };
         KeySizeValue = resolved.FieldBits;
     }
 
@@ -133,30 +119,36 @@ public sealed class EcDsaManaged : ECDsa
     }
 
     /// <inheritdoc />
-    protected override byte[] HashData(byte[] data, int offset, int count, HashAlgorithmName hashAlgorithm)
-    {
-        using var hasher = IncrementalHash.CreateHash(hashAlgorithm);
-        hasher.AppendData(data, offset, count);
-        return hasher.GetHashAndReset();
-    }
+    protected override byte[] HashData(byte[] data, int offset, int count, HashAlgorithmName hashAlgorithm) =>
+        CryptoHelper.HashData(hashAlgorithm, data.AsSpan(offset, count));
 
     /// <inheritdoc />
-    protected override byte[] HashData(System.IO.Stream data, HashAlgorithmName hashAlgorithm)
-    {
-        using var hasher = IncrementalHash.CreateHash(hashAlgorithm);
-        byte[] buffer = new byte[4096];
-        int read;
-        while ((read = data.Read(buffer, 0, buffer.Length)) > 0)
-        {
-            hasher.AppendData(buffer, 0, read);
-        }
+    protected override byte[] HashData(System.IO.Stream data, HashAlgorithmName hashAlgorithm) =>
+        CryptoHelper.HashData(hashAlgorithm, data);
 
-        return hasher.GetHashAndReset();
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) EraseKey();
+
+        base.Dispose(disposing);
     }
 
     // ========================================================================
     // Helpers
     // ========================================================================
+
+    private static ECParameters Copy(ECParameters source, bool includePrivateKey) => new() {
+        Curve = source.Curve,
+        Q = new ECPoint { X = (byte[]?)source.Q.X?.Clone(), Y = (byte[]?)source.Q.Y?.Clone() },
+        D = includePrivateKey ? (byte[]?)source.D?.Clone() : null
+    };
+
+    private void EraseKey()
+    {
+        if (_params?.D is byte[] d) CryptographicOperations.ZeroMemory(d);
+        _params = null;
+    }
 
     private static WeierstrassCurve ResolveCurve(ECCurve curve)
     {

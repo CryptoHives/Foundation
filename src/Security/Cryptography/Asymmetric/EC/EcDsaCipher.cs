@@ -3,9 +3,9 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 using System;
 using System.Security.Cryptography;
+using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 
 /// <summary>
 /// A fully managed, cross-platform ECDSA implementation.
@@ -66,6 +66,7 @@ public sealed class EcDsaCipher : IEcDsa
         if (curveName is null) throw new ArgumentNullException(nameof(curveName));
 
         _curve = ResolveCurve(curveName);
+        ErasePrivateKey();
         _privateKey = (byte[])privateKey.Clone();
         _publicKeyX = (byte[])publicKeyX.Clone();
         _publicKeyY = (byte[])publicKeyY.Clone();
@@ -79,7 +80,7 @@ public sealed class EcDsaCipher : IEcDsa
         if (curveName is null) throw new ArgumentNullException(nameof(curveName));
 
         _curve = ResolveCurve(curveName);
-        _privateKey = null;
+        ErasePrivateKey();
         _publicKeyX = (byte[])publicKeyX.Clone();
         _publicKeyY = (byte[])publicKeyY.Clone();
     }
@@ -137,14 +138,7 @@ public sealed class EcDsaCipher : IEcDsa
     }
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        if (_privateKey is not null)
-        {
-            Array.Clear(_privateKey, 0, _privateKey.Length);
-            _privateKey = null;
-        }
-    }
+    public void Dispose() => ErasePrivateKey();
 
     /// <summary>
     /// Resolves a curve name or OID to a <see cref="WeierstrassCurve"/> instance.
@@ -173,39 +167,15 @@ public sealed class EcDsaCipher : IEcDsa
     private void GenerateKey(string curveName)
     {
         var curve = ResolveCurve(curveName);
-        var ec = new EcMath(curve);
-        int n = curve.LimbCount;
-        int fs = curve.FieldSize;
-
-        Span<ulong> order = stackalloc ulong[n];
-        BigUInt.FromBigEndianBytes(curve.N, order);
-        int orderBits = BigUInt.BitLength(order);
-
-        byte[] dBytes = new byte[fs];
-        Span<ulong> dLimbs = stackalloc ulong[n];
-
-        using var rng = RandomNumberGenerator.Create();
-        do
-        {
-            rng.GetBytes(dBytes);
-            int excessBits = fs * 8 - orderBits;
-            if (excessBits > 0)
-            {
-                dBytes[0] &= (byte)(0xFF >> excessBits);
-            }
-
-            BigUInt.FromBigEndianBytes(dBytes, dLimbs);
-        }
-        while (BigUInt.IsZero(dLimbs) || BigUInt.Compare(dLimbs, order) >= 0);
-
-        byte[] qx = new byte[fs];
-        byte[] qy = new byte[fs];
-        ec.ScalarMulBase(dLimbs, qx, qy);
-
+        ErasePrivateKey();
+        (_privateKey, _publicKeyX, _publicKeyY) = EcMath.GenerateKeyPair(curve);
         _curve = curve;
-        _privateKey = dBytes;
-        _publicKeyX = qx;
-        _publicKeyY = qy;
+    }
+
+    private void ErasePrivateKey()
+    {
+        if (_privateKey is not null) CryptographicOperations.ZeroMemory(_privateKey);
+        _privateKey = null;
     }
 
     private static HashAlgorithmName GetDefaultHashAlgorithm(WeierstrassCurve curve)

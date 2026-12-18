@@ -3,8 +3,10 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 using System;
 using System.Security.Cryptography;
+using RandomNumberGenerator = CryptoHives.Foundation.Security.Cryptography.Rng.RandomNumberGenerator;
 
 /// <summary>
 /// Implements RSAES-OAEP encryption and decryption (RFC 8017 §7.1).
@@ -59,6 +61,7 @@ internal static class RsaOaep
         if (ciphertext.Length != key.Modulus.Length) throw new CryptographicException("The ciphertext length does not match the key.");
 
         byte[] em = RsaCore.PrivateOp(ciphertext, key);
+        using var emSecret = new SecretBuffer<byte>(em);
         return OaepDecode(em, hashAlgorithm, label);
     }
 
@@ -79,6 +82,7 @@ internal static class RsaOaep
         // DB = lHash || PS || 0x01 || M
         int dbLen = k - hLen - 1;
         byte[] db = new byte[dbLen];
+        using var dbSecret = new SecretBuffer<byte>(db);
         lHash.CopyTo(db.AsSpan());
         // PS is already zeros (from array init)
         int psLen = dbLen - hLen - message.Length - 1;
@@ -87,11 +91,12 @@ internal static class RsaOaep
 
         // Generate random seed
         byte[] seed = new byte[hLen];
-        using var rng = RandomNumberGenerator.Create();
-        rng.GetBytes(seed);
+        using var seedSecret = new SecretBuffer<byte>(seed);
+        RandomNumberGenerator.Fill(seed);
 
         // dbMask = MGF1(seed, dbLen)
         byte[] dbMask = Mgf1(seed, dbLen, hashAlgorithm);
+        using var dbMaskSecret = new SecretBuffer<byte>(dbMask);
 
         // maskedDB = DB ⊕ dbMask
         byte[] maskedDb = new byte[dbLen];
@@ -140,14 +145,17 @@ internal static class RsaOaep
 
         // seed = maskedSeed ⊕ seedMask
         byte[] seed = new byte[hLen];
+        using var seedSecret = new SecretBuffer<byte>(seed);
         Xor(maskedSeed, seedMask, seed);
 
         // dbMask = MGF1(seed, k - hLen - 1)
         int dbLen = k - hLen - 1;
         byte[] dbMask = Mgf1(seed, dbLen, hashAlgorithm);
+        using var dbMaskSecret = new SecretBuffer<byte>(dbMask);
 
         // DB = maskedDB ⊕ dbMask
         byte[] db = new byte[dbLen];
+        using var dbSecret = new SecretBuffer<byte>(db);
         Xor(maskedDb, dbMask, db);
 
         // DB = lHash' || PS || 0x01 || M

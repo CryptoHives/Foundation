@@ -314,4 +314,38 @@ public class EcMathTests
         Buffer.BlockCopy(data, 0, padded, length - data.Length, data.Length);
         return padded;
     }
+
+    [TestCase("nistP256")]
+    [TestCase("nistP384")]
+    [TestCase("nistP521")]
+    [TestCase("secP256k1")]
+    [TestCase("brainpoolP256r1")]
+    [TestCase("brainpoolP384r1")]
+    [TestCase("brainpoolP512r1")]
+    public void GeneratedKeyPairsAgreeOnSecret(string curveName)
+    {
+        var curve = EcDsaCipher.ResolveCurve(curveName);
+        var (d1, x1, y1) = EcMath.GenerateKeyPair(curve);
+        var (d2, x2, y2) = EcMath.GenerateKeyPair(curve);
+
+        Assert.That(d1, Is.Not.EqualTo(d2));
+        Assert.That(new EcMath(curve).IsOnCurve(x1, y1), Is.True);
+
+        byte[] secret = EcMath.DeriveSharedSecret(curve, d1, x2, y2);
+        Assert.That(secret, Is.EqualTo(EcMath.DeriveSharedSecret(curve, d2, x1, y1)));
+        Assert.That(secret, Has.Length.EqualTo(curve.FieldSize));
+    }
+
+    [Test]
+    public void DeriveSharedSecretRejectsCoordinateLongerThanField()
+    {
+        var curve = EcDsaCipher.ResolveCurve("nistP256");
+        var (d, x, y) = EcMath.GenerateKeyPair(curve);
+        byte[] longX = new byte[x.Length + 1];
+        longX[0] = 1;
+        x.CopyTo(longX, 1);
+
+        Assert.Throws<System.Security.Cryptography.CryptographicException>(
+            () => EcMath.DeriveSharedSecret(curve, d, longX, y));
+    }
 }

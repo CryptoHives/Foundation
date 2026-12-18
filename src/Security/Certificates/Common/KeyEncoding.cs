@@ -440,11 +440,8 @@ internal static class KeyEncoding
 
         byte[] salt = new byte[16];
         byte[] iv = new byte[16];
-        using (var rng = RandomNumberGenerator.Create())
-        {
-            rng.GetBytes(salt);
-            rng.GetBytes(iv);
-        }
+        CH.Rng.RandomNumberGenerator.Fill(salt);
+        CH.Rng.RandomNumberGenerator.Fill(iv);
 
         byte[] derivedKey = new byte[32];
         Pbkdf2.DeriveKey(key => new HmacSha256(key), password, salt, iterations, derivedKey);

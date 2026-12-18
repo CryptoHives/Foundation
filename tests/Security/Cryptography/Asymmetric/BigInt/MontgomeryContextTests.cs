@@ -230,6 +230,16 @@ public class MontgomeryContextTests
         Assert.That(ToBigInteger(result), Is.EqualTo(expected));
     }
 
+    [Test]
+    public void EraseClearsModulus()
+    {
+        var ctx = new MontgomeryContext([0xFFFFFFFFFFFFFFC5, 7]);
+
+        ctx.Erase();
+
+        Assert.That(ctx.Modulus.ToArray(), Is.All.Zero);
+    }
+
     [TestCase(0)]
     [TestCase(17)]
     [TestCase(64)]

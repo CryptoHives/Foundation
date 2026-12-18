@@ -42,7 +42,7 @@ internal static class RsaCore
         Span<ulong> result = stackalloc ulong[limbCount];
 
         BigUInt.FromBigEndianBytes(key.Modulus, n);
-        BigUInt.FromBigEndianBytes(PadLeft(message, nLen), m);
+        LoadValue(message, nLen, m);
         BigUInt.FromBigEndianBytes(key.PublicExponent, e);
 
         // Verify message < modulus
@@ -74,32 +74,33 @@ internal static class RsaCore
 
         int nLen = key.Modulus.Length;
         int nLimbs = (nLen + 7) / 8;
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[11 * nLimbs]);
 
         Span<ulong> n = stackalloc ulong[nLimbs];
         Span<ulong> c = stackalloc ulong[nLimbs];
         Span<ulong> e = stackalloc ulong[(key.PublicExponent.Length + 7) / 8];
 
         BigUInt.FromBigEndianBytes(key.Modulus, n);
-        BigUInt.FromBigEndianBytes(PadLeft(ciphertext, nLen), c);
+        LoadValue(ciphertext, nLen, c);
         BigUInt.FromBigEndianBytes(key.PublicExponent, e);
 
         if (BigUInt.Compare(c, n) >= 0)
             throw new ArgumentException("Ciphertext representative out of range.", nameof(ciphertext));
 
         // Apply RSA blinding: c' = c · r^e mod n
-        Span<ulong> r = stackalloc ulong[nLimbs];
-        Span<ulong> rInv = stackalloc ulong[nLimbs];
+        Span<ulong> r = secrets.Take(nLimbs);
+        Span<ulong> rInv = secrets.Take(nLimbs);
         var nCtx = new MontgomeryContext(n);
         GenerateBlindingFactor(nCtx, r, rInv);
 
         // c' = c · r^e mod n (blinded input)
-        Span<ulong> reBlind = stackalloc ulong[nLimbs];
+        Span<ulong> reBlind = secrets.Take(nLimbs);
         nCtx.ModExp(r, e, reBlind);
 
-        Span<ulong> cBlind = stackalloc ulong[nLimbs];
+        Span<ulong> cBlind = secrets.Take(nLimbs);
         Span<ulong> cMont = stackalloc ulong[nLimbs];
-        Span<ulong> reMont = stackalloc ulong[nLimbs];
-        Span<ulong> cbMont = stackalloc ulong[nLimbs];
+        Span<ulong> reMont = secrets.Take(nLimbs);
+        Span<ulong> cbMont = secrets.Take(nLimbs);
 
         nCtx.ToMontgomery(c, cMont);
         nCtx.ToMontgomery(reBlind, reMont);
@@ -107,14 +108,14 @@ internal static class RsaCore
         nCtx.FromMontgomery(cbMont, cBlind);
 
         // CRT computation on blinded input
-        Span<ulong> mBlind = stackalloc ulong[nLimbs];
+        Span<ulong> mBlind = secrets.Take(nLimbs);
         CrtPrivateOp(cBlind, key, nLimbs, mBlind);
 
         // Unblind: m = m' · r^(-1) mod n
-        Span<ulong> result = stackalloc ulong[nLimbs];
-        Span<ulong> mMont = stackalloc ulong[nLimbs];
-        Span<ulong> rInvMont = stackalloc ulong[nLimbs];
-        Span<ulong> resMont = stackalloc ulong[nLimbs];
+        Span<ulong> result = secrets.Take(nLimbs);
+        Span<ulong> mMont = secrets.Take(nLimbs);
+        Span<ulong> rInvMont = secrets.Take(nLimbs);
+        Span<ulong> resMont = secrets.Take(nLimbs);
 
         nCtx.ToMontgomery(mBlind, mMont);
         nCtx.ToMontgomery(rInv, rInvMont);
@@ -145,58 +146,67 @@ internal static class RsaCore
         int qLen = key.Q!.Length;
         int pLimbs = (pLen + 7) / 8;
         int qLimbs = (qLen + 7) / 8;
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[(12 * pLimbs) + (5 * qLimbs) + nLimbs]);
 
-        Span<ulong> p = stackalloc ulong[pLimbs];
-        Span<ulong> q = stackalloc ulong[qLimbs];
-        Span<ulong> dp = stackalloc ulong[pLimbs];
-        Span<ulong> dq = stackalloc ulong[qLimbs];
-        Span<ulong> qInv = stackalloc ulong[pLimbs];
+        Span<ulong> p = secrets.Take(pLimbs);
+        Span<ulong> q = secrets.Take(qLimbs);
+        Span<ulong> dp = secrets.Take(pLimbs);
+        Span<ulong> dq = secrets.Take(qLimbs);
+        Span<ulong> qInv = secrets.Take(pLimbs);
 
         BigUInt.FromBigEndianBytes(key.P, p);
         BigUInt.FromBigEndianBytes(key.Q, q);
-        BigUInt.FromBigEndianBytes(PadLeft(key.Dp!, pLen), dp);
-        BigUInt.FromBigEndianBytes(PadLeft(key.Dq!, qLen), dq);
-        BigUInt.FromBigEndianBytes(PadLeft(key.QInv!, pLen), qInv);
+        LoadValue(key.Dp!, pLen, dp);
+        LoadValue(key.Dq!, qLen, dq);
+        LoadValue(key.QInv!, pLen, qInv);
 
         // m1 = c^dp mod p
-        Span<ulong> cModP = stackalloc ulong[pLimbs];
+        Span<ulong> cModP = secrets.Take(pLimbs);
         BigUInt.ModReduce(c, p, cModP);
+
+        Span<ulong> m2 = secrets.Take(qLimbs);
+        Span<ulong> hq = secrets.Take(pLimbs + qLimbs);
         var pCtx = new MontgomeryContext(p);
-        Span<ulong> m1 = stackalloc ulong[pLimbs];
-        pCtx.ModExp(cModP, dp, pLen * 8, m1);
-
-        // m2 = c^dq mod q
-        Span<ulong> cModQ = stackalloc ulong[qLimbs];
-        BigUInt.ModReduce(c, q, cModQ);
         var qCtx = new MontgomeryContext(q);
-        Span<ulong> m2 = stackalloc ulong[qLimbs];
-        qCtx.ModExp(cModQ, dq, qLen * 8, m2);
+        try
+        {
+            Span<ulong> m1 = secrets.Take(pLimbs);
+            pCtx.ModExp(cModP, dp, pLen * 8, m1);
 
-        // h = qInv · (m1 - m2) mod p
-        Span<ulong> m2InP = stackalloc ulong[pLimbs];
-        BigUInt.ModReduce(m2, p, m2InP);
+            // m2 = c^dq mod q
+            Span<ulong> cModQ = secrets.Take(qLimbs);
+            BigUInt.ModReduce(c, q, cModQ);
+            qCtx.ModExp(cModQ, dq, qLen * 8, m2);
 
-        Span<ulong> diff = stackalloc ulong[pLimbs];
-        pCtx.ModSub(m1, m2InP, diff);
+            // h = qInv · (m1 - m2) mod p
+            Span<ulong> m2InP = secrets.Take(pLimbs);
+            BigUInt.ModReduce(m2, p, m2InP);
 
-        // h = qInv * diff mod p (using Montgomery)
-        Span<ulong> h = stackalloc ulong[pLimbs];
-        Span<ulong> diffMont = stackalloc ulong[pLimbs];
-        Span<ulong> qInvMont = stackalloc ulong[pLimbs];
-        Span<ulong> hMont = stackalloc ulong[pLimbs];
+            Span<ulong> diff = secrets.Take(pLimbs);
+            pCtx.ModSub(m1, m2InP, diff);
 
-        pCtx.ToMontgomery(diff, diffMont);
-        pCtx.ToMontgomery(qInv, qInvMont);
-        pCtx.MontMul(diffMont, qInvMont, hMont);
-        pCtx.FromMontgomery(hMont, h);
+            // h = qInv * diff mod p (using Montgomery)
+            Span<ulong> h = secrets.Take(pLimbs);
+            Span<ulong> diffMont = secrets.Take(pLimbs);
+            Span<ulong> qInvMont = secrets.Take(pLimbs);
+            Span<ulong> hMont = secrets.Take(pLimbs);
+
+            pCtx.ToMontgomery(diff, diffMont);
+            pCtx.ToMontgomery(qInv, qInvMont);
+            pCtx.MontMul(diffMont, qInvMont, hMont);
+            pCtx.FromMontgomery(hMont, h);
+
+            BigUInt.Mul(h, q, hq);
+        }
+        finally
+        {
+            pCtx.Erase();
+            qCtx.Erase();
+        }
 
         // m = m2 + h · q
-        // h · q can be nLimbs long
-        Span<ulong> hq = stackalloc ulong[pLimbs + qLimbs];
-        BigUInt.Mul(h, q, hq);
-
         // Extend m2 to nLimbs
-        Span<ulong> m2Wide = stackalloc ulong[nLimbs];
+        Span<ulong> m2Wide = secrets.Take(nLimbs);
         m2Wide.Clear();
         m2[..qLimbs].CopyTo(m2Wide);
 
@@ -213,8 +223,9 @@ internal static class RsaCore
     private static void GenerateBlindingFactor(MontgomeryContext nCtx, Span<ulong> r, Span<ulong> rInv)
     {
         int nLimbs = nCtx.LimbCount;
-        Span<ulong> mask = stackalloc ulong[nLimbs];
-        Span<ulong> maskMont = stackalloc ulong[nLimbs];
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[2 * nLimbs]);
+        Span<ulong> mask = secrets.Take(nLimbs);
+        Span<ulong> maskMont = secrets.Take(nLimbs);
         Span<ulong> product = stackalloc ulong[nLimbs];
         Span<ulong> inverse = stackalloc ulong[nLimbs];
 
@@ -234,7 +245,8 @@ internal static class RsaCore
     private static void RandomNonZero(ReadOnlySpan<ulong> n, Span<ulong> result)
     {
         int excessBits = (n.Length * 64) - BigUInt.BitLength(n);
-        Span<byte> bytes = stackalloc byte[n.Length * 8];
+        using var secrets = new SecretBuffer<byte>(stackalloc byte[n.Length * 8]);
+        Span<byte> bytes = secrets.Take(n.Length * 8);
 
         do
         {
@@ -290,16 +302,13 @@ internal static class RsaCore
     }
 
     /// <summary>
-    /// Left-pads a byte span to the specified length.
+    /// Reads a big-endian value of at most <paramref name="maxLength"/> bytes.
     /// </summary>
-    /// <exception cref="ArgumentException">Thrown if <paramref name="data"/> is longer than <paramref name="length"/>.</exception>
-    private static byte[] PadLeft(ReadOnlySpan<byte> data, int length)
+    /// <exception cref="ArgumentException">Thrown if <paramref name="data"/> is longer than <paramref name="maxLength"/>.</exception>
+    private static void LoadValue(ReadOnlySpan<byte> data, int maxLength, Span<ulong> result)
     {
-        if (data.Length > length) throw new ArgumentException("The value is too long.", nameof(data));
+        if (data.Length > maxLength) throw new ArgumentException("The value is too long.", nameof(data));
 
-        byte[] padded = new byte[length];
-        data.CopyTo(padded.AsSpan(length - data.Length));
-        return padded;
+        BigUInt.FromBigEndianBytes(data, result);
     }
 }
-

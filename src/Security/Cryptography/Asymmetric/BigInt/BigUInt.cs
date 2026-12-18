@@ -7,12 +7,12 @@ using System;
 using System.Runtime.CompilerServices;
 
 /// <summary>
-/// Provides constant-time multi-precision unsigned integer arithmetic on <see cref="Span{T}"/> of <see cref="ulong"/> limbs.
+/// Provides multi-precision unsigned integer arithmetic on <see cref="Span{T}"/> of <see cref="ulong"/> limbs.
 /// </summary>
 /// <remarks>
 /// <para>
-/// All operations are designed to execute in constant time regardless of operand values,
-/// preventing timing side-channel attacks. No data-dependent branches or memory accesses are used.
+/// The code is written to avoid branches and memory accesses that depend on secrets. The JIT gives no
+/// guarantee of constant time.
 /// </para>
 /// <para>
 /// Numbers are stored in little-endian limb order: limb[0] contains the least significant 64 bits.
@@ -258,7 +258,8 @@ internal static class BigUInt
     /// </remarks>
     public static void ModReduce(ReadOnlySpan<ulong> value, ReadOnlySpan<ulong> modulus, Span<ulong> result)
     {
-        Span<ulong> difference = stackalloc ulong[modulus.Length];
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[modulus.Length]);
+        Span<ulong> difference = secrets.Take(modulus.Length);
         result.Clear();
 
         for (int i = value.Length * 64 - 1; i >= 0; i--)

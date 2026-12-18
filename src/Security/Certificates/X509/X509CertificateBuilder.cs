@@ -143,8 +143,7 @@ public sealed class X509CertificateBuilder
     public static X509CertificateBuilder CreateForEd25519()
     {
         byte[] seed = new byte[32];
-        using var rng = Sys.RandomNumberGenerator.Create();
-        rng.GetBytes(seed);
+        RandomNumberGenerator.Fill(seed);
 
         byte[] publicKey = new byte[32];
         Ed25519.PublicKeyFromSeed(seed, publicKey);
@@ -164,8 +163,7 @@ public sealed class X509CertificateBuilder
     public static X509CertificateBuilder CreateForEd448()
     {
         byte[] seed = new byte[57];
-        using var rng = Sys.RandomNumberGenerator.Create();
-        rng.GetBytes(seed);
+        RandomNumberGenerator.Fill(seed);
 
         byte[] publicKey = new byte[57];
         Ed448.PublicKeyFromSeed(seed, publicKey);

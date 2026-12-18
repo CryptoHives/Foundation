@@ -261,6 +261,12 @@ cshake.Squeeze(derived);
 
 ---
 
+## ⏱️ Side Channels
+
+The managed RSA, ECDSA, ECDH, Ed25519, Ed448, X25519 and X448 private-key operations are written to avoid
+branches and memory accesses that depend on secrets. They are not proven to run in constant time: the
+JIT compiler gives no such guarantee.
+
 ## 🚨 Security Policy
 
 Every algorithm is implemented from its published specification and validated against official test vectors. Public APIs are designed assuming hostile input.

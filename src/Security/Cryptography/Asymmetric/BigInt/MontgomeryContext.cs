@@ -4,7 +4,7 @@
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 
 using System;
-using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 /// <summary>
 /// Provides modular arithmetic operations and Montgomery multiplication for multi-precision integers.
@@ -16,7 +16,8 @@ using System.Runtime.CompilerServices;
 /// modular multiplications as needed in RSA and ECC.
 /// </para>
 /// <para>
-/// All operations are constant-time to prevent timing side-channel attacks.
+/// The code is written to avoid branches and memory accesses that depend on secrets. The JIT gives no
+/// guarantee of constant time.
 /// </para>
 /// </remarks>
 internal sealed class MontgomeryContext
@@ -53,6 +54,18 @@ internal sealed class MontgomeryContext
     /// Gets the modulus as a read-only span.
     /// </summary>
     public ReadOnlySpan<ulong> Modulus => _modulus;
+
+    /// <summary>
+    /// Erases the modulus and the values derived from it, for a context over a secret modulus.
+    /// </summary>
+    /// <remarks>
+    /// The context must not be used afterwards.
+    /// </remarks>
+    public void Erase()
+    {
+        CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(_modulus.AsSpan()));
+        CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(_rSquared.AsSpan()));
+    }
 
     /// <summary>
     /// Converts a value into Montgomery form: aR mod m.
@@ -192,19 +205,20 @@ internal sealed class MontgomeryContext
     public void ModExp(ReadOnlySpan<ulong> baseValue, ReadOnlySpan<ulong> exponent, int exponentBits, Span<ulong> result)
     {
         int n = _limbCount;
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[3 * n]);
 
         // Convert base to Montgomery form
-        Span<ulong> baseMont = stackalloc ulong[n];
+        Span<ulong> baseMont = secrets.Take(n);
         ToMontgomery(baseValue, baseMont);
 
         // result = 1 in Montgomery form (= R mod m)
-        Span<ulong> accMont = stackalloc ulong[n];
+        Span<ulong> accMont = secrets.Take(n);
         Span<ulong> one = stackalloc ulong[n];
         one.Clear();
         one[0] = 1;
         ToMontgomery(one, accMont);
 
-        Span<ulong> temp = stackalloc ulong[n];
+        Span<ulong> temp = secrets.Take(n);
 
         // Square-and-multiply-always (constant-time)
         for (int i = exponentBits - 1; i >= 0; i--)
@@ -304,7 +318,8 @@ internal sealed class MontgomeryContext
 
         // Double 2*64*n times to get R² mod m
         int totalBits = 2 * 64 * n;
-        ulong[] temp = new ulong[n];
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[n]);
+        Span<ulong> temp = secrets.Take(n);
         for (int i = 0; i < totalBits; i++)
         {
             // result = result * 2 mod m

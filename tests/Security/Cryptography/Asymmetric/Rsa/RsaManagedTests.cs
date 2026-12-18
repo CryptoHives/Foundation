@@ -313,6 +313,53 @@ public class RsaManagedTests
         Assert.That(pubOnly.P, Is.Null);
     }
 
+    [Test]
+    public void KeyIsGeneratedOnFirstUse()
+    {
+        using var managed = new RsaManaged(3072);
+        byte[] data = [1, 2, 3];
+
+        byte[] signature = managed.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var platform = RSA.Create(managed.ExportParameters(false));
+
+        Assert.That(platform.KeySize, Is.EqualTo(3072));
+        Assert.That(platform.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1), Is.True);
+    }
+
+    [Test]
+    public void ChangingKeySizeDiscardsKey()
+    {
+        using var managed = new RsaManaged();
+        byte[] first = managed.ExportParameters(false).Modulus!;
+
+        managed.KeySize = 2048;
+        Assert.That(managed.ExportParameters(false).Modulus, Is.EqualTo(first));
+
+        managed.KeySize = 3072;
+        Assert.That(managed.ExportParameters(false).Modulus, Has.Length.EqualTo(384));
+    }
+
+    [Test]
+    public void UnsupportedKeySizeThrows()
+    {
+        Assert.Throws<CryptographicException>(() => new RsaManaged(1024));
+    }
+
+    [Test]
+    public void DisposeDoesNotEraseImportedParameters()
+    {
+        using var platform = RSA.Create(2048);
+        RSAParameters parameters = platform.ExportParameters(true);
+        byte[] expected = (byte[])parameters.P!.Clone();
+
+        var managed = new RsaManaged();
+        managed.ImportParameters(parameters);
+        managed.Dispose();
+
+        Assert.That(parameters.P, Is.EqualTo(expected));
+        Assert.Throws<System.ObjectDisposedException>(() => managed.ExportParameters(false));
+    }
+
     // ========================================================================
     // Helpers
     // ========================================================================

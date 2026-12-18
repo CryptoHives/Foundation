@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
+using RandomNumberGenerator = CryptoHives.Foundation.Security.Cryptography.Rng.RandomNumberGenerator;
 
 /// <summary>
 /// Builds PKCS#10 Certificate Signing Requests using a fluent builder pattern.
@@ -121,8 +122,7 @@ public sealed class CsrBuilder
     public static CsrBuilder CreateForEd25519()
     {
         byte[] seed = new byte[32];
-        using var rng = RandomNumberGenerator.Create();
-        rng.GetBytes(seed);
+        RandomNumberGenerator.Fill(seed);
 
         byte[] publicKey = new byte[32];
         Ed25519.PublicKeyFromSeed(seed, publicKey);
@@ -142,8 +142,7 @@ public sealed class CsrBuilder
     public static CsrBuilder CreateForEd448()
     {
         byte[] seed = new byte[57];
-        using var rng = RandomNumberGenerator.Create();
-        rng.GetBytes(seed);
+        RandomNumberGenerator.Fill(seed);
 
         byte[] publicKey = new byte[57];
         Ed448.PublicKeyFromSeed(seed, publicKey);

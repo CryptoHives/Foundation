@@ -5,6 +5,7 @@ namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 
 using System;
 using System.Security.Cryptography;
+using RandomNumberGenerator = CryptoHives.Foundation.Security.Cryptography.Rng.RandomNumberGenerator;
 
 /// <summary>
 /// Implements RSASSA-PSS signature scheme (RFC 8017 §8.1).
@@ -95,8 +96,7 @@ internal static class RsaPss
         byte[] salt = new byte[sLen];
         if (sLen > 0)
         {
-            using var rng = RandomNumberGenerator.Create();
-            rng.GetBytes(salt);
+            RandomNumberGenerator.Fill(salt);
         }
 
         // M' = (0x)00 00 00 00 00 00 00 00 || mHash || salt

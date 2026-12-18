@@ -504,6 +504,12 @@ Every implementation uses fixed-size internal buffers sized to its block size â€
 | XOF (SHAKE/cSHAKE/TurboSHAKE/BLAKE3) | Yes (Absorb/Squeeze API) | SHAKE only (.NET 9+) |
 | SM3/Streebog/Kupyna/LSH/Whirlpool | Yes | No |
 
+## Side Channels
+
+The managed RSA, ECDSA, ECDH, Ed25519, Ed448, X25519 and X448 private-key operations are written to avoid
+branches and memory accesses that depend on secrets. They are not proven to run in constant time: the
+JIT compiler gives no such guarantee.
+
 ## Thread Safety
 
 Hash algorithm instances are **not thread-safe**. Create a separate instance per concurrent operation rather than sharing one across threads.
