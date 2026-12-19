@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Formats.Asn1;
 
@@ -95,7 +96,8 @@ internal sealed class NameAttributeType
     {
         NameAttributeType? type = Find(oid.Content);
         UniversalTagNumber stringType = type?.StringType ?? UniversalTagNumber.UTF8String;
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         try
         {
             writer.WriteCharacterString(stringType, value);

@@ -32,7 +32,6 @@
   <!-- Common package references -->
   <ItemGroup>
     <PackageReference Include="System.Formats.Asn1" />
-    <PackageReference Include="Microsoft.Extensions.ObjectPool" />
   </ItemGroup>
 
   <ItemGroup>

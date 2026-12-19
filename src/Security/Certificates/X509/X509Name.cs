@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
@@ -251,7 +252,8 @@ public sealed class X509Name : IEquatable<X509Name>
 
     private static X509Name Create(List<List<(ObjectIdentifier Type, byte[] Value)>> names)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
             foreach (List<(ObjectIdentifier Type, byte[] Value)> attributes in names)

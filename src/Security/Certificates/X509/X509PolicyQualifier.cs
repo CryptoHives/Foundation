@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Formats.Asn1;
 
@@ -56,7 +57,8 @@ public sealed class X509PolicyQualifier
     public static X509PolicyQualifier FromCpsUri(string uri)
     {
         _ = X509GeneralName.FromUri(uri);
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         writer.WriteCharacterString(UniversalTagNumber.IA5String, uri);
         return new X509PolicyQualifier(OidCps, writer.Encode(), cpsUri: uri);
     }
@@ -72,7 +74,8 @@ public sealed class X509PolicyQualifier
         if (text is null) throw new ArgumentNullException(nameof(text));
         if (text.Length is 0 or > MaxNoticeLength) throw new ArgumentException("The text must have 1 to 200 characters.", nameof(text));
 
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
             writer.WriteCharacterString(UniversalTagNumber.UTF8String, text);

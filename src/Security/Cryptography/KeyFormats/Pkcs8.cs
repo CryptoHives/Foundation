@@ -38,18 +38,28 @@ internal static class Pkcs8
     public static byte[] Write(
         string algorithmOid, ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> parameters = default)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
 
         using (writer.PushSequence())
         {
-            writer.WriteInteger(0);
-            AlgorithmIdentifier.Write(writer, algorithmOid, parameters);
+            WriteHeader(writer, algorithmOid, parameters);
             writer.WriteOctetString(privateKey);
         }
 
-        byte[] encoded = writer.Encode();
-        writer.Reset();
-        return encoded;
+        return writer.Encode();
+    }
+
+    /// <summary>
+    /// Writes the version and algorithm, which come before the octet string with the private key.
+    /// </summary>
+    /// <param name="writer">The writer, in the sequence of the <c>PrivateKeyInfo</c>.</param>
+    /// <param name="algorithmOid">The algorithm OID.</param>
+    /// <param name="parameters">The DER-encoded parameters, or empty to omit them.</param>
+    public static void WriteHeader(AsnWriter writer, string algorithmOid, ReadOnlySpan<byte> parameters)
+    {
+        writer.WriteInteger(0);
+        AlgorithmIdentifier.Write(writer, algorithmOid, parameters);
     }
 
     /// <summary>

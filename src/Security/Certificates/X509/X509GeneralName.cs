@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Formats.Asn1;
 using System.Net;
@@ -181,7 +182,8 @@ public sealed class X509GeneralName : IEquatable<X509GeneralName>
         if (name is null) throw new ArgumentNullException(nameof(name));
         if (name.Length == 0) throw new ArgumentException("The name is empty.", nameof(name));
 
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         writer.WriteCharacterString(UniversalTagNumber.UTF8String, name);
         return FromOtherName(OidUserPrincipalName, writer.Encode());
     }
@@ -351,7 +353,8 @@ public sealed class X509GeneralName : IEquatable<X509GeneralName>
 
     private static X509GeneralName Create(Action<AsnWriter> write)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         write(writer);
         try
         {

@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
@@ -146,7 +147,8 @@ public class X509Extension
 
     private protected static X509Extension Create(ObjectIdentifier oid, bool critical, Action<AsnWriter> write)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         write(writer);
         return new X509Extension(oid, critical, writer.Encode());
     }

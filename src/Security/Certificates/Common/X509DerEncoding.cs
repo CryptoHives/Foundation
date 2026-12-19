@@ -4,6 +4,7 @@
 namespace CryptoHives.Foundation.Security.Certificates;
 
 using CryptoHives.Foundation.Security.Certificates.X509;
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
@@ -17,6 +18,8 @@ internal static class X509DerEncoding
     /// <summary>The longest content of a CRL number that RFC 5280 §5.2.3 allows.</summary>
     internal const int MaxCrlNumberBytes = 20;
 
+    private const int MaxAlgorithmOidBytes = 32;
+
     /// <summary>The encoding of NULL.</summary>
     internal static ReadOnlySpan<byte> Null => [0x05, 0x00];
 
@@ -27,19 +30,29 @@ internal static class X509DerEncoding
     /// <param name="parameters">The encoded parameters, or empty to omit them.</param>
     internal static byte[] EncodeAlgorithmIdentifier(ReadOnlySpan<byte> oid, ReadOnlySpan<byte> parameters)
     {
-        byte[] encodedOid = new byte[2 + oid.Length];
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
+        writer.WriteAlgorithmIdentifier(oid, parameters);
+        return writer.Encode();
+    }
+
+    /// <summary>
+    /// Writes an <c>AlgorithmIdentifier</c>.
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="oid">The DER content bytes of the algorithm OID.</param>
+    /// <param name="parameters">The DER-encoded parameters, or empty to omit them.</param>
+    internal static void WriteAlgorithmIdentifier(this AsnWriter writer, ReadOnlySpan<byte> oid, ReadOnlySpan<byte> parameters)
+    {
+        Span<byte> encodedOid = stackalloc byte[2 + MaxAlgorithmOidBytes];
         encodedOid[0] = (byte)UniversalTagNumber.ObjectIdentifier;
         encodedOid[1] = (byte)oid.Length;
-        oid.CopyTo(encodedOid.AsSpan(2));
-
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        oid.CopyTo(encodedOid.Slice(2));
         using (writer.PushSequence())
         {
-            writer.WriteEncodedValue(encodedOid);
+            writer.WriteEncodedValue(encodedOid.Slice(0, 2 + oid.Length));
             if (!parameters.IsEmpty) writer.WriteEncodedValue(parameters);
         }
-
-        return writer.Encode();
     }
 
     /// <summary>
@@ -137,11 +150,14 @@ internal static class X509DerEncoding
     /// <param name="s">The signature s value.</param>
     internal static byte[] EncodeEcdsaSignature(ReadOnlySpan<byte> r, ReadOnlySpan<byte> s)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
-        writer.PushSequence();
-        writer.WriteIntegerUnsigned(TrimLeadingZeros(r));
-        writer.WriteIntegerUnsigned(TrimLeadingZeros(s));
-        writer.PopSequence();
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
+        using (writer.PushSequence())
+        {
+            writer.WriteIntegerUnsigned(TrimLeadingZeros(r));
+            writer.WriteIntegerUnsigned(TrimLeadingZeros(s));
+        }
+
         return writer.Encode();
     }
 

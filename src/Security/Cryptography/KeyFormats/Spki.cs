@@ -35,7 +35,8 @@ internal static class Spki
     public static byte[] Write(
         string algorithmOid, ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> parameters = default)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
 
         using (writer.PushSequence())
         {

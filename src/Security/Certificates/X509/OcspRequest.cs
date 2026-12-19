@@ -437,7 +437,8 @@ public sealed class OcspRequest
 
     private byte[] EncodeRequest()
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         using (writer.PushSequence())
         {

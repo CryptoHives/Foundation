@@ -69,21 +69,27 @@ internal static class CertificateKeyFormat
     /// <param name="key">The private key.</param>
     public static byte[] Write(RsaKeyParameters key)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
-            writer.WriteInteger(0);
-            WriteInteger(writer, key.Modulus);
-            WriteInteger(writer, key.PublicExponent);
-            WriteInteger(writer, key.PrivateExponent!);
-            WriteInteger(writer, key.P!);
-            WriteInteger(writer, key.Q!);
-            WriteInteger(writer, key.Dp!);
-            WriteInteger(writer, key.Dq!);
-            WriteInteger(writer, key.QInv!);
+            Pkcs8.WriteHeader(writer, OidRsa, X509DerEncoding.Null);
+            using (writer.PushOctetString())
+            using (writer.PushSequence())
+            {
+                writer.WriteInteger(0);
+                WriteInteger(writer, key.Modulus);
+                WriteInteger(writer, key.PublicExponent);
+                WriteInteger(writer, key.PrivateExponent!);
+                WriteInteger(writer, key.P!);
+                WriteInteger(writer, key.Q!);
+                WriteInteger(writer, key.Dp!);
+                WriteInteger(writer, key.Dq!);
+                WriteInteger(writer, key.QInv!);
+            }
         }
 
-        return Write(OidRsa, X509DerEncoding.Null, writer);
+        return writer.Encode();
     }
 
     /// <summary>
@@ -93,18 +99,24 @@ internal static class CertificateKeyFormat
     /// <param name="privateKey">The private value.</param>
     public static byte[] WriteECDsa(CertificatePublicKey publicKey, ReadOnlySpan<byte> privateKey)
     {
-        var curve = new AsnWriter(AsnEncodingRules.DER);
-        curve.WriteObjectIdentifier(KnownOids.ForCurve(publicKey.Curve!));
+        using var pooledCurve = PooledAsnWriter.Get();
+        pooledCurve.Writer.WriteObjectIdentifier(KnownOids.ForCurve(publicKey.Curve!));
 
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
-            writer.WriteInteger(1);
-            writer.WriteOctetString(privateKey);
-            using (writer.PushSequence(_publicKeyTag)) writer.WriteBitString(publicKey.KeyBits.Span);
+            Pkcs8.WriteHeader(writer, OidECPublicKey, pooledCurve.Writer.Encode());
+            using (writer.PushOctetString())
+            using (writer.PushSequence())
+            {
+                writer.WriteInteger(1);
+                writer.WriteOctetString(privateKey);
+                using (writer.PushSequence(_publicKeyTag)) writer.WriteBitString(publicKey.KeyBits.Span);
+            }
         }
 
-        return Write(OidECPublicKey, curve.Encode(), writer);
+        return writer.Encode();
     }
 
     /// <summary>
@@ -114,9 +126,15 @@ internal static class CertificateKeyFormat
     /// <param name="seed">The private key.</param>
     public static byte[] WriteEdDsa(CertificateKeyAlgorithm algorithm, ReadOnlySpan<byte> seed)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
-        writer.WriteOctetString(seed);
-        return Write(algorithm == CertificateKeyAlgorithm.Ed25519 ? OidEd25519 : OidEd448, default, writer);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
+        using (writer.PushSequence())
+        {
+            Pkcs8.WriteHeader(writer, algorithm == CertificateKeyAlgorithm.Ed25519 ? OidEd25519 : OidEd448, default);
+            using (writer.PushOctetString()) writer.WriteOctetString(seed);
+        }
+
+        return writer.Encode();
     }
 
     /// <summary>
@@ -241,20 +259,6 @@ internal static class CertificateKeyFormat
 
     private static void WriteInteger(AsnWriter writer, byte[] value) =>
         writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(value));
-
-    private static byte[] Write(string oid, ReadOnlySpan<byte> parameters, AsnWriter content)
-    {
-        byte[] privateKey = content.Encode();
-        content.Reset();
-        try
-        {
-            return Pkcs8.Write(oid, privateKey, parameters);
-        }
-        finally
-        {
-            CH.CryptographicOperations.ZeroMemory(privateKey);
-        }
-    }
 
     private static CryptographicException InvalidParameters() => new("The parameters of the private key algorithm are not valid.");
 }

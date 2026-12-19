@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Formats.Asn1;
 using System.Threading;
@@ -124,7 +125,8 @@ internal readonly struct SignedData
     private static byte[] Encode(
         ReadOnlyMemory<byte> content, CertificateSignatureAlgorithm algorithm, byte[] signature, X509Certificate? certificate)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
             writer.WriteEncodedValue(content.Span);

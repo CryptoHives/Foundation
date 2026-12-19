@@ -6,6 +6,7 @@ namespace CryptoHives.Foundation.Security.Certificates.X509;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
@@ -207,7 +208,8 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
 
     internal static CertificatePublicKey FromRsa(ReadOnlySpan<byte> modulus, ReadOnlySpan<byte> exponent)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
             writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(modulus));
@@ -224,17 +226,19 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
         x.CopyTo(point.AsSpan(1));
         y.CopyTo(point.AsSpan(1 + x.Length));
 
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         writer.WriteObjectIdentifier(KnownOids.ForCurve(curve));
         return Create(KnownOids.ECPublicKey, writer.Encode(), point);
     }
 
     internal static CertificatePublicKey Create(ReadOnlySpan<byte> oid, ReadOnlySpan<byte> parameters, ReadOnlySpan<byte> keyBits)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
-            writer.WriteEncodedValue(X509DerEncoding.EncodeAlgorithmIdentifier(oid, parameters));
+            writer.WriteAlgorithmIdentifier(oid, parameters);
             writer.WriteBitString(keyBits);
         }
 

@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
@@ -121,7 +122,8 @@ internal sealed class OcspResponseStage(CertificateValidity validity) : IOcspRes
         embedded = isAuthority ? null : responder;
         (DateTimeOffset thisUpdate, DateTimeOffset nextUpdate) = validity.Get();
 
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
             bool usesKeyHash = _usesKeyHash || responder.Subject.RelativeNames.Count == 0;

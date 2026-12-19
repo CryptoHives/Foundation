@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Formats.Asn1;
 
@@ -37,7 +38,8 @@ internal readonly struct ObjectIdentifier : IEquatable<ObjectIdentifier>
     /// <exception cref="ArgumentException"><paramref name="oid"/> is not a valid object identifier.</exception>
     public static ObjectIdentifier FromString(string oid)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         writer.WriteObjectIdentifier(oid);
         try
         {

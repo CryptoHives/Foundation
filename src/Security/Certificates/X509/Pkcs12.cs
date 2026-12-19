@@ -81,7 +81,8 @@ public static class Pkcs12
         byte[] salt = new byte[MacSaltLength];
         CH.Rng.RandomNumberGenerator.Fill(salt);
 
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
             writer.WriteInteger(3);
@@ -238,7 +239,8 @@ public static class Pkcs12
     private static byte[] EncodeContent(
         X509Certificate certificate, IEnumerable<X509Certificate>? otherCertificates, byte[] encryptedPrivateKey)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
             using (writer.PushSequence())

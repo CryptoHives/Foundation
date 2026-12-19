@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
@@ -143,7 +144,8 @@ public sealed class X509DistributionPoint
     {
         if (fullName is null && crlIssuer is null) throw new ArgumentException("The distribution point has no name.");
 
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
             if (fullName is not null) WriteName(writer, fullName);

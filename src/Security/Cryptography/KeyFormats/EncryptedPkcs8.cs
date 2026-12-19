@@ -83,7 +83,8 @@ internal static class EncryptedPkcs8
             Pbkdf2.DeriveKey(HmacFactoryFor(prfOid), passwordBytes, salt, pbeOptions.IterationCount, key);
             byte[] ciphertext = AesCbcEncrypt(key, iv, pkcs8);
 
-            var writer = new AsnWriter(AsnEncodingRules.DER);
+            using var pooled = PooledAsnWriter.Get();
+            AsnWriter writer = pooled.Writer;
             using (writer.PushSequence())
             {
                 WritePbes2AlgorithmIdentifier(writer, salt, pbeOptions.IterationCount, prfOid, cipherOid, iv);

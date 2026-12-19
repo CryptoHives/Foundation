@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
@@ -103,7 +104,8 @@ internal sealed class CsrStage(X509Name subject) : ICsrStage
                 $"The key usage {usage.KeyUsages} does not fit the {key.Algorithm} key.");
         }
 
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
             writer.WriteInteger(Version1);

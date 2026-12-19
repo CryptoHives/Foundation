@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
@@ -141,7 +142,8 @@ internal sealed class CertificateContent
         CertificateExtensionRules.CheckProfile(Profile, _subject, Names);
         (DateTimeOffset notBefore, DateTimeOffset notAfter) = _validity.Get();
 
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
             using (writer.PushSequence(_versionTag)) writer.WriteInteger(Version3);

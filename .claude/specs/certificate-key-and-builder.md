@@ -978,16 +978,13 @@ Each step is one commit, or PR, that builds on its own.
    `ExtensionParsers` members and `KeyEncoding`, which includes replacing the request builder. Nothing has been
    published, so no compatibility is needed.
 11. **OCSP:** decoding requests, verification and signing of responses, section 11.
-12. **Pooled writers:** use a pooled `AsnWriter` wherever the Certificates package and `Cryptography/KeyFormats`
-   create one per call. Writers that only run once, for static tables, stay as they are.
-   - Keep one internal pool and its disposable wrapper, in the Cryptography package, so that both packages can use
-     it. Remove the separate get, return and encode helpers: they allow a writer to be lost or returned twice.
-   - Return the writer with `using`, also after an exception, and never use it afterwards.
-   - Writers of private keys and decrypted data rely on `Reset` and buffer growth erasing the old content. That is
-     so on .NET Framework 4.8, .NET 8, 10 and 11. Add a test for it before pooling them.
-   - Do not keep writers that grew large, for example for a CRL.
-   - Encode into the destination where possible, as `Encode()` still allocates the result.
-   - Measure allocations before and after. Test nested and parallel use, and reuse after an exception.
+12. **Pooled writers:** `PooledAsnWriter` in `Cryptography/KeyFormats` is the one pool for both packages. Every
+   `AsnWriter` that is created per call comes from it. Writers for static tables stay as they are.
+   - Get the writer with `using var`, so it is also returned after an exception, and never use it afterwards.
+   - Returning erases the content. This relies on `Reset` and buffer growth erasing the old content, which a test
+     checks on every target framework.
+   - Writers with more than 1 KB of content are erased but not kept. The pool keeps at most 128 writers.
+   - A private key is written directly into its `PrivateKeyInfo`, without a copy in between.
 13. **Managed RC2 and TripleDES:** older PFX and encrypted PKCS#8 files use these ciphers, which `EncryptedPkcs8`
    takes from the platform. RC2 is not available everywhere. Replace both with managed implementations of RFC 2268
    and NIST SP 800-67.

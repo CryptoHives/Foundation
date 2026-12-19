@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Formats.Asn1;
 using System.Net;
@@ -117,7 +118,8 @@ public sealed class X509NameConstraint
             value[bytes.Length + i] = mask;
         }
 
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         writer.WriteOctetString(value, _ipAddressTag);
         return new X509NameConstraint(writer.Encode(), value);
     }
