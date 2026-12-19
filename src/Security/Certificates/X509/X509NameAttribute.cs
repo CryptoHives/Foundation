@@ -58,6 +58,19 @@ public sealed class X509NameAttribute
     }
 
     /// <summary>
+    /// Writes the attribute as it was read.
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    internal void WriteTo(AsnWriter writer)
+    {
+        using (writer.PushSequence())
+        {
+            _type.WriteTo(writer);
+            writer.WriteEncodedValue(EncodedValue.Span);
+        }
+    }
+
+    /// <summary>
     /// Compares type and value for a stable order in which equal attributes are adjacent.
     /// </summary>
     /// <param name="x">The first attribute.</param>

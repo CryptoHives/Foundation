@@ -6,7 +6,6 @@ namespace CryptoHives.Foundation.Security.Certificates.X509;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 
 /// <summary>
 /// Searches a valid path from a certificate to a trust anchor.
@@ -14,30 +13,40 @@ using System.Security.Cryptography;
 internal sealed class PathSearch
 {
     private readonly ChainValidationOptions _options;
+    private readonly CertificatePool _certificates;
     private readonly PathValidator _validator;
-    private readonly ValidationLimits _limits = new();
-    private readonly Dictionary<X509Name, List<PathCertificate>> _anchors = [];
-    private readonly Dictionary<X509Name, List<PathCertificate>> _intermediates = [];
+    private readonly RevocationChecker _revocation;
+    private readonly ValidationLimits _limits;
+    private readonly PathCertificate? _anchor;
     private readonly List<PathCertificate> _path = [];
 
-    private PathCertificate[]? _bestPath;
-    private ChainValidationStatus[]? _bestStatus;
+    private Candidate? _best;
     private PathCertificate[] _longestIncompletePath = [];
 
-    public PathSearch(ChainValidationOptions options)
+    /// <summary>
+    /// Prepares a search.
+    /// </summary>
+    /// <param name="options">The options.</param>
+    /// <param name="certificates">The certificates of the options.</param>
+    /// <param name="validator">Checks a path.</param>
+    /// <param name="revocation">Checks whether the certificates of a path are revoked.</param>
+    /// <param name="limits">The limits of the validation.</param>
+    /// <param name="anchor">The only trust anchor to use for the issuer of a CRL, or <c>null</c> to validate a certificate for the
+    /// caller.</param>
+    public PathSearch(
+        ChainValidationOptions options,
+        CertificatePool certificates,
+        PathValidator validator,
+        RevocationChecker revocation,
+        ValidationLimits limits,
+        PathCertificate? anchor = null)
     {
         _options = options;
-        _validator = new PathValidator(options, _limits);
-        foreach (X509Certificate anchor in options.TrustAnchors) Add(_anchors, Create(anchor, isAnchor: true));
-
-        foreach (X509Certificate intermediate in options.Intermediates)
-        {
-            PathCertificate certificate = Create(intermediate, isAnchor: false);
-            if (Find(_anchors, certificate) is null) Add(_intermediates, certificate);
-        }
-
-        static PathCertificate Create(X509Certificate certificate, bool isAnchor) =>
-            new(certificate ?? throw new ArgumentException("A certificate is null.", nameof(options)), isAnchor);
+        _certificates = certificates;
+        _validator = validator;
+        _revocation = revocation;
+        _limits = limits;
+        _anchor = anchor;
     }
 
     /// <summary>
@@ -46,18 +55,29 @@ internal sealed class PathSearch
     /// <param name="certificate">The certificate at the start of the path.</param>
     public ChainValidationResult Run(X509Certificate certificate)
     {
-        var start = new PathCertificate(certificate);
-        _path.Add(Find(_anchors, start) ?? start);
+        _path.Add(_certificates.Get(certificate));
         Search();
 
-        PathCertificate[] path = _bestPath ?? (_longestIncompletePath.Length > 0 ? _longestIncompletePath : [.. _path]);
-        ChainValidationStatus[] status = _bestStatus ?? _validator.Validate(path);
-        PathCertificate last = path[^1];
-        if (!last.IsAnchor) status[path.Length - 1] |= ChainValidationStatus.UntrustedRoot;
-        if (_limits.IsExceeded) status[0] |= ChainValidationStatus.LimitExceeded;
+        Candidate best = _best ?? Check(_longestIncompletePath.Length > 0 ? _longestIncompletePath : [.. _path]);
+        PathCertificate last = best.Path[^1];
+        if (!last.IsAnchor) best.Status[^1] |= ChainValidationStatus.UntrustedRoot;
+        if (_limits.IsExceeded) best.Status[0] |= ChainValidationStatus.LimitExceeded;
 
-        ChainElement[] elements = [.. path.Select((element, i) => new ChainElement(element.Certificate, status[i] | GetRevocationStatus(element)))];
+        ChainElement[] elements = [.. best.Path.Select((element, i) => new ChainElement(element.Certificate, best.Status[i], best.Revocation[i]))];
         return new ChainValidationResult(Array.AsReadOnly(elements), last.IsAnchor ? last.Certificate : null);
+    }
+
+    /// <summary>
+    /// Returns whether there is a valid path.
+    /// </summary>
+    /// <param name="certificate">The certificate at the start of the path.</param>
+    public bool HasValidPath(PathCertificate certificate)
+    {
+        if (certificate.IsAnchor) return ReferenceEquals(certificate, _anchor);
+
+        _path.Add(certificate);
+        Search();
+        return _best is { IsValid: true } && !_limits.IsExceeded;
     }
 
     // Returns true to stop, because the path is valid or a limit is exceeded.
@@ -66,14 +86,14 @@ internal sealed class PathSearch
         if (!_limits.TryUseStep()) return true;
 
         PathCertificate last = _path[^1];
-        if (last.IsAnchor) return ValidatePath();
+        if (last.IsAnchor) return CheckPath();
 
         bool hasIssuer = false;
         if (_path.Count < _options.MaxPathLength)
         {
-            foreach (PathCertificate issuer in GetIssuers(last.Certificate))
+            foreach (PathCertificate issuer in _certificates.GetIssuers(last.Certificate))
             {
-                if (_path.Exists(issuer.IsSameAs)) continue;
+                if (_path.Contains(issuer) || (issuer.IsAnchor && _anchor is not null && issuer != _anchor)) continue;
 
                 hasIssuer = true;
                 _path.Add(issuer);
@@ -86,74 +106,40 @@ internal sealed class PathSearch
         return false;
     }
 
-    private bool ValidatePath()
+    private bool CheckPath()
     {
-        ChainValidationStatus[] status = _validator.Validate(_path);
-        if (_bestStatus is null || CountProblems(status) < CountProblems(_bestStatus))
-        {
-            _bestPath = [.. _path];
-            _bestStatus = status;
-        }
-
-        return _limits.IsExceeded || Array.TrueForAll(status, static s => s == ChainValidationStatus.Valid);
+        Candidate candidate = Check([.. _path]);
+        if (_best is null || candidate.CountProblems() < _best.CountProblems()) _best = candidate;
+        return _limits.IsExceeded || candidate.IsValid;
     }
 
-    // A key identifier is a hint, so it only changes the order (RFC 5280 §4.2.1.1).
-    private IEnumerable<PathCertificate> GetIssuers(X509Certificate certificate)
+    private Candidate Check(PathCertificate[] path)
     {
-        if (certificate.Issuer.RelativeNames.Count == 0) return [];
-
-        ReadOnlyMemory<byte>? keyIdentifier = TryGet<X509AuthorityKeyIdentifierExtension>(certificate)?.KeyIdentifier;
-        return GetCertificates(_anchors).Concat(GetCertificates(_intermediates));
-
-        IEnumerable<PathCertificate> GetCertificates(Dictionary<X509Name, List<PathCertificate>> certificates) =>
-            certificates.TryGetValue(certificate.Issuer, out List<PathCertificate>? issuers) ? issuers.OrderBy(HasOtherKey) : [];
-
-        bool HasOtherKey(PathCertificate issuer) =>
-            keyIdentifier is { } expected
-                && TryGet<X509SubjectKeyIdentifierExtension>(issuer.Certificate) is { } actual
-                && !actual.SubjectKeyIdentifierBytes.Span.SequenceEqual(expected.Span);
+        ChainValidationStatus[] status = _validator.Validate(path);
+        return new Candidate(path, status, _revocation.CheckPath(path, status, isForCaller: _anchor is null));
     }
 
-    private ChainValidationStatus GetRevocationStatus(PathCertificate certificate) =>
-        _options.Revocation == RevocationRequirement.None || certificate.IsAnchor
-            ? ChainValidationStatus.Valid
-            : ChainValidationStatus.RevocationStatusUnknown;
-
-    // Below a wrong signature nothing is checked, so it is worse than any number of other problems.
-    private static int CountProblems(ChainValidationStatus[] status)
+    private sealed class Candidate(PathCertificate[] path, ChainValidationStatus[] status, RevocationInformation[] revocation)
     {
-        int count = 0;
-        foreach (ChainValidationStatus element in status)
+        public PathCertificate[] Path => path;
+
+        public ChainValidationStatus[] Status => status;
+
+        public RevocationInformation[] Revocation => revocation;
+
+        public bool IsValid => Array.TrueForAll(status, static s => s == ChainValidationStatus.Valid);
+
+        // Below a wrong signature nothing is checked, so it is worse than any number of other problems.
+        public int CountProblems()
         {
-            if ((element & ChainValidationStatus.InvalidSignature) != 0) return int.MaxValue;
-            for (int flags = (int)element; flags != 0; flags &= flags - 1) count++;
-        }
+            int count = 0;
+            foreach (ChainValidationStatus element in status)
+            {
+                if ((element & ChainValidationStatus.InvalidSignature) != 0) return int.MaxValue;
+                for (int flags = (int)element; flags != 0; flags &= flags - 1) count++;
+            }
 
-        return count;
-    }
-
-    private static void Add(Dictionary<X509Name, List<PathCertificate>> certificates, PathCertificate certificate)
-    {
-        if (Find(certificates, certificate) is not null) return;
-
-        X509Name subject = certificate.Certificate.Subject;
-        if (!certificates.TryGetValue(subject, out List<PathCertificate>? list)) certificates.Add(subject, list = []);
-        list.Add(certificate);
-    }
-
-    private static PathCertificate? Find(Dictionary<X509Name, List<PathCertificate>> certificates, PathCertificate certificate) =>
-        certificates.TryGetValue(certificate.Certificate.Subject, out List<PathCertificate>? list) ? list.Find(certificate.IsSameAs) : null;
-
-    private static T? TryGet<T>(X509Certificate certificate) where T : X509Extension
-    {
-        try
-        {
-            return certificate.Extensions.Get<T>();
-        }
-        catch (CryptographicException)
-        {
-            return null;
+            return count;
         }
     }
 }

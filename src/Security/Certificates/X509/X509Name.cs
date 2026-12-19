@@ -241,6 +241,28 @@ public sealed class X509Name : IEquatable<X509Name>
         return true;
     }
 
+    /// <summary>
+    /// Creates a name with one more relative name.
+    /// </summary>
+    /// <param name="relativeName">The attributes of the relative name.</param>
+    internal X509Name Append(IReadOnlyList<X509NameAttribute> relativeName)
+    {
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
+        using (writer.PushSequence())
+        {
+            foreach (IReadOnlyList<X509NameAttribute> attributes in (IEnumerable<IReadOnlyList<X509NameAttribute>>)[.. RelativeNames, relativeName])
+            {
+                using (writer.PushSetOf())
+                {
+                    foreach (X509NameAttribute attribute in attributes) attribute.WriteTo(writer);
+                }
+            }
+        }
+
+        return ParseDer(new AsnReader(writer.Encode(), AsnEncodingRules.DER));
+    }
+
     // The order in a SET OF depends on the string types, so it does not tell whether two sets are equal.
     private static bool AreEqual(IReadOnlyList<X509NameAttribute> x, IReadOnlyList<X509NameAttribute> y)
     {

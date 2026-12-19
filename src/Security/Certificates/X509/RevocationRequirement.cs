@@ -11,6 +11,10 @@ public enum RevocationRequirement
     /// <summary>The status of every certificate below the trust anchor must be known.</summary>
     Required,
 
+    /// <summary>Only a certificate that is known to be revoked is rejected.</summary>
+    /// <remarks>An attacker who can hold back the revocation information can use a revoked certificate.</remarks>
+    WhenKnown,
+
     /// <summary>Nothing is checked.</summary>
     None
 }

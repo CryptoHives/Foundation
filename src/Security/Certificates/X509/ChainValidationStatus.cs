@@ -60,5 +60,8 @@ public enum ChainValidationStatus
     WeakAlgorithm = 1 << 14,
 
     /// <summary>There was too much to check, so the search stopped without a valid path.</summary>
-    LimitExceeded = 1 << 15
+    LimitExceeded = 1 << 15,
+
+    /// <summary>The certificate says that there is no revocation information, but is a CA or has an address for it.</summary>
+    InvalidRevocationInformation = 1 << 16
 }

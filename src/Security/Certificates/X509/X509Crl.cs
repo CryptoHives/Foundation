@@ -164,14 +164,29 @@ public sealed class X509Crl
     {
         if (issuer is null) throw new ArgumentNullException(nameof(issuer));
 
-        DateTimeOffset now = time ?? DateTimeOffset.UtcNow;
+        CrlVerificationStatus status = VerifyContent(issuer, time ?? DateTimeOffset.UtcNow, TimeSpan.Zero);
+        return VerifySignature(issuer) ? status : status | CrlVerificationStatus.InvalidSignature;
+    }
+
+    /// <summary>
+    /// Gets the hash algorithm of the signature, or <c>null</c> if it is part of the algorithm or not supported.
+    /// </summary>
+    internal HashAlgorithmName? SignatureHashAlgorithm => CertificateSignatureAlgorithm.TryDecode(_signedData.EncodedAlgorithm)?.HashAlgorithm;
+
+    /// <summary>
+    /// Checks everything but the signature.
+    /// </summary>
+    /// <param name="issuer">The certificate of the issuer.</param>
+    /// <param name="time">The time at which the CRL is used.</param>
+    /// <param name="clockTolerance">How much the clocks may differ.</param>
+    internal CrlVerificationStatus VerifyContent(X509Certificate issuer, DateTimeOffset time, TimeSpan clockTolerance)
+    {
         var status = CrlVerificationStatus.Valid;
-        AddIf(!VerifySignature(issuer), CrlVerificationStatus.InvalidSignature);
         AddIf(!Issuer.Equals(issuer.Subject), CrlVerificationStatus.IssuerMismatch);
         AddIf(!AllowsSigningCrls(issuer), CrlVerificationStatus.IssuerCannotSignCrls);
         AddIf(!HasKeyOf(issuer), CrlVerificationStatus.AuthorityKeyMismatch);
-        AddIf(now < ThisUpdate, CrlVerificationStatus.NotYetValid);
-        AddIf(now > NextUpdate, CrlVerificationStatus.Expired);
+        AddIf(ThisUpdate - time > clockTolerance, CrlVerificationStatus.NotYetValid);
+        AddIf(time - NextUpdate > clockTolerance, CrlVerificationStatus.Expired);
         AddIf(NextUpdate is null, CrlVerificationStatus.NoNextUpdate);
         AddIf(
             _hasUnknownCriticalEntryExtension || Extensions.Any(e => e.Critical && !CrlExtensionRules.IsProcessed(e)),
@@ -195,7 +210,7 @@ public sealed class X509Crl
     {
         if (certificate is null) throw new ArgumentNullException(nameof(certificate));
 
-        CertificateRevocationStatus status = Find(certificate, out _);
+        CertificateRevocationStatus status = Find(certificate).ToStatus();
         return BaseNumber is not null && status.State == CertificateRevocationState.NotRevoked ? default : status;
     }
 
@@ -216,14 +231,39 @@ public sealed class X509Crl
         if (BaseNumber is not null || delta.BaseNumber is null)
             throw new ArgumentException("A complete CRL can only be combined with a delta CRL.", nameof(delta));
 
-        CertificateRevocationStatus status = GetStatus(certificate);
-        if (!CanBeUpdatedBy(delta)) return status.State == CertificateRevocationState.Revoked ? status : default;
-        if (delta.Number <= Number) return status;
+        bool fits = CanBeUpdatedBy(delta);
+        CertificateRevocationStatus status = Find(certificate, fits ? delta : null).ToStatus();
+        return fits || status.State == CertificateRevocationState.Revoked ? status : default;
+    }
 
-        CertificateRevocationStatus change = delta.Find(certificate, out bool isRemoved);
-        if (change.State == CertificateRevocationState.Revoked || isRemoved) return change;
+    /// <summary>
+    /// Returns whether a delta CRL can be used with this complete CRL (RFC 5280 section 5.2.4).
+    /// </summary>
+    /// <param name="delta">The other CRL.</param>
+    /// <returns><c>true</c> if it can, also if this CRL is newer. <c>false</c> if the other is not a delta CRL.</returns>
+    internal bool CanBeUpdatedBy(X509Crl delta) =>
+        Number >= delta.BaseNumber
+        && delta.Number is not null
+        && Issuer.Equals(delta.Issuer)
+        && HasSameValue(_issuingDistributionPoint, delta._issuingDistributionPoint)
+        && HasSameValue(
+            Extensions.GetExtension(X509AuthorityKeyIdentifierExtension.ExtensionOid),
+            delta.Extensions.GetExtension(X509AuthorityKeyIdentifierExtension.ExtensionOid));
 
-        return status.State == CertificateRevocationState.Revoked || change.State == CertificateRevocationState.NotRevoked ? status : change;
+    /// <summary>
+    /// Looks up a certificate.
+    /// </summary>
+    /// <param name="certificate">The certificate.</param>
+    /// <param name="delta">A delta CRL that can be used with this one, or <c>null</c>.</param>
+    internal CrlLookup Find(X509Certificate certificate, X509Crl? delta = null)
+    {
+        CrlLookup found = FindEntry(certificate);
+        if (delta is null || delta.Number <= Number) return found;
+
+        CrlLookup change = delta.FindEntry(certificate);
+        if (change.Entry is not null || change.IsRemoved) return change;
+
+        return found.Entry is not null ? found : new CrlLookup(null, found.Reasons & change.Reasons);
     }
 
     private static bool AllowsSigningCrls(X509Certificate issuer)
@@ -258,39 +298,29 @@ public sealed class X509Crl
         }
     }
 
-    // RFC 5280 section 5.2.4, except that the delta CRL can be older.
-    private bool CanBeUpdatedBy(X509Crl delta) =>
-        Number >= delta.BaseNumber
-        && delta.Number is not null
-        && Issuer.Equals(delta.Issuer)
-        && HasSameValue(_issuingDistributionPoint, delta._issuingDistributionPoint)
-        && HasSameValue(
-            Extensions.GetExtension(X509AuthorityKeyIdentifierExtension.ExtensionOid),
-            delta.Extensions.GetExtension(X509AuthorityKeyIdentifierExtension.ExtensionOid));
-
     private static bool HasSameValue(X509Extension? x, X509Extension? y) =>
         x is null || y is null ? x is null && y is null : x.RawDataMemory.Span.SequenceEqual(y.RawDataMemory.Span);
 
-    private CertificateRevocationStatus Find(X509Certificate certificate, out bool isRemoved)
+    private CrlLookup FindEntry(X509Certificate certificate)
     {
-        isRemoved = false;
-        if (!CrlCoverage.Covers(this, _issuingDistributionPoint, certificate, out bool isComplete)) return default;
+        if (!CrlCoverage.Covers(this, _issuingDistributionPoint, certificate, out CrlReasons reasons)) return default;
 
+        bool isRemoved = false;
         _index ??= new CrlEntryIndex(RevokedCertificates);
         foreach (X509CrlEntry entry in _index.Find(certificate.SerialNumber))
         {
             if (entry.CertificateIssuer.Any(name => certificate.Issuer.Equals(name.DirectoryName)))
             {
-                if (entry.Reason != X509RevocationReason.RemoveFromCrl) return new(CertificateRevocationState.Revoked, entry);
+                if (entry.Reason != X509RevocationReason.RemoveFromCrl) return new CrlLookup(entry, reasons);
                 isRemoved = true;
             }
             else if (!entry.CertificateIssuer.Any(name => name.DirectoryName is not null))
             {
                 // The other kinds of names do not tell which certificate it is.
-                isComplete = false;
+                reasons = CrlReasons.None;
             }
         }
 
-        return isComplete ? new(CertificateRevocationState.NotRevoked) : default;
+        return new CrlLookup(null, reasons, isRemoved);
     }
 }

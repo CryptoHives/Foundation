@@ -3,6 +3,7 @@
 
 namespace Cryptography.Tests.Asymmetric.X509;
 
+using CryptoHives.Foundation.Security.Certificates;
 using CryptoHives.Foundation.Security.Certificates.X509;
 using NUnit.Framework;
 using System;
@@ -10,6 +11,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using BC = Org.BouncyCastle;
+using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -111,6 +113,9 @@ public sealed class ChainValidationTests : IDisposable
         yield return new() { Name = "Excluded CA", Root = [_ca, ExcludeSubject("CN=CA")], Expected = [0, ChainValidationStatus.NameConstraintViolation, 0], IsDifferentFromBouncyCastle = true };
     }
 
+    /// <summary>Gets the names of all kinds of keys, also of those that cannot sign.</summary>
+    public static IEnumerable<string> SubjectKeys() => [.. TestKey.Names, "X25519", "X448", "ML-KEM"];
+
     /// <summary>Gets the orders of three certificates.</summary>
     public static IEnumerable<int[]> Orders() => [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
@@ -129,6 +134,18 @@ public sealed class ChainValidationTests : IDisposable
         Assert.That(result.IsValid, Is.True);
         Assert.That(result.Elements.Select(e => e.Certificate), Is.EqualTo(new[] { leaf, ca.Certificate, root.Certificate }));
         Assert.That(result.TrustAnchor, Is.SameAs(root.Certificate));
+    }
+
+    [Test]
+    public void KeysCanBeMixed(
+        [ValueSource(typeof(TestKey), nameof(TestKey.Names))] string issuerKey,
+        [ValueSource(nameof(SubjectKeys))] string subjectKey)
+    {
+        CertificateWithKey root = CreateAuthority("CN=Root", null, key: CreateKey(issuerKey));
+        X509Certificate leaf = X509CertificateBuilder.ForSubject("CN=leaf").ValidBetween(_now.AddDays(-1), _now.AddDays(1))
+            .WithKey(CreatePublicKey(subjectKey)).IssueFrom(root);
+
+        Assert.That(Validate(X509CertificateParser.ParseDer(leaf.RawDer.Span), Options([root])).IsValid, Is.True);
     }
 
     [TestCaseSource(nameof(Scenarios))]
@@ -533,6 +550,25 @@ public sealed class ChainValidationTests : IDisposable
         options.Intermediates = [ca.Certificate];
         options.Revocation = RevocationRequirement.None;
         return (leaf, options);
+    }
+
+    private CertificatePublicKey CreatePublicKey(string name)
+    {
+        switch (name)
+        {
+            case "X25519":
+                return CertificatePublicKey.Create(KnownOids.X25519, default, [9, .. new byte[31]]);
+            case "X448":
+                return CertificatePublicKey.Create(KnownOids.X448, default, [5, .. new byte[55]]);
+            case "ML-KEM":
+                using (var key = Kem.MLKem.GenerateKey(Kem.MLKemAlgorithm.MLKem512))
+                {
+                    return CertificatePublicKey.FromSubjectPublicKeyInfo(key.ExportSubjectPublicKeyInfo());
+                }
+
+            default:
+                return CreateKey(name).PublicKey;
+        }
     }
 
     private CertificateKey CreateKey(string name)

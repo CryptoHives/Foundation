@@ -406,15 +406,40 @@ public sealed class OcspResponse
     {
         if (certId is null) throw new ArgumentNullException(nameof(certId));
         if (issuer is null) throw new ArgumentNullException(nameof(issuer));
+        return VerifySingle(certId, FindResponse(certId), issuer, options ?? new OcspVerificationOptions(), limits: null, out _);
+    }
+
+    /// <summary>
+    /// Gets the hash algorithm of the signature, or <c>null</c> if it is part of the algorithm or not supported.
+    /// </summary>
+    internal HashAlgorithmName? SignatureHashAlgorithm =>
+        _signedData is { } signedData ? CertificateSignatureAlgorithm.TryDecode(signedData.EncodedAlgorithm)?.HashAlgorithm : null;
+
+    /// <summary>
+    /// Checks whether a single response can be used.
+    /// </summary>
+    /// <param name="certId">The certificate identifier that was asked for.</param>
+    /// <param name="response">The single response, or <c>null</c> if there is none.</param>
+    /// <param name="issuer">The certificate of the CA.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="limits">The limits for signatures, or <c>null</c> for none.</param>
+    /// <param name="signer">The certificate of the signer, or <c>null</c> if none was found.</param>
+    internal OcspVerificationStatus VerifySingle(
+        OcspCertId certId,
+        OcspSingleResponse? response,
+        X509Certificate issuer,
+        OcspVerificationOptions options,
+        ValidationLimits? limits,
+        out X509Certificate? signer)
+    {
+        signer = null;
         if (_signedData is null) return OcspVerificationStatus.NotSuccessful;
 
-        options ??= new OcspVerificationOptions();
         DateTimeOffset now = options.Time ?? DateTimeOffset.UtcNow;
-        OcspVerificationStatus status = CheckSignature(issuer, options.TrustedResponders, now);
+        OcspVerificationStatus status = CheckSignature(issuer, options, now, limits, out signer);
         AddIf(!certId.MatchesIssuer(issuer), OcspVerificationStatus.IssuerMismatch);
         AddIf(!HasExpectedNonce(options.Nonce), OcspVerificationStatus.NonceMismatch);
 
-        OcspSingleResponse? response = FindResponse(certId);
         AddIf(response is null, OcspVerificationStatus.NoResponse);
         if (response is not null)
         {
@@ -451,7 +476,7 @@ public sealed class OcspResponse
     {
         if (issuerCert is null) throw new ArgumentNullException(nameof(issuerCert));
 
-        return _signedData is not null && CheckSignature(issuerCert, [], time ?? DateTimeOffset.UtcNow) == OcspVerificationStatus.Valid;
+        return _signedData is not null && CheckSignature(issuerCert, new OcspVerificationOptions(), time ?? DateTimeOffset.UtcNow, limits: null, out _) == OcspVerificationStatus.Valid;
     }
 
     internal static byte[] HashKey(CertificatePublicKey key) => CryptoHelper.HashData(HashAlgorithmName.SHA1, key.KeyBits.Span);
@@ -510,13 +535,16 @@ public sealed class OcspResponse
         return new OcspResponse(data, basicResponse);
     }
 
-    private static bool IsAuthorizedResponder(X509Certificate cert, X509Certificate issuerCert, DateTimeOffset time) =>
-        IsValidAt(cert, time)
+    private static bool IsAuthorizedResponder(
+        X509Certificate cert, X509Certificate issuerCert, OcspVerificationOptions options, DateTimeOffset time, ValidationLimits? limits) =>
+        IsValidAt(cert, options, time)
             && cert.Issuer.Equals(issuerCert.Subject)
             && HasResponderExtensions(cert.Extensions)
+            && limits?.TryUseSignature() is not false
             && cert.VerifySignature(issuerCert);
 
-    private static bool IsValidAt(X509Certificate cert, DateTimeOffset time) => time >= cert.NotBefore && time <= cert.NotAfter;
+    private static bool IsValidAt(X509Certificate cert, OcspVerificationOptions options, DateTimeOffset time) =>
+        cert.NotBefore - time <= options.ClockTolerance && time - cert.NotAfter <= options.ClockTolerance;
 
     private static bool HasResponderExtensions(X509ExtensionCollection extensions)
     {
@@ -541,31 +569,40 @@ public sealed class OcspResponse
         }
     }
 
-    private OcspVerificationStatus CheckSignature(X509Certificate issuer, IReadOnlyList<X509Certificate> trustedResponders, DateTimeOffset time)
+    private OcspVerificationStatus CheckSignature(
+        X509Certificate issuer, OcspVerificationOptions options, DateTimeOffset time, ValidationLimits? limits, out X509Certificate? signer)
     {
         var status = OcspVerificationStatus.UnauthorizedResponder;
-        foreach (X509Certificate signer in GetAllowedSigners(issuer, trustedResponders, time))
+        foreach (X509Certificate candidate in GetAllowedSigners(issuer, options, time, limits))
         {
-            if (_signedData!.Value.Verify(signer.TryGetPublicKey())) return OcspVerificationStatus.Valid;
+            if (limits?.TryUseSignature() is false) break;
+
+            if (_signedData!.Value.Verify(candidate.TryGetPublicKey()))
+            {
+                signer = candidate;
+                return OcspVerificationStatus.Valid;
+            }
+
             status = OcspVerificationStatus.InvalidSignature;
         }
 
+        signer = null;
         return status;
     }
 
     private IEnumerable<X509Certificate> GetAllowedSigners(
-        X509Certificate issuer, IReadOnlyList<X509Certificate> trustedResponders, DateTimeOffset time)
+        X509Certificate issuer, OcspVerificationOptions options, DateTimeOffset time, ValidationLimits? limits)
     {
         if (IsResponder(issuer)) yield return issuer;
 
-        foreach (X509Certificate trusted in trustedResponders)
+        foreach (X509Certificate trusted in options.TrustedResponders)
         {
-            if (IsResponder(trusted) && IsValidAt(trusted, time)) yield return trusted;
+            if (IsResponder(trusted) && IsValidAt(trusted, options, time)) yield return trusted;
         }
 
         foreach (X509Certificate embedded in ResponderCerts ?? [])
         {
-            if (IsResponder(embedded) && IsAuthorizedResponder(embedded, issuer, time)) yield return embedded;
+            if (IsResponder(embedded) && IsAuthorizedResponder(embedded, issuer, options, time, limits)) yield return embedded;
         }
     }
 

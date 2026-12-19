@@ -12,16 +12,19 @@ using System.Security.Cryptography;
 /// </summary>
 internal static class CrlCoverage
 {
+    /// <summary>All reasons, without the bit that is not used.</summary>
+    public const CrlReasons AllReasons = (CrlReasons)((int)CrlReasons.AaCompromise * 2 - 1) & ~CrlReasons.Unused;
+
     /// <summary>
     /// Returns whether a CRL covers a certificate.
     /// </summary>
     /// <param name="crl">The CRL.</param>
     /// <param name="issuingPoint">The issuing distribution point of the CRL.</param>
     /// <param name="certificate">The certificate.</param>
-    /// <param name="isComplete">Whether the CRL covers all reasons for a revocation.</param>
-    public static bool Covers(X509Crl crl, X509IssuingDistributionPointExtension? issuingPoint, X509Certificate certificate, out bool isComplete)
+    /// <param name="reasons">The reasons for which the CRL would list the certificate.</param>
+    public static bool Covers(X509Crl crl, X509IssuingDistributionPointExtension? issuingPoint, X509Certificate certificate, out CrlReasons reasons)
     {
-        isComplete = false;
+        reasons = CrlReasons.None;
         List<X509DistributionPoint> points;
         try
         {
@@ -34,8 +37,29 @@ internal static class CrlCoverage
             return false;
         }
 
-        isComplete = issuingPoint?.OnlySomeReasons is null && points.Any(point => point.Reasons is null);
+        foreach (X509DistributionPoint point in points) reasons |= point.Reasons ?? AllReasons;
+        reasons &= (issuingPoint?.OnlySomeReasons ?? AllReasons) & AllReasons;
         return points.Count > 0;
+    }
+
+    /// <summary>
+    /// Gets the names of all who may issue a CRL for a certificate.
+    /// </summary>
+    /// <param name="certificate">The certificate.</param>
+    public static IEnumerable<X509Name> GetIssuers(X509Certificate certificate)
+    {
+        IEnumerable<X509Name> issuers = [certificate.Issuer];
+        try
+        {
+            if (certificate.Extensions.Get<X509CrlDistributionPointsExtension>() is { } points)
+                issuers = issuers.Concat(points.DistributionPoints.SelectMany(point => point.CrlIssuer).Select(name => name.DirectoryName).OfType<X509Name>());
+        }
+        catch (CryptographicException)
+        {
+            // No CRL covers such a certificate.
+        }
+
+        return issuers.Distinct();
     }
 
     private static List<X509DistributionPoint> GetPoints(
@@ -51,17 +75,26 @@ internal static class CrlCoverage
 
         // The CRL of the issuer itself needs no distribution point in the certificate.
         if (isOwnIssuer) points = points.Concat([new X509DistributionPoint([crlIssuer])]);
-        return points.Where(point => HasSameName(issuingPoint, point)).ToList();
+        return points.Where(point => HasSameName(crl, issuingPoint, point)).ToList();
     }
 
-    // Names relative to the issuer never match, so that the status stays unknown.
-    private static bool HasSameName(X509IssuingDistributionPointExtension? issuingPoint, X509DistributionPoint point)
+    private static bool HasSameName(X509Crl crl, X509IssuingDistributionPointExtension? issuingPoint, X509DistributionPoint point)
     {
         if (issuingPoint is null || (issuingPoint.FullName.Count == 0 && issuingPoint.RelativeName.Count == 0)) return true;
 
-        bool hasName = point.FullName.Count > 0 || point.RelativeName.Count > 0;
-        return issuingPoint.FullName.Intersect(hasName ? point.FullName : point.CrlIssuer).Any();
+        // A relative name is not allowed if the CRL has several issuers (RFC 5280 section 4.2.1.13).
+        if (point.RelativeName.Count > 0 && point.CrlIssuer.Count > 1) return false;
+
+        IReadOnlyList<X509GeneralName> pointNames = GetFullName(crl, point.FullName, point.RelativeName);
+        return GetFullName(crl, issuingPoint.FullName, issuingPoint.RelativeName)
+            .Intersect(pointNames.Count > 0 ? pointNames : point.CrlIssuer)
+            .Any();
     }
+
+    // Only points for the issuer of the CRL get here, so both kinds are relative to its name.
+    private static IReadOnlyList<X509GeneralName> GetFullName(
+        X509Crl crl, IReadOnlyList<X509GeneralName> fullName, IReadOnlyList<X509NameAttribute> relativeName) =>
+        relativeName.Count == 0 ? fullName : [X509GeneralName.FromDirectoryName(crl.Issuer.Append(relativeName))];
 
     private static bool IsInScope(X509CrlScope scope, X509Certificate certificate)
     {

@@ -918,8 +918,8 @@ For chain validation (section 15):
   extension, or OCSP no check on a responder (RFC 9608 §4).
 - A certificate that has the extension but is a CA, or also has CRL or OCSP addresses, is invalid (RFC 9608
   §3).
-- A policy lets the caller skip revocation below a total lifetime they choose. It is off by default and the
-  library has no built-in limit, because such limits change.
+- An option lets the caller accept an unknown status up to a total lifetime they choose. It is off by default and the
+  library has no built-in limit, because such limits change. A certificate that is known to be revoked is still rejected.
 - Missing revocation information is reported as "unknown", never as "not revoked".
 - The time to check against is a parameter. A clock tolerance can be set and is zero by default; with
   certificates that live for hours, a fixed tolerance would be a large part of their life.
@@ -1111,7 +1111,7 @@ The options can only be created with a purpose, so that forgetting the purpose o
 | `Revocation` | `Required` | `Required`: an unknown status is an error. `WhenKnown`: only a revoked certificate is. `None`: no check |
 | `Crls`, `OcspResponses` | Empty | The revocation information. Delta CRLs are in the same list |
 | `TrustedResponders` | Empty | As in `OcspVerificationOptions` |
-| `MaxLifetimeWithoutRevocation` | `null` | Skips the revocation check for end entities with a shorter lifetime (section 12) |
+| `MaxLifetimeWithoutRevocation` | `null` | An unknown status is no error for an end entity with at most this lifetime (section 12). A known revocation is |
 | `AllowLegacyAlgorithms` | `false` | Accepts signatures with SHA-1 and RSA keys from 1024 to 2047 bits, for older devices |
 | `MaxPathLength` | 10 | The number of certificates, with the anchor |
 | `AcceptedPolicies` | `null` | The policies of which one must be valid, or `null` for any. `null` does not require a policy |
@@ -1234,21 +1234,29 @@ not to a self-issued one, unless it is the leaf.
 
 Every certificate of the path except the anchor is checked, RFC 5280 §6.3.3:
 
-- A CRL is used only if `Verify` finds no problem, at the same time and with the same clock tolerance as the path.
+- A CRL is used only if `Verify` finds no problem, at the same time and with the same clock tolerance as the path. The rules
+  for legacy algorithms also apply to the signatures of CRLs and OCSP responses and to the keys of their signers.
+- Nothing is checked below a wrong signature, without a trust anchor, or below a revoked CA. The status there is unknown.
 - The signer of a CRL is the certificate that issued the one in question, another certificate of the same CA, for example
   after it changed its key, or the issuer of an indirect CRL. The last two need their own valid path to the **same** anchor,
   from the same certificates, and their own revocation check.
 - CRLs that each cover only some reasons are combined. The certificate is not revoked only if all reasons are covered.
   `GetStatus` alone answers "unknown" in this case.
-- A delta CRL is combined with its base.
+- A delta CRL is combined with every complete CRL that it fits, the newest one first. If it fits none, a revocation in it
+  still counts.
+- A distribution point name relative to the CRL issuer is compared as a full name.
 - An OCSP response is used only if `Verify` finds no problem. The certificate of a delegated responder must have
-  the no check extension, or a CRL must say that it is not revoked. Otherwise the response does not count.
+  the no check extension, or another CRL or response must say that it is not revoked. Otherwise the response does not count.
+- With `WhenKnown`, an unknown status of the signer of a CRL or a response is accepted too, but not a revoked one.
 - "Revoked" from any usable source wins. On hold is revoked. "Not revoked" needs at least one usable source.
 - A revocation also counts if `Time` is before its date. The date is in the result, for callers that check old
   signatures with a trusted time stamp.
-- Checking the signer of a CRL or a response must not lead to a loop. If its status depends on itself, it is unknown.
+- Checking the signer of a CRL or a response must not lead to a loop. If its status depends on itself, it is unknown. This is stricter than PKITS 4.14.30, where the only CRL
+  about a CRL issuer is its own: a stolen key could otherwise vouch for itself.
 - `InvalidRevocationInformation` is set for a certificate with the "no revocation available" extension that is a CA, or
   that also has CRL or OCSP addresses.
+- A malformed distribution point sets `MalformedExtension`, as a revocation could be overlooked.
+- With `None`, none of this is checked.
 
 Section 12 has the rules for certificates without revocation information. They set no flag and show the state "unknown".
 
@@ -1262,6 +1270,24 @@ These steps follow those of section 13:
     so no version accepts more than it has checked.
 16. **Revocation:** CRLs and OCSP.
 17. **Policies:** RFC 9618. Until then, a certificate with a critical policy extension that is not processed is rejected.
+
+The last steps add what is still missing. They do not depend on each other, except that step 22 comes last:
+
+18. **Older PEM private keys:** read `RSA PRIVATE KEY` (RFC 8017 Appendix A.1.2) and `EC PRIVATE KEY` (RFC 5915 §4). Encrypted
+    files with a `DEK-Info` header are rejected, as their key derivation is weak. New files always use PKCS#8.
+19. **X25519 and X448 keys:** the managed code exists, but is internal, and private keys cannot be stored.
+    - Public types in the Cryptography package generate a key, import and export it, and derive the shared secret. They follow
+      the shape of `MLKem`, with spans and without returning a secret as a `string`.
+    - Before the code is public, review it: constant time, rejecting an all-zero shared secret (RFC 7748 §6), erasing
+      secrets, and the vectors of RFC 7748 §5.2 and §6.
+    - `CertificateKey.Create` accepts them, with PKCS#8 (RFC 8410 §7), PEM and PFX. `CanSign` is false, as for ML-KEM.
+20. **PBMAC1 for PFX files:** RFC 9579. Reading accepts it, with a limit for the iterations as for the existing MAC. Writing
+    it is an option, as older software cannot read it.
+21. **Rules for public TLS certificates:** `CertificatePolicyCheck.ForPublicTls` checks a certificate against the Baseline
+    Requirements, separately from the validation. The limits that change by date depend on the date of issue. The current
+    text has to be read first, see section 14.
+22. **Interoperability layer:** the parts of the .NET API that the other steps left out, on top of this package (section 1).
+    It also maps `ChainValidationStatus` to `X509ChainStatusFlags`. The list of members is agreed with the user first.
 
 ### Tests
 
@@ -1279,12 +1305,12 @@ These steps follow those of section 13:
   skipped with a message, but in CI they fail.
 - Nearly all PKITS files use RSA 2048 with SHA-256 and end on 2030-12-31, so the tests set `Time`. The few tests with
   DSA cannot pass, as DSA is not supported; for them the test expects `InvalidSignature`. Two certificates cannot be parsed,
-  because their wrong signature does not consist of whole bytes.
+  because their wrong signature does not consist of whole bytes. The same is true for one CRL.
 
 ### Out of scope
 
 Downloading, the certificate stores of the system, Certificate Transparency, and the rules for public TLS certificates,
-such as the maximum lifetime (`CertificatePolicyCheck.ForPublicTls`, optional).
+such as the maximum lifetime (step 21 checks them separately).
 
 ### Decisions
 

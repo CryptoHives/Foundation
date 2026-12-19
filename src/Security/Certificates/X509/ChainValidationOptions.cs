@@ -71,14 +71,57 @@ public sealed class ChainValidationOptions
     /// <summary>
     /// Gets or sets whether the revocation status must be known. The default is <see cref="RevocationRequirement.Required"/>.
     /// </summary>
-    /// <remarks>Revocation is not checked yet, so a certificate is only valid with <see cref="RevocationRequirement.None"/>.</remarks>
+    /// <remarks>Nothing is downloaded, so this needs <see cref="Crls"/> or <see cref="OcspResponses"/>.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not defined.</exception>
     public RevocationRequirement Revocation
     {
         get;
-        set => field = value is RevocationRequirement.Required or RevocationRequirement.None
+        set => field = value is RevocationRequirement.Required or RevocationRequirement.WhenKnown or RevocationRequirement.None
             ? value
             : throw new ArgumentOutOfRangeException(nameof(value));
+    }
+
+    /// <summary>
+    /// Gets or sets the CRLs, in any order. Delta CRLs are used together with the complete ones.
+    /// </summary>
+    /// <remarks>A CRL is ignored if it is not valid, or if its issuer has no valid path to the same trust anchor.</remarks>
+    /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
+    public IReadOnlyList<X509Crl> Crls
+    {
+        get;
+        set => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = [];
+
+    /// <summary>
+    /// Gets or sets the OCSP responses, such as the one that a TLS server has sent.
+    /// </summary>
+    /// <remarks>A response is ignored if it is not valid. A nonce is not checked, use <see cref="OcspResponse.Verify"/> for it.</remarks>
+    /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
+    public IReadOnlyList<OcspResponse> OcspResponses
+    {
+        get;
+        set => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = [];
+
+    /// <summary>
+    /// Gets or sets the certificates of OCSP responders that are trusted although the CA has not authorized them.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
+    public IReadOnlyList<X509Certificate> TrustedResponders
+    {
+        get;
+        set => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = [];
+
+    /// <summary>
+    /// Gets or sets the highest lifetime with which an end entity needs no revocation status, or <c>null</c> if all need it.
+    /// </summary>
+    /// <remarks>The lifetime is the whole time from the start to the end. If the certificate is known to be revoked, it is still rejected.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public TimeSpan? MaxLifetimeWithoutRevocation
+    {
+        get;
+        set => field = value is null || value >= TimeSpan.Zero ? value : throw new ArgumentOutOfRangeException(nameof(value));
     }
 
     /// <summary>

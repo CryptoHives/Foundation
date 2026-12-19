@@ -23,13 +23,14 @@ internal sealed class PathCertificate
         X509CrlDistributionPointsExtension.ExtensionOid
     ];
 
-    private readonly Dictionary<CertificatePublicKey, bool> _signatures = [];
+    private readonly SignatureCache _signatures;
     private readonly Lazy<DecodedExtensions> _extensions;
 
     public PathCertificate(X509Certificate certificate, bool isAnchor = false)
     {
         Certificate = certificate;
         IsAnchor = isAnchor;
+        _signatures = new SignatureCache(certificate.VerifySignature);
         _extensions = new(() => new DecodedExtensions(certificate.Extensions));
     }
 
@@ -62,16 +63,7 @@ internal sealed class PathCertificate
     /// </summary>
     /// <param name="issuer">The issuer.</param>
     /// <param name="limits">The limits. The result has no meaning if they are exceeded.</param>
-    public bool IsSignedBy(PathCertificate issuer, ValidationLimits limits)
-    {
-        if (issuer.Certificate.TryGetPublicKey() is not { } key) return false;
-        if (_signatures.TryGetValue(key, out bool isValid)) return isValid;
-        if (!limits.TryUseSignature()) return false;
-
-        isValid = Certificate.VerifySignature(key);
-        _signatures.Add(key, isValid);
-        return isValid;
-    }
+    public bool IsSignedBy(PathCertificate issuer, ValidationLimits limits) => _signatures.IsSignedBy(issuer.Certificate, limits);
 
     private sealed class DecodedExtensions
     {

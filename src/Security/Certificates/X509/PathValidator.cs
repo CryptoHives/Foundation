@@ -17,12 +17,23 @@ internal sealed class PathValidator
     private readonly ChainValidationOptions _options;
     private readonly ValidationLimits _limits;
     private readonly DateTimeOffset _time;
+    private readonly string? _purpose;
+    private readonly string? _hostname;
 
-    public PathValidator(ChainValidationOptions options, ValidationLimits limits)
+    /// <summary>
+    /// Creates a validator.
+    /// </summary>
+    /// <param name="options">The options.</param>
+    /// <param name="limits">The limits of the validation.</param>
+    /// <param name="time">The time at which the certificates are used.</param>
+    /// <param name="checksPurpose">Whether the purpose and the host name of the options apply.</param>
+    public PathValidator(ChainValidationOptions options, ValidationLimits limits, DateTimeOffset time, bool checksPurpose = true)
     {
         _options = options;
         _limits = limits;
-        _time = options.Time ?? DateTimeOffset.UtcNow;
+        _time = time;
+        _purpose = checksPurpose ? options.Purpose : null;
+        _hostname = checksPurpose ? options.Hostname : null;
     }
 
     /// <summary>
@@ -75,6 +86,24 @@ internal sealed class PathValidator
         return status;
     }
 
+    /// <summary>
+    /// Returns whether a key can be used to verify signatures.
+    /// </summary>
+    /// <param name="key">The key, or <c>null</c> if it is not supported.</param>
+    /// <param name="allowLegacy">Whether legacy algorithms are allowed.</param>
+    public static bool IsStrong(CertificatePublicKey? key, bool allowLegacy) =>
+        key is not null
+            && (key.Algorithm != CertificateKeyAlgorithm.Rsa
+                || key.KeySizeBits >= (allowLegacy ? CertificatePublicKey.MinLegacyRsaSigningBits : CertificatePublicKey.MinRsaSigningBits));
+
+    /// <summary>
+    /// Returns whether the hash algorithm of a signature can be used.
+    /// </summary>
+    /// <param name="hashAlgorithm">The hash algorithm, or <c>null</c> if the signature algorithm has no choice.</param>
+    /// <param name="allowLegacy">Whether legacy algorithms are allowed.</param>
+    public static bool IsStrong(HashAlgorithmName? hashAlgorithm, bool allowLegacy) =>
+        allowLegacy || hashAlgorithm != HashAlgorithmName.SHA1;
+
     private ChainValidationStatus GetStatus(PathCertificate certificate, bool isLast)
     {
         ChainValidationStatus status = certificate.ExtensionStatus;
@@ -82,15 +111,10 @@ internal sealed class PathValidator
         if (content.NotBefore - _time > _options.ClockTolerance || _time - content.NotAfter > _options.ClockTolerance)
             status |= ChainValidationStatus.NotTimeValid;
 
-        bool isWeak = !IsStrongKey(content.TryGetPublicKey())
-            || (!isLast && !_options.AllowLegacyAlgorithms && content.SignatureHashAlgorithm == HashAlgorithmName.SHA1);
-        return isWeak ? status | ChainValidationStatus.WeakAlgorithm : status;
+        bool isStrong = IsStrong(content.TryGetPublicKey(), _options.AllowLegacyAlgorithms)
+            && (isLast || IsStrong(content.SignatureHashAlgorithm, _options.AllowLegacyAlgorithms));
+        return isStrong ? status : status | ChainValidationStatus.WeakAlgorithm;
     }
-
-    private bool IsStrongKey(CertificatePublicKey? key) =>
-        key is not null
-            && (key.Algorithm != CertificateKeyAlgorithm.Rsa
-                || key.KeySizeBits >= (_options.AllowLegacyAlgorithms ? CertificatePublicKey.MinLegacyRsaSigningBits : CertificatePublicKey.MinRsaSigningBits));
 
     private static ChainValidationStatus CheckNames(PathCertificate certificate, NameConstraintChecker constraints) =>
         constraints.Check(certificate.Certificate.Subject, certificate.AlternativeNames?.Names) == NameConstraintResult.Forbidden
@@ -108,23 +132,23 @@ internal sealed class PathValidator
         if (certificate.KeyUsage is { } usage && (usage.KeyUsages & X509KeyUsageFlags.KeyCertSign) == 0)
             status |= ChainValidationStatus.InvalidKeyUsage;
 
-        bool hasPurpose = _options.Purpose is null || certificate.Purposes is null || HasPurpose(certificate.Purposes, allowAny: true);
+        bool hasPurpose = _purpose is null || certificate.Purposes is null || HasPurpose(certificate.Purposes, allowAny: true);
         return hasPurpose ? status : status | ChainValidationStatus.WrongPurpose;
     }
 
     private ChainValidationStatus GetLeafStatus(PathCertificate certificate)
     {
         ChainValidationStatus status = ChainValidationStatus.Valid;
-        if (_options.Purpose is not null)
+        if (_purpose is not null)
         {
-            bool mustBeNamed = _options.Purpose is X509EnhancedKeyUsageExtension.OidCodeSigning
+            bool mustBeNamed = _purpose is X509EnhancedKeyUsageExtension.OidCodeSigning
                 or X509EnhancedKeyUsageExtension.OidTimeStamping
                 or X509EnhancedKeyUsageExtension.OidOcspSigning;
             bool hasPurpose = certificate.Purposes is null ? !mustBeNamed : HasPurpose(certificate.Purposes, allowAny: !mustBeNamed);
-            if (!hasPurpose || !HasKeyUsageFor(certificate, _options.Purpose)) status |= ChainValidationStatus.WrongPurpose;
+            if (!hasPurpose || !HasKeyUsageFor(certificate, _purpose)) status |= ChainValidationStatus.WrongPurpose;
         }
 
-        if (_options.Hostname is not null && !HostName.IsMatch(certificate.AlternativeNames?.Names ?? [], _options.Hostname, allowWildcards: true))
+        if (_hostname is not null && !HostName.IsMatch(certificate.AlternativeNames?.Names ?? [], _hostname, allowWildcards: true))
             status |= ChainValidationStatus.HostNameMismatch;
 
         return status;
@@ -134,7 +158,7 @@ internal sealed class PathValidator
     {
         foreach (string purpose in purposes.Purposes)
         {
-            if (purpose == _options.Purpose || (allowAny && purpose == X509EnhancedKeyUsageExtension.OidAnyExtendedKeyUsage)) return true;
+            if (purpose == _purpose || (allowAny && purpose == X509EnhancedKeyUsageExtension.OidAnyExtendedKeyUsage)) return true;
         }
 
         return false;

@@ -18,8 +18,14 @@ using System.Threading.Tasks;
 [Parallelizable(ParallelScope.All)]
 public class PkitsTests
 {
+    /// <summary>Without a path to the trust anchor, no CRL can be trusted.</summary>
+    private const ChainValidationStatus NoTrustedPath = ChainValidationStatus.RevocationStatusUnknown;
+
     /// <summary>The certificates with a wrong signature that is also malformed, so that they cannot be parsed.</summary>
     private static readonly string[] _malformedCertificates = ["BadSignedCACert", "InvalidDSASignatureTest6EE"];
+
+    /// <summary>The CRL with such a signature.</summary>
+    private const string MalformedCrl = "BadCRLSignatureCACRL";
 
     /// <summary>The certificates end in 2030.</summary>
     private static readonly DateTimeOffset _time = new(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -28,15 +34,15 @@ public class PkitsTests
     public static IEnumerable<TestCaseData> Paths() => [
         // 4.1 Signature verification
         .. Cases(ChainValidationStatus.Valid, "ValidCertificatePathTest1"),
-        .. Cases(ChainValidationStatus.InvalidSignature, "InvalidEESignatureTest3"),
+        .. Cases(NoTrustedPath | ChainValidationStatus.InvalidSignature, "InvalidEESignatureTest3"),
 
         // DSA is not supported.
         .. Cases(
-            ChainValidationStatus.InvalidSignature | ChainValidationStatus.WeakAlgorithm,
+            NoTrustedPath | ChainValidationStatus.InvalidSignature | ChainValidationStatus.WeakAlgorithm,
             "ValidDSASignaturesTest4", "ValidDSAParameterInheritanceTest5"),
 
         // The CA certificate of this test cannot be parsed, so it is missing.
-        .. Cases(ChainValidationStatus.UntrustedRoot, "InvalidCASignatureTest2"),
+        .. Cases(NoTrustedPath | ChainValidationStatus.UntrustedRoot, "InvalidCASignatureTest2"),
 
         // 4.2 Validity periods
         .. Cases(
@@ -48,7 +54,7 @@ public class PkitsTests
             "Validpre2000UTCnotBeforeDateTest3", "ValidGeneralizedTimenotBeforeDateTest4", "ValidGeneralizedTimenotAfterDateTest8"),
 
         // 4.3 Verifying name chaining
-        .. Cases(ChainValidationStatus.UntrustedRoot, "InvalidNameChainingTest1", "InvalidNameChainingOrderTest2"),
+        .. Cases(NoTrustedPath | ChainValidationStatus.UntrustedRoot, "InvalidNameChainingTest1", "InvalidNameChainingOrderTest2"),
         .. Cases(
             ChainValidationStatus.Valid,
             "ValidNameChainingWhitespaceTest3", "ValidNameChainingWhitespaceTest4", "ValidNameChainingCapitalizationTest5",
@@ -56,11 +62,34 @@ public class PkitsTests
             "ValidUTF8StringEncodedNamesTest9", "ValidRolloverfromPrintableStringtoUTF8StringTest10",
             "ValidUTF8StringCaseInsensitiveMatchTest11"),
 
+        // 4.4 Basic certificate revocation tests
+        .. Cases(
+            ChainValidationStatus.RevocationStatusUnknown,
+            "InvalidMissingCRLTest1", "InvalidBadCRLSignatureTest4", "InvalidBadCRLIssuerNameTest5", "InvalidWrongCRLTest6",
+            "InvalidUnknownCRLEntryExtensionTest8", "InvalidUnknownCRLExtensionTest9", "InvalidUnknownCRLExtensionTest10",
+            "InvalidOldCRLnextUpdateTest11", "Invalidpre2000CRLnextUpdateTest12", "InvalidSeparateCertificateandCRLKeysTest21"),
+        .. Cases(
+            ChainValidationStatus.Valid,
+            "ValidTwoCRLsTest7", "ValidGeneralizedTimeCRLnextUpdateTest13", "ValidNegativeSerialNumberTest14", "ValidLongSerialNumberTest16",
+            "ValidLongSerialNumberTest17", "ValidSeparateCertificateandCRLKeysTest19"),
+        .. Cases(
+            ChainValidationStatus.Revoked,
+            "InvalidRevokedEETest3", "InvalidNegativeSerialNumberTest15", "InvalidLongSerialNumberTest18",
+            "InvalidSeparateCertificateandCRLKeysTest20"),
+
+        // What a revoked CA says about the certificates below has no meaning.
+        .. Cases(ChainValidationStatus.Revoked | ChainValidationStatus.RevocationStatusUnknown, "InvalidRevokedCATest2"),
+
         // 4.5 Verifying paths with self-issued certificates
         .. Cases(
             ChainValidationStatus.Valid,
             "ValidBasicSelfIssuedOldWithNewTest1", "ValidBasicSelfIssuedNewWithOldTest3", "ValidBasicSelfIssuedNewWithOldTest4",
             "ValidBasicSelfIssuedCRLSigningKeyTest6"),
+        .. Cases(
+            ChainValidationStatus.Revoked,
+            "InvalidBasicSelfIssuedOldWithNewTest2", "InvalidBasicSelfIssuedNewWithOldTest5", "InvalidBasicSelfIssuedCRLSigningKeyTest7"),
+        .. Cases(
+            ChainValidationStatus.InvalidBasicConstraints | ChainValidationStatus.InvalidKeyUsage, "InvalidBasicSelfIssuedCRLSigningKeyTest8"),
 
         // 4.6 Verifying basic constraints
         .. Cases(
@@ -80,6 +109,8 @@ public class PkitsTests
         .. Cases(
             ChainValidationStatus.InvalidKeyUsage, "InvalidkeyUsageCriticalkeyCertSignFalseTest1", "InvalidkeyUsageNotCriticalkeyCertSignFalseTest2"),
         .. Cases(ChainValidationStatus.Valid, "ValidkeyUsageNotCriticalTest3"),
+        .. Cases(
+            ChainValidationStatus.RevocationStatusUnknown, "InvalidkeyUsageCriticalcRLSignFalseTest4", "InvalidkeyUsageNotCriticalcRLSignFalseTest5"),
 
         // 4.13 Name constraints
         .. Cases(
@@ -99,6 +130,34 @@ public class PkitsTests
             "InvalidDNSnameConstraintsTest33", "InvalidDNSnameConstraintsTest38", "InvalidURInameConstraintsTest35",
             "InvalidURInameConstraintsTest37"),
 
+        // 4.14 Distribution points
+        .. Cases(
+            ChainValidationStatus.Valid,
+            "ValiddistributionPointTest1", "ValiddistributionPointTest4", "ValiddistributionPointTest5", "ValiddistributionPointTest7",
+            "ValidNoissuingDistributionPointTest10", "ValidonlyContainsCACertsTest13", "ValidonlySomeReasonsTest18",
+            "ValidonlySomeReasonsTest19", "ValidIDPwithindirectCRLTest22", "ValidIDPwithindirectCRLTest24", "ValidIDPwithindirectCRLTest25",
+            "ValidcRLIssuerTest28", "ValidcRLIssuerTest29", "ValidcRLIssuerTest33"),
+        .. Cases(
+            ChainValidationStatus.Revoked,
+            "InvaliddistributionPointTest2", "InvaliddistributionPointTest6", "InvalidonlySomeReasonsTest15", "InvalidonlySomeReasonsTest16",
+            "InvalidonlySomeReasonsTest20", "InvalidonlySomeReasonsTest21", "InvalidIDPwithindirectCRLTest23", "InvalidcRLIssuerTest31",
+            "InvalidcRLIssuerTest32", "InvalidcRLIssuerTest34"),
+        .. Cases(
+            ChainValidationStatus.RevocationStatusUnknown,
+            "InvaliddistributionPointTest3", "InvaliddistributionPointTest8", "InvaliddistributionPointTest9", "InvalidonlyContainsUserCertsTest11",
+            "InvalidonlyContainsCACertsTest12", "InvalidonlyContainsAttributeCertsTest14", "InvalidonlySomeReasonsTest17",
+            "InvalidIDPwithindirectCRLTest26", "InvalidcRLIssuerTest27", "InvalidcRLIssuerTest35"),
+
+        // Here the only CRL about the issuer of the CRL is its own. NIST accepts this, we do not.
+        .. Cases(ChainValidationStatus.RevocationStatusUnknown, "ValidcRLIssuerTest30"),
+
+        // 4.15 Delta CRLs
+        .. Cases(
+            ChainValidationStatus.Valid, "ValiddeltaCRLTest2", "ValiddeltaCRLTest5", "ValiddeltaCRLTest7", "ValiddeltaCRLTest8"),
+        .. Cases(
+            ChainValidationStatus.Revoked, "InvaliddeltaCRLTest3", "InvaliddeltaCRLTest4", "InvaliddeltaCRLTest6", "InvaliddeltaCRLTest9"),
+        .. Cases(ChainValidationStatus.RevocationStatusUnknown, "InvaliddeltaCRLIndicatorNoBaseTest1", "InvaliddeltaCRLTest10"),
+
         // 4.16 Private certificate extensions
         .. Cases(ChainValidationStatus.Valid, "ValidUnknownNotCriticalCertificateExtensionTest1"),
         .. Cases(ChainValidationStatus.UnknownCriticalExtension, "InvalidUnknownCriticalCertificateExtensionTest2")
@@ -115,7 +174,7 @@ public class PkitsTests
         options.TrustAnchors = [certificates["TrustAnchorRootCertificate"]];
         options.Intermediates = [.. certificates.Values];
         options.Time = _time;
-        options.Revocation = RevocationRequirement.None;
+        options.Crls = [.. files.Crls.Where(file => file.Key != MalformedCrl).Select(file => X509CrlParser.ParseDer(file.Value))];
 
         ChainValidationResult result = X509ChainValidator.Validate(certificates[name + "EE"], options);
 
@@ -128,6 +187,14 @@ public class PkitsTests
         PkitsFiles files = await PkitsFiles.Get().ConfigureAwait(false);
 
         Assert.Throws<CryptographicException>(() => X509CertificateParser.ParseDer(files.Certificates[name]));
+    }
+
+    [Test]
+    public async Task MalformedCrlSignatureIsRejectedByParser()
+    {
+        PkitsFiles files = await PkitsFiles.Get().ConfigureAwait(false);
+
+        Assert.Throws<CryptographicException>(() => X509CrlParser.ParseDer(files.Crls[MalformedCrl]));
     }
 
     private static IEnumerable<TestCaseData> Cases(ChainValidationStatus expected, params string[] names) =>

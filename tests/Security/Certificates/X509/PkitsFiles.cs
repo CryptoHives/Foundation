@@ -28,16 +28,24 @@ internal sealed class PkitsFiles
         using var zip = new ZipArchive(new MemoryStream(archive), ZipArchiveMode.Read);
         foreach (ZipArchiveEntry entry in zip.Entries)
         {
-            if (!entry.FullName.StartsWith("certs/", StringComparison.Ordinal) || !entry.Name.EndsWith(".crt", StringComparison.Ordinal)) continue;
+            Dictionary<string, byte[]>? files = (Path.GetDirectoryName(entry.FullName), Path.GetExtension(entry.Name)) switch {
+                ("certs", ".crt") => Certificates,
+                ("crls", ".crl") => Crls,
+                _ => null
+            };
+            if (files is null) continue;
 
             using var content = new MemoryStream();
             using (Stream stream = entry.Open()) stream.CopyTo(content);
-            Certificates.Add(Path.GetFileNameWithoutExtension(entry.Name), content.ToArray());
+            files.Add(Path.GetFileNameWithoutExtension(entry.Name), content.ToArray());
         }
     }
 
     /// <summary>Gets the encoded certificates by their file name without extension.</summary>
     public Dictionary<string, byte[]> Certificates { get; } = [];
+
+    /// <summary>Gets the encoded CRLs by their file name without extension.</summary>
+    public Dictionary<string, byte[]> Crls { get; } = [];
 
     /// <summary>
     /// Gets the files. Without a network the test is skipped, but fails on a build server.

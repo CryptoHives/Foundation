@@ -14,7 +14,7 @@ internal sealed class ValidationLimits
     /// <summary>The number of certificates that are added to a path while searching.</summary>
     public const int MaxSteps = 1000;
 
-    /// <summary>The number of comparisons of names with name constraints.</summary>
+    /// <summary>The number of comparisons of names with name constraints, and of certificates with revocation information.</summary>
     public const int MaxComparisons = 1 << 18;
 
     private int _signatures = MaxSignatures;

@@ -4,11 +4,11 @@
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
 /// <summary>
-/// What a CRL says about a certificate.
+/// Whether a certificate is revoked.
 /// </summary>
 public enum CertificateRevocationState
 {
-    /// <summary>The CRL does not cover the certificate, or only in part.</summary>
+    /// <summary>There is no usable information about the certificate, or only for some reasons.</summary>
     Unknown,
 
     /// <summary>The certificate is not revoked.</summary>
