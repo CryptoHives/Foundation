@@ -5,6 +5,7 @@ namespace CryptoHives.Foundation.Security.Certificates.X509;
 
 using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
+using System.Security.Cryptography;
 using CH = CryptoHives.Foundation.Security.Cryptography;
 
 /// <summary>
@@ -71,7 +72,7 @@ public sealed class X509Certificate
     /// <summary>
     /// Gets the public key.
     /// </summary>
-    /// <exception cref="System.Security.Cryptography.CryptographicException">The key is malformed.</exception>
+    /// <exception cref="CryptographicException">The key is malformed.</exception>
     /// <exception cref="NotSupportedException">The key algorithm, curve or size is not supported.</exception>
     public CertificatePublicKey PublicKey => _publicKey ??= CertificatePublicKey.Decode(SubjectPublicKeyInfoDer);
 
@@ -229,12 +230,17 @@ public sealed class X509Certificate
     /// <remarks>Unlike the method of .NET with the same name, this one never uses the common name.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="hostname"/> is <c>null</c>.</exception>
     /// <exception cref="ArgumentException"><paramref name="hostname"/> is neither a DNS name nor an IP address.</exception>
-    /// <exception cref="System.Security.Cryptography.CryptographicException">The subject alternative names are malformed.</exception>
+    /// <exception cref="CryptographicException">The subject alternative names are malformed.</exception>
     public bool MatchesHostname(string hostname, bool allowWildcards = true)
     {
         if (hostname is null) throw new ArgumentNullException(nameof(hostname));
         return HostName.IsMatch(Extensions.Get<X509SubjectAlternativeNameExtension>()?.Names ?? [], hostname, allowWildcards);
     }
+
+    /// <summary>
+    /// Gets the hash of the signature, or <c>null</c> if the algorithm has none or is not known.
+    /// </summary>
+    internal HashAlgorithmName? SignatureHashAlgorithm => CertificateSignatureAlgorithm.TryDecode(_signedData.EncodedAlgorithm)?.HashAlgorithm;
 
     /// <summary>
     /// Gets the public key, or <c>null</c> if it is malformed or not supported.

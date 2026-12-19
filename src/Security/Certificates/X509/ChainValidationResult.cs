@@ -3,89 +3,39 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
-using System;
 using System.Collections.Generic;
 
 /// <summary>
-/// Describes the status flags from X.509 certificate chain validation.
+/// The result of <see cref="X509ChainValidator.Validate"/>.
 /// </summary>
-[Flags]
-public enum ChainValidationStatus
-{
-    /// <summary>No errors; chain is valid.</summary>
-    Valid = 0,
-
-    /// <summary>The chain could not be built to a trusted root.</summary>
-    UntrustedRoot = 1 << 0,
-
-    /// <summary>A certificate in the chain has an invalid signature.</summary>
-    InvalidSignature = 1 << 1,
-
-    /// <summary>A certificate in the chain is expired or not yet valid.</summary>
-    NotTimeValid = 1 << 2,
-
-    /// <summary>An intermediate or root is not marked as a CA.</summary>
-    InvalidBasicConstraints = 1 << 3,
-
-    /// <summary>A CA certificate does not have the keyCertSign key usage.</summary>
-    InvalidKeyUsage = 1 << 4,
-
-    /// <summary>The path length constraint was exceeded.</summary>
-    PathLengthExceeded = 1 << 5,
-
-    /// <summary>Issuer name does not match subject name of the signer.</summary>
-    NameMismatch = 1 << 6,
-
-    /// <summary>A certificate in the chain has been revoked.</summary>
-    Revoked = 1 << 7,
-
-    /// <summary>A certificate in the chain is a precertificate, which is never valid.</summary>
-    Precertificate = 1 << 8,
-}
-
-/// <summary>
-/// Contains the result of an X.509 certificate chain validation.
-/// </summary>
-/// <remarks>
-/// The <see cref="Chain"/> list is ordered from leaf to root when the chain
-/// could be fully built, or contains only the certificates that were successfully
-/// linked when the chain is incomplete.
-/// </remarks>
 public sealed class ChainValidationResult
 {
+    internal ChainValidationResult(IReadOnlyList<ChainElement> elements, X509Certificate? trustAnchor)
+    {
+        Elements = elements;
+        TrustAnchor = trustAnchor;
+        foreach (ChainElement element in elements) Status |= element.Status;
+    }
+
     /// <summary>
-    /// Gets a value indicating whether the chain is valid (no errors).
+    /// Gets a value indicating whether the certificate can be trusted.
     /// </summary>
     public bool IsValid => Status == ChainValidationStatus.Valid;
 
     /// <summary>
-    /// Gets the combined validation status flags.
+    /// Gets the problems of all certificates in <see cref="Elements"/>.
     /// </summary>
     public ChainValidationStatus Status { get; }
 
     /// <summary>
-    /// Gets the ordered certificate chain from leaf to root.
+    /// Gets the path from the certificate that was validated to the trust anchor, or as far as it could be built.
     /// </summary>
-    public IReadOnlyList<X509Certificate> Chain { get; }
+    /// <remarks>If there is no valid path, this is the one with the fewest problems.</remarks>
+    public IReadOnlyList<ChainElement> Elements { get; }
 
     /// <summary>
-    /// Gets detailed error messages for each validation failure.
+    /// Gets the trust anchor at the end of the path, or <c>null</c> if there is none.
     /// </summary>
-    public IReadOnlyList<string> Errors { get; }
-
-    /// <summary>
-    /// Initializes a new <see cref="ChainValidationResult"/>.
-    /// </summary>
-    /// <param name="status">The validation status flags.</param>
-    /// <param name="chain">The certificate chain from leaf to root.</param>
-    /// <param name="errors">The error messages.</param>
-    internal ChainValidationResult(
-        ChainValidationStatus status,
-        IReadOnlyList<X509Certificate> chain,
-        IReadOnlyList<string> errors)
-    {
-        Status = status;
-        Chain = chain;
-        Errors = errors;
-    }
+    /// <remarks>It may not have issued the certificates below it unless <see cref="IsValid"/> is <c>true</c>.</remarks>
+    public X509Certificate? TrustAnchor { get; }
 }

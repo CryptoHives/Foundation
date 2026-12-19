@@ -16,11 +16,14 @@ internal sealed class NameConstraintChecker
 {
     private const string OidSmtpUtf8Mailbox = "1.3.6.1.5.5.7.8.9";
 
-    /// <summary>The number of comparisons that a checker makes before it gives up.</summary>
-    public const int MaxComparisons = 1 << 18;
-
     private readonly List<X509NameConstraintsExtension> _constraints = [];
-    private int _remainingComparisons = MaxComparisons;
+    private readonly ValidationLimits _limits;
+
+    /// <summary>
+    /// Creates a checker without constraints.
+    /// </summary>
+    /// <param name="limits">The limits of the validation.</param>
+    public NameConstraintChecker(ValidationLimits limits) => _limits = limits;
 
     /// <summary>
     /// Adds the constraints of a CA.
@@ -117,7 +120,7 @@ internal sealed class NameConstraintChecker
         {
             foreach (X509NameConstraint constraint in constraints.Excluded)
             {
-                if (--_remainingComparisons < 0) return NameConstraintResult.LimitExceeded;
+                if (!_limits.TryUseComparison()) return NameConstraintResult.LimitExceeded;
                 if (constraint.Type == type && isExcluded(constraint) != false) return NameConstraintResult.Forbidden;
             }
 
@@ -125,7 +128,7 @@ internal sealed class NameConstraintChecker
             bool isMatch = false;
             foreach (X509NameConstraint constraint in constraints.Permitted)
             {
-                if (--_remainingComparisons < 0) return NameConstraintResult.LimitExceeded;
+                if (!_limits.TryUseComparison()) return NameConstraintResult.LimitExceeded;
                 if (constraint.Type != type) continue;
 
                 hasPermitted = true;

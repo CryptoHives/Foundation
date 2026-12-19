@@ -1098,9 +1098,9 @@ The options can only be created with a purpose, so that forgetting the purpose o
 
 | Method | Checks |
 | --- | --- |
-| `ForTlsServer(string hostOrAddress)` | serverAuth and the host name or IP address |
+| `ForTlsServer(string hostname)` | serverAuth and the host name or IP address |
 | `ForTlsClient()` | clientAuth |
-| `ForPurpose(string oid)` | Any other extended key usage |
+| `ForPurpose(string oid)` | Any other extended key usage, without a host name |
 | `WithoutPurpose()` | No purpose. The documentation says that the caller has to check it |
 
 | Option | Default | Meaning |
@@ -1112,7 +1112,7 @@ The options can only be created with a purpose, so that forgetting the purpose o
 | `Crls`, `OcspResponses` | Empty | The revocation information. Delta CRLs are in the same list |
 | `TrustedResponders` | Empty | As in `OcspVerificationOptions` |
 | `MaxLifetimeWithoutRevocation` | `null` | Skips the revocation check for end entities with a shorter lifetime (section 12) |
-| `AllowLegacyAlgorithms` | `false` | Accepts signatures with SHA-1 and RSA keys below 2048 bits, for older devices |
+| `AllowLegacyAlgorithms` | `false` | Accepts signatures with SHA-1 and RSA keys from 1024 to 2047 bits, for older devices |
 | `MaxPathLength` | 10 | The number of certificates, with the anchor |
 | `AcceptedPolicies` | `null` | The policies of which one must be valid, or `null` for any. `null` does not require a policy |
 | `InhibitPolicyMapping`, `InhibitAnyPolicy` | `false` | The inputs of RFC 5280 §6.1.1 |
@@ -1125,7 +1125,7 @@ The options can only be created with a purpose, so that forgetting the purpose o
 - `TrustAnchor` is `null` if there was none.
 - `Policies` are the valid policies, without qualifiers (RFC 9618 §4.2).
 
-`ChainValidationStatus` keeps its flags and gets: `WrongPurpose`, `HostNameMismatch`, `NameConstraintViolation`,
+`ChainValidationStatus` keeps its flags except `NameMismatch`, as the path is built by the names, and gets: `WrongPurpose`, `HostNameMismatch`, `NameConstraintViolation`,
 `PolicyViolation`, `UnknownCriticalExtension`, `MalformedExtension`, `RevocationStatusUnknown`,
 `InvalidRevocationInformation`, `WeakAlgorithm` and `LimitExceeded`. The strings in `Errors` are removed, as the flags per
 certificate say the same and code cannot act on text. A later interoperability layer maps the flags to
@@ -1142,13 +1142,14 @@ extensions or a cache, and calls `Validate` again. `RevocationStatusUnknown` on 
 - Candidates for an issuer are the trust anchors first, then the intermediates, if their subject is the issuer name. A
   matching key identifier only changes the order: RFC 5280 uses it to find a certificate, not to reject one.
 - All candidates are tried until a path is valid. If none is, the result describes the path with the fewest problems;
-  one that ends at an anchor comes before one that does not.
+  one that ends at an anchor comes before one that does not. A wrong signature counts more than all other problems, as
+  nothing below it is checked. Without an anchor, the longest path is described.
 - Certificates are compared by their DER encoding. None appears twice in a path.
 - Any certificate in `TrustAnchors` is an anchor, also if it is not self-signed. The path ends at the first one.
 - If the leaf itself is an anchor, the path has one element. This is how OPC UA and other systems trust a self-signed
   certificate directly. Its dates, purpose and host name are still checked.
-- Received certificates can be made to cause much work. One validation has a limit for signature checks (100) and for
-  comparisons of names with constraints. Beyond it, validation stops with `LimitExceeded`. Signatures are checked from the
+- Received certificates can be made to cause much work. One validation has a limit for signature checks (100), for
+  steps of the search (1000) and for comparisons of names with constraints. Beyond it, validation stops with `LimitExceeded`. Signatures are checked from the
   anchor down, and the content of a certificate is processed only after its signature was valid (RFC 9618 §6.1).
 
 ### Checks
@@ -1159,6 +1160,8 @@ For each certificate below the anchor, starting at the anchor:
 2. The time is within the validity.
 3. The signature algorithm and the key are not legacy ones, unless allowed. The anchor's own signature is not used, so
    its algorithm does not matter. It is still verified if the anchor is self-signed and is the leaf.
+   The key of the anchor must not be a legacy one either. A key that is not supported is treated like a legacy one that
+   is not allowed.
 4. No unknown critical extension, no precertificate poison and no malformed extension that is processed here.
 5. Names are within the name constraints, see below. Policies are processed as in RFC 9618 §5.
 
@@ -1255,7 +1258,7 @@ These steps follow those of section 13:
 
 14. **Name matching:** host names and name constraints, internal except `MatchesHostname`. No change of the validator.
 15. **Path validation:** the options, the new result, path building and all checks except policies and revocation.
-    Replaces the old overload. Until step 16, `Validate` reports `RevocationStatusUnknown` unless `Revocation` is `None`,
+    Replaces the old overload. Options without effect are added by the later steps, also `WhenKnown`. Until step 16, `Validate` reports `RevocationStatusUnknown` unless `Revocation` is `None`,
     so no version accepts more than it has checked.
 16. **Revocation:** CRLs and OCSP.
 17. **Policies:** RFC 9618. Until then, a certificate with a critical policy extension that is not processed is rejected.
@@ -1275,7 +1278,8 @@ These steps follow those of section 13:
   checks the SHA-256 hash of the archive and keeps it in a cache outside the repository. Without a network the tests are
   skipped with a message, but in CI they fail.
 - Nearly all PKITS files use RSA 2048 with SHA-256 and end on 2030-12-31, so the tests set `Time`. The few tests with
-  DSA cannot pass, as DSA is not supported; for them the test expects `InvalidSignature`.
+  DSA cannot pass, as DSA is not supported; for them the test expects `InvalidSignature`. Two certificates cannot be parsed,
+  because their wrong signature does not consist of whole bytes.
 
 ### Out of scope
 

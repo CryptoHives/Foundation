@@ -35,7 +35,8 @@ public class CertificateProfileTests
         }));
         AssertUsage(certificate, X509KeyUsageFlags.DigitalSignature, X509EnhancedKeyUsageExtension.OidServerAuthentication);
         Assert.That(certificate.Extensions.Get<X509SubjectKeyIdentifierExtension>(), Is.Not.Null);
-        Assert.That(X509ChainValidator.Validate(certificate, [], [root.Certificate], validationTime: _start).IsValid, Is.True);
+        AssertValid(certificate, root, ChainValidationOptions.ForTlsServer("a.example.com"));
+        AssertValid(certificate, root, ChainValidationOptions.ForTlsServer("192.0.2.1"));
     }
 
     [Test]
@@ -97,7 +98,8 @@ public class CertificateProfileTests
         AssertNamesOwnKey(selfSigned);
         AssertNamesOwnKey(root.Certificate);
         AssertUsage(root.Certificate, X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign);
-        Assert.That(X509ChainValidator.Validate(issued, [], [root.Certificate], validationTime: _start).IsValid, Is.True);
+        AssertValid(issued, root, ChainValidationOptions.ForTlsClient());
+        AssertValid(issued, root, ChainValidationOptions.ForTlsServer("host"));
         Assert.That(
             X509CrlBuilder.WithNumber(1).ValidBetween(_start, _start.AddDays(1)).IssueFrom(root).Verify(root.Certificate, _start),
             Is.EqualTo(CrlVerificationStatus.Valid));
@@ -245,6 +247,14 @@ public class CertificateProfileTests
 
         static void Rejected(Func<object> action, string message) =>
             Assert.That(() => action(), Throws.InvalidOperationException.With.Message.Contains(message));
+    }
+
+    private static void AssertValid(X509Certificate certificate, CertificateWithKey root, ChainValidationOptions options)
+    {
+        options.TrustAnchors = [root.Certificate];
+        options.Time = _start;
+        options.Revocation = RevocationRequirement.None;
+        Assert.That(X509ChainValidator.Validate(certificate, options).Status, Is.EqualTo(ChainValidationStatus.Valid));
     }
 
     private static ICertificateRoleStage Subject(string name) => X509CertificateBuilder.ForSubject(name).ValidBetween(_start, _start.AddDays(30));

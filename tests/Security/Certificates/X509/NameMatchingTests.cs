@@ -225,7 +225,7 @@ public class NameMatchingTests
     [Test]
     public void ConstraintsOfEveryAuthorityApply()
     {
-        var checker = new NameConstraintChecker();
+        var checker = new NameConstraintChecker(new ValidationLimits());
         checker.Add(new X509NameConstraintsExtension([X509NameConstraint.FromDnsName("example.com")]));
         checker.Add(new X509NameConstraintsExtension([X509NameConstraint.FromDnsName("a.example.com"), X509NameConstraint.FromDnsName("example.org")]));
 
@@ -237,7 +237,7 @@ public class NameMatchingTests
     [Test]
     public void SubjectIsChecked()
     {
-        var checker = new NameConstraintChecker();
+        var checker = new NameConstraintChecker(new ValidationLimits());
         checker.Add(new X509NameConstraintsExtension(
             [X509NameConstraint.FromDirectoryName(X509Name.FromString("O=Example")), X509NameConstraint.FromEmail("example.com")]));
         X509GeneralName[] alternativeNames = [X509GeneralName.FromEmail("a@example.com")];
@@ -255,7 +255,7 @@ public class NameMatchingTests
     [Test]
     public void ComparisonsAreLimited()
     {
-        var checker = new NameConstraintChecker();
+        var checker = new NameConstraintChecker(new ValidationLimits());
         checker.Add(new X509NameConstraintsExtension(null, Enumerable.Range(0, 1000).Select(i => X509NameConstraint.FromDnsName($"a{i}.example")).ToArray()));
         X509GeneralName[] names = [.. Enumerable.Range(0, 1000).Select(i => X509GeneralName.FromDnsName($"b{i}.example"))];
 
@@ -264,7 +264,7 @@ public class NameMatchingTests
 
     private static NameConstraintResult Check(string name, string[]? permitted = null, string[]? excluded = null)
     {
-        var checker = new NameConstraintChecker();
+        var checker = new NameConstraintChecker(new ValidationLimits());
         checker.Add(new X509NameConstraintsExtension(permitted?.Select(CreateConstraint), excluded?.Select(CreateConstraint)));
         return checker.Check(X509Name.Empty, [CreateName(name)]);
     }

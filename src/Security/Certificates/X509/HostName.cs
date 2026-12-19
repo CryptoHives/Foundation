@@ -38,6 +38,14 @@ internal static class HostName
     }
 
     /// <summary>
+    /// Checks that an argument is a DNS name or an IP address.
+    /// </summary>
+    /// <param name="hostname">The argument.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="hostname"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="hostname"/> is neither a DNS name nor an IP address.</exception>
+    public static void CheckArgument(string hostname) => Parse(hostname);
+
+    /// <summary>
     /// Checks whether a string is a DNS name in its ASCII form, without a dot at the end.
     /// </summary>
     /// <param name="name">The string.</param>
@@ -122,7 +130,7 @@ internal static class HostName
             break;
         }
 
-        if (name.Length > 0 && name[name.Length - 1] == '.') name = name.Substring(0, name.Length - 1);
+        if (name.Length > 0 && name[^1] == '.') name = name.Substring(0, name.Length - 1);
         return IsDnsName(name.AsSpan()) ? (name, null) : throw new ArgumentException("The value is not a DNS name or an IP address.", nameof(hostname));
     }
 
@@ -132,7 +140,7 @@ internal static class HostName
         address = null;
         if (hostname.IndexOf(':') >= 0)
         {
-            bool hasBrackets = hostname[0] == '[' && hostname[hostname.Length - 1] == ']';
+            bool hasBrackets = hostname[0] == '[' && hostname[^1] == ']';
             return IPAddress.TryParse(hasBrackets ? hostname.Substring(1, hostname.Length - 2) : hostname, out address);
         }
 

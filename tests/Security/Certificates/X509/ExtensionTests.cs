@@ -552,7 +552,9 @@ public class ExtensionTests
         {
             using Platform.X509Certificate2 platform = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
             X509Certificate certificate = X509CertificateParser.ParseDer(platform.RawData);
-            return X509ChainValidator.Validate(certificate, [], [certificate]).Status;
+            ChainValidationOptions options = ChainValidationOptions.WithoutPurpose();
+            options.TrustAnchors = [certificate];
+            return X509ChainValidator.Validate(certificate, options).Status;
         }
     }
 

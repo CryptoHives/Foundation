@@ -69,7 +69,7 @@ public class CertificateBuilderTests
             "ML-KEM" => X509KeyUsageFlags.KeyEncipherment,
             _ => X509KeyUsageFlags.DigitalSignature
         }));
-        Assert.That(X509ChainValidator.Validate(leaf, [], [root.Certificate], validationTime: _start).Status, Is.EqualTo(ChainValidationStatus.Valid));
+        Assert.That(Validate(leaf, root.Certificate), Is.EqualTo(ChainValidationStatus.Valid));
     }
 
     [TestCase("RSA")]
@@ -461,6 +461,15 @@ public class CertificateBuilderTests
     private static IAuthorityStage Root() => Validity("CN=Root,O=Test").AsAuthority();
 
     private static IEndEntityStage Leaf() => Validity("CN=host");
+
+    private static ChainValidationStatus Validate(X509Certificate certificate, X509Certificate root)
+    {
+        ChainValidationOptions options = ChainValidationOptions.WithoutPurpose();
+        options.TrustAnchors = [root];
+        options.Time = _start;
+        options.Revocation = RevocationRequirement.None;
+        return X509ChainValidator.Validate(certificate, options).Status;
+    }
 
     private static void AssertPlatformChain(params X509Certificate[] certificates)
     {
