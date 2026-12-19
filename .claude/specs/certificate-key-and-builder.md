@@ -1360,3 +1360,31 @@ such as the maximum lifetime (step 21 checks them separately).
 | May any certificate be an anchor, or only a self-signed one? | Any. The caller trusts it explicitly, and it allows trusting one intermediate only. .NET needs a flag for it |
 | Reject SHA-1 and RSA below 2048 bits by default? | Yes, with `AllowLegacyAlgorithms`, like the separate API for issuing them |
 | Is `anyExtendedKeyUsage` enough for a TLS server? | Yes, as RFC 5280 allows it. The Baseline Requirements forbid it, but private CAs use it |
+
+## 16. Remaining work for PR #382
+
+Before the merge:
+
+- [ ] **Review:** the PR as a whole, by the user: the public API, as renaming is still free, and the decisions below.
+- [ ] **macOS:** the three Brainpool tests in `EcDsaManagedTests` compare with the platform, which does not support these
+      curves there. Skip them on macOS.
+- [ ] **Formatting:** `format-check` fails. Known are the import order in `EcDhManaged.cs`, `RsaNistVectorTests.cs` and
+      `DiffieHellmanTests.cs`, and IDE0056 in `CrlTests.cs` and `OcspResponseBuilderTests.cs`.
+- [ ] **Sign-off:** `33cc1d6`, `651535d` and `49582c0` have no `Signed-off-by`. Their author has to agree to the remediation commit.
+- [ ] **CI:** GitHub Actions does not run the Certificates tests, only Azure on .NET 8. Add them to `buildandtest.yml`, then
+      look at the code coverage again.
+- [ ] **Test runs:** the full suites on Linux and macOS with the current code, and the full Cryptography suite on .NET 10.
+- [ ] **Documentation:** a README and docs pages for the Certificates package, with an example that downloads CRLs. Update the
+      lists of known gaps and planned work in the PR description.
+
+To decide in the review:
+
+- [ ] `ECDiffieHellman` is declared in the `System.Security.Cryptography` namespace for targets without that class. Proposal:
+      remove it and leave `EcDhManaged` out of these targets, after checking that `EcDhCipher` covers key agreement there.
+- [ ] Merge as one PR, or split it.
+- [ ] Step 18, older PEM private keys. Proposal: include it, as it is small.
+- [ ] Whether a helper that downloads CRLs and OCSP responses is wanted. Today the caller does it, see section 15.
+- [ ] The temporary values that `MontgomeryContext` leaves on the stack, see section 5.
+- [ ] Whether the Certificates package becomes packable with this PR.
+
+Proposed for later PRs: step 22, then 23, 20, 21, and 24 last.
