@@ -113,6 +113,72 @@ public static class Pkcs12
     }
 
     /// <summary>
+    /// Writes a certificate and its private key.
+    /// </summary>
+    /// <param name="certificate">The certificate with its key.</param>
+    /// <param name="password">The password.</param>
+    /// <param name="otherCertificates">Further certificates, usually those of the issuers.</param>
+    /// <param name="iterations">The iteration count, used for the encryption and for the MAC.</param>
+    /// <returns>The encoded file.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="certificate"/> or one of the other certificates is <c>null</c>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="iterations"/> is less than 1 or more than 5,000,000.</exception>
+    /// <exception cref="CryptographicException">The private key is not available, as for external keys.</exception>
+    public static byte[] Export(
+        CertificateWithKey certificate,
+        ReadOnlySpan<char> password,
+        IEnumerable<X509Certificate>? otherCertificates = null,
+        int iterations = DefaultIterations)
+    {
+        if (certificate is null) throw new ArgumentNullException(nameof(certificate));
+
+        byte[] privateKey = certificate.Key.ExportPkcs8PrivateKey();
+        try
+        {
+            return Export(certificate.Certificate, privateKey, password, otherCertificates, iterations);
+        }
+        finally
+        {
+            CH.CryptographicOperations.ZeroMemory(privateKey);
+        }
+    }
+
+    /// <summary>
+    /// Reads a certificate with its key, which is ready to sign.
+    /// </summary>
+    /// <param name="pfxData">The encoded file.</param>
+    /// <param name="password">The password.</param>
+    /// <returns>The certificate, which owns its key and must be disposed, and the other certificates in the file.</returns>
+    /// <exception cref="CryptographicException">
+    /// <see cref="Import"/> rejects the file, or <see cref="CertificateKey.ImportPkcs8PrivateKey"/> the key, or the key does not
+    /// belong to the certificate.
+    /// </exception>
+    public static (CertificateWithKey Certificate, IReadOnlyList<X509Certificate> OtherCertificates) ImportWithKey(
+        ReadOnlySpan<byte> pfxData,
+        ReadOnlySpan<char> password)
+    {
+        (X509Certificate certificate, byte[] privateKey, IReadOnlyList<X509Certificate> otherCertificates) = Import(pfxData, password);
+        CertificateKey key;
+        try
+        {
+            key = CertificateKey.ImportPkcs8PrivateKey(privateKey);
+        }
+        finally
+        {
+            CH.CryptographicOperations.ZeroMemory(privateKey);
+        }
+
+        try
+        {
+            return (new CertificateWithKey(certificate, key, ownsKey: true), otherCertificates);
+        }
+        catch (ArgumentException e)
+        {
+            key.Dispose();
+            throw new CryptographicException("The private key in the PKCS#12 file does not belong to the certificate.", e);
+        }
+    }
+
+    /// <summary>
     /// Reads a certificate and its private key.
     /// </summary>
     /// <param name="pfxData">The encoded file.</param>

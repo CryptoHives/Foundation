@@ -26,8 +26,37 @@ public class Pkcs12Tests
     private const string Password = "pässwörd €";
     private const int Iterations = 1000;
 
+    private static readonly string[] _keys = TestKey.Names;
     private static readonly byte[] _seed = [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
     private static readonly TestData _data = CreateTestData();
+
+    [TestCaseSource(nameof(_keys))]
+    public void CertificateWithKeyRoundTrips(string name)
+    {
+        using var key = new TestKey(name);
+        CertificateWithKey certificate = X509CertificateBuilder.ForSubject("CN=host").ValidFor(days: 1).SelfSign(key.Key);
+
+        (CertificateWithKey imported, var otherCertificates) = Pkcs12.ImportWithKey(
+            Pkcs12.Export(certificate, Password, [_data.Root], Iterations), Password);
+
+        using (imported)
+        {
+            Assert.That(imported.Certificate.ExportDer(), Is.EqualTo(certificate.Certificate.ExportDer()));
+            Assert.That(otherCertificates, Has.Count.EqualTo(1));
+            byte[] signature = imported.Key.SignData(_seed);
+            Assert.That(key.Key.PublicKey.VerifyData(_seed, signature, imported.Key.DefaultSignatureAlgorithm!), Is.True);
+        }
+
+        Assert.Throws<ObjectDisposedException>(() => imported.Key.SignData(_seed));
+    }
+
+    [Test]
+    public void KeyOfOtherCertificateIsRejected()
+    {
+        byte[] encoded = Pkcs12.Export(_data.Root, _data.PrivateKey, Password, iterations: 1);
+
+        Assert.Throws<CryptographicException>(() => Pkcs12.ImportWithKey(encoded, Password));
+    }
 
     [TestCase(Password)]
     [TestCase("")]

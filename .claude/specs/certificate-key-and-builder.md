@@ -161,6 +161,10 @@ public abstract class CertificateKey : IDisposable
     public static CertificateKey Create(MLKem key);
     public static CertificateKey CreateEd25519(ReadOnlySpan<byte> seed);
     public static CertificateKey CreateEd448(ReadOnlySpan<byte> seed);
+    public static CertificateKey ImportPkcs8PrivateKey(ReadOnlySpan<byte> source);      // any algorithm above
+    public static CertificateKey ImportEncryptedPkcs8PrivateKey(ReadOnlySpan<char> password, ReadOnlySpan<byte> source);
+    public static CertificateKey ImportFromPem(ReadOnlySpan<char> source);
+    public static CertificateKey ImportFromEncryptedPem(ReadOnlySpan<char> source, ReadOnlySpan<char> password);
     public static CertificateKey CreateExternal(CertificatePublicKey publicKey, CertificateDigestSigner signer,
         CertificateSignatureAlgorithm? defaultAlgorithm = null,
         ECDsaSignatureFormat ecdsaFormat = ECDsaSignatureFormat.Concatenated);
@@ -179,6 +183,12 @@ public abstract class CertificateKey : IDisposable
         CancellationToken cancellationToken = default);
     protected virtual Task<byte[]> SignDataCoreAsync(ReadOnlyMemory<byte> data,     // calls SignDataCore
         CertificateSignatureAlgorithm algorithm, CancellationToken cancellationToken);
+
+    public byte[] ExportPkcs8PrivateKey();
+    public int GetPkcs8PrivateKeyPemSize();
+    public bool TryExportPkcs8PrivateKeyPem(Span<char> destination, out int charsWritten);
+    public byte[] ExportEncryptedPkcs8PrivateKey(ReadOnlySpan<char> password, PbeOptions options);
+    public string ExportEncryptedPkcs8PrivateKeyPem(ReadOnlySpan<char> password, PbeOptions options);
 
     public void Dispose();
     protected virtual void Dispose(bool disposing);
@@ -201,7 +211,7 @@ public sealed class CertificateWithKey : IDisposable
 - `CertificateKey.Create(RSA)` and `Create(ECDsa)` copy the key parameters and sign with managed code. The
   object passed in is not used afterwards and stays the caller's to dispose.
 - `Create` with one of our PQC key types borrows the object. Disposing the `CertificateKey` does not
-  dispose it.
+  dispose it. An imported PQC key belongs to the `CertificateKey` and is disposed with it.
 - `CreateExternal` keeps only the public key and the callback. Whatever the callback uses stays the caller's,
   and must live as long as the `CertificateKey`.
 - Copied RSA and EC keys and Ed25519 and Ed448 seeds are erased on dispose.
@@ -224,8 +234,8 @@ Passwords, plaintext private keys, seeds and keys derived from them are secrets.
 - Every temporary copy of a secret is erased with our `CryptographicOperations.ZeroMemory`, in a `finally`
   so that it also happens after an exception. Avoid the copy where a span will do.
 - Exception messages and `ToString` never contain a secret.
-- `CertificateKey` has no member that exports the private key. A derived class for an HSM only implements
-  `SignDataCore` and never needs the key itself.
+- `CertificateKey` exports the keys that it holds itself as PKCS#8. The export of external keys and derived classes
+  throws, so a class for an HSM only implements `SignDataCore` and never needs the key itself.
 - `Pkcs12` takes the password as characters, because the MAC and the encryption encode it differently (RFC 7292
   Appendix B.1, RFC 8018). It erases its copies of the password, the derived keys and decrypted content. The
   caller erases the returned private key.
@@ -966,8 +976,8 @@ Each step is one commit, or PR, that builds on its own.
    - Keep one internal pool and its disposable wrapper, in the Cryptography package, so that both packages can use
      it. Remove the separate get, return and encode helpers: they allow a writer to be lost or returned twice.
    - Return the writer with `using`, also after an exception, and never use it afterwards.
-   - Writers of private keys and decrypted data: first confirm on every target that `Reset` and buffer growth
-     erase the old content. If not, such writers are not pooled.
+   - Writers of private keys and decrypted data rely on `Reset` and buffer growth erasing the old content. That is
+     so on .NET Framework 4.8, .NET 8, 10 and 11. Add a test for it before pooling them.
    - Do not keep writers that grew large, for example for a CRL.
    - Encode into the destination where possible, as `Encode()` still allocates the result.
    - Measure allocations before and after. Test nested and parallel use, and reuse after an exception.

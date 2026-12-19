@@ -60,23 +60,28 @@ internal sealed class EdDsaCertificateKey : CertificateKey
 
     /// <inheritdoc/>
     protected override void Dispose(bool disposing) => CryptographicOperations.ZeroMemory(_seed);
+
+    private protected override byte[] EncodePkcs8() => CertificateKeyFormat.WriteEdDsa(PublicKey.Algorithm, _seed);
 }
 
 /// <summary>
-/// An ML-DSA key of the caller.
+/// An ML-DSA key.
 /// </summary>
 internal sealed class MLDsaCertificateKey : CertificateKey
 {
     private readonly MLDsa _key;
+    private readonly bool _ownsKey;
 
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
-    /// <param name="key">The key, which is not disposed.</param>
-    public MLDsaCertificateKey(MLDsa key) : base(CertificatePublicKey.Decode(key.ExportSubjectPublicKeyInfo()))
+    /// <param name="key">The key.</param>
+    /// <param name="ownsKey">Whether to dispose the key.</param>
+    public MLDsaCertificateKey(MLDsa key, bool ownsKey = false) : base(CertificatePublicKey.Decode(key.ExportSubjectPublicKeyInfo()))
     {
         if (!key.HasPrivateKey) throw new ArgumentException("The key has no private part.", nameof(key));
         _key = key;
+        _ownsKey = ownsKey;
     }
 
     /// <inheritdoc/>
@@ -89,23 +94,34 @@ internal sealed class MLDsaCertificateKey : CertificateKey
 
     /// <inheritdoc/>
     protected override byte[] SignDataCore(ReadOnlySpan<byte> data, CertificateSignatureAlgorithm algorithm) => _key.SignData(data);
+
+    /// <inheritdoc/>
+    protected override void Dispose(bool disposing)
+    {
+        if (_ownsKey) _key.Dispose();
+    }
+
+    private protected override byte[] EncodePkcs8() => _key.ExportPkcs8PrivateKey();
 }
 
 /// <summary>
-/// An SLH-DSA key of the caller.
+/// An SLH-DSA key.
 /// </summary>
 internal sealed class SlhDsaCertificateKey : CertificateKey
 {
     private readonly SlhDsa _key;
+    private readonly bool _ownsKey;
 
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
-    /// <param name="key">The key, which is not disposed.</param>
-    public SlhDsaCertificateKey(SlhDsa key) : base(CertificatePublicKey.Decode(key.ExportSubjectPublicKeyInfo()))
+    /// <param name="key">The key.</param>
+    /// <param name="ownsKey">Whether to dispose the key.</param>
+    public SlhDsaCertificateKey(SlhDsa key, bool ownsKey = false) : base(CertificatePublicKey.Decode(key.ExportSubjectPublicKeyInfo()))
     {
         if (!key.HasPrivateKey) throw new ArgumentException("The key has no private part.", nameof(key));
         _key = key;
+        _ownsKey = ownsKey;
     }
 
     /// <inheritdoc/>
@@ -118,19 +134,33 @@ internal sealed class SlhDsaCertificateKey : CertificateKey
 
     /// <inheritdoc/>
     protected override byte[] SignDataCore(ReadOnlySpan<byte> data, CertificateSignatureAlgorithm algorithm) => _key.SignData(data);
+
+    /// <inheritdoc/>
+    protected override void Dispose(bool disposing)
+    {
+        if (_ownsKey) _key.Dispose();
+    }
+
+    private protected override byte[] EncodePkcs8() => _key.ExportPkcs8PrivateKey();
 }
 
 /// <summary>
-/// An ML-KEM key of the caller, which cannot sign.
+/// An ML-KEM key, which cannot sign.
 /// </summary>
 internal sealed class MLKemCertificateKey : CertificateKey
 {
+    private readonly MLKem _key;
+    private readonly bool _ownsKey;
+
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
-    /// <param name="key">The key, of which only the public part is read.</param>
-    public MLKemCertificateKey(MLKem key) : base(CertificatePublicKey.Decode(key.ExportSubjectPublicKeyInfo()))
+    /// <param name="key">The key.</param>
+    /// <param name="ownsKey">Whether to dispose the key.</param>
+    public MLKemCertificateKey(MLKem key, bool ownsKey = false) : base(CertificatePublicKey.Decode(key.ExportSubjectPublicKeyInfo()))
     {
+        _key = key;
+        _ownsKey = ownsKey;
     }
 
     /// <inheritdoc/>
@@ -142,4 +172,12 @@ internal sealed class MLKemCertificateKey : CertificateKey
     /// <inheritdoc/>
     protected override byte[] SignDataCore(ReadOnlySpan<byte> data, CertificateSignatureAlgorithm algorithm) =>
         throw new InvalidOperationException("An ML-KEM key cannot sign.");
+
+    /// <inheritdoc/>
+    protected override void Dispose(bool disposing)
+    {
+        if (_ownsKey) _key.Dispose();
+    }
+
+    private protected override byte[] EncodePkcs8() => _key.ExportPkcs8PrivateKey();
 }

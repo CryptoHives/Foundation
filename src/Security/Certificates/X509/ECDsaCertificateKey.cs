@@ -82,6 +82,27 @@ internal sealed class ECDsaCertificateKey : CertificateKey
         return Create(curve, privateKey, null, null);
     }
 
+    /// <summary>
+    /// Creates a key from its private value and checks the public key.
+    /// </summary>
+    /// <param name="curveName">The curve name or OID.</param>
+    /// <param name="privateKey">The private value.</param>
+    /// <param name="point">The encoded public key, which can be compressed.</param>
+    public static ECDsaCertificateKey Import(string curveName, ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> point)
+    {
+        ECDsaCertificateKey key = Import(curveName, privateKey);
+        ReadOnlySpan<byte> expected = key.PublicKey.KeyBits.Span;
+        int coordinateLength = expected.Length / 2;
+        bool matches = point.SequenceEqual(expected)
+            || (point.Length == coordinateLength + 1
+                && point[0] == 2 + (expected[^1] & 1)
+                && point.Slice(1).SequenceEqual(expected.Slice(1, coordinateLength)));
+        if (matches) return key;
+
+        key.Dispose();
+        throw new CryptographicException("The EC public key does not belong to the private key.");
+    }
+
     /// <inheritdoc/>
     protected override byte[] SignDataCore(ReadOnlySpan<byte> data, CertificateSignatureAlgorithm algorithm)
     {
@@ -93,6 +114,8 @@ internal sealed class ECDsaCertificateKey : CertificateKey
 
     /// <inheritdoc/>
     protected override void Dispose(bool disposing) => CH.CryptographicOperations.ZeroMemory(_privateKey);
+
+    private protected override byte[] EncodePkcs8() => CertificateKeyFormat.WriteECDsa(PublicKey, _privateKey);
 
     private static ECDsaCertificateKey Create(WeierstrassCurve curve, ReadOnlySpan<byte> privateKey, byte[]? expectedX, byte[]? expectedY)
     {

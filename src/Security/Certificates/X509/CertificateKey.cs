@@ -7,8 +7,13 @@ using System;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using CH = CryptoHives.Foundation.Security.Cryptography;
+using EncryptedPkcs8 = CryptoHives.Foundation.Security.Cryptography.KeyFormats.EncryptedPkcs8;
 using MLDsa = CryptoHives.Foundation.Security.Cryptography.Dsa.MLDsa;
 using MLKem = CryptoHives.Foundation.Security.Cryptography.Kem.MLKem;
+using PbePassword = CryptoHives.Foundation.Security.Cryptography.KeyFormats.PbePassword;
+using PemFormat = CryptoHives.Foundation.Security.Cryptography.KeyFormats.PemFormat;
+using PemLabels = CryptoHives.Foundation.Security.Cryptography.KeyFormats.PemLabels;
 using SlhDsa = CryptoHives.Foundation.Security.Cryptography.Dsa.SlhDsa;
 
 /// <summary>
@@ -173,7 +178,7 @@ public abstract class CertificateKey : IDisposable
     /// <summary>
     /// Creates a key for an ML-KEM key, which can be in a certificate but cannot sign.
     /// </summary>
-    /// <param name="key">The key, which stays the caller's to dispose.</param>
+    /// <param name="key">The key, which stays the caller's to dispose and must live as long as the result.</param>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is <c>null</c>.</exception>
     public static CertificateKey Create(MLKem key)
     {
@@ -194,6 +199,61 @@ public abstract class CertificateKey : IDisposable
     /// <param name="seed">The 57-byte private key (RFC 8032), which is copied.</param>
     /// <exception cref="ArgumentException">The seed has the wrong length.</exception>
     public static CertificateKey CreateEd448(ReadOnlySpan<byte> seed) => EdDsaCertificateKey.FromEd448Seed(seed);
+
+    /// <summary>
+    /// Reads a private key of any supported algorithm from PKCS#8 <c>PrivateKeyInfo</c>.
+    /// </summary>
+    /// <param name="source">The encoded key.</param>
+    /// <exception cref="CryptographicException">The key is malformed, not valid or not supported. RSA keys need at least 2048 bits.</exception>
+    public static CertificateKey ImportPkcs8PrivateKey(ReadOnlySpan<byte> source) => CertificateKeyFormat.Read(source);
+
+    /// <summary>
+    /// Reads an encrypted private key from PKCS#8 <c>EncryptedPrivateKeyInfo</c>.
+    /// </summary>
+    /// <param name="password">The password.</param>
+    /// <param name="source">The encoded key.</param>
+    /// <exception cref="CryptographicException">The password is wrong, or the key is malformed, not valid or not supported.</exception>
+    public static CertificateKey ImportEncryptedPkcs8PrivateKey(ReadOnlySpan<char> password, ReadOnlySpan<byte> source)
+    {
+        byte[] privateKey = EncryptedPkcs8.Read(source, PbePassword.FromChars(password));
+        try
+        {
+            return CertificateKeyFormat.Read(privateKey);
+        }
+        finally
+        {
+            CH.CryptographicOperations.ZeroMemory(privateKey);
+        }
+    }
+
+    /// <summary>
+    /// Reads the private key from a PEM text with one <c>PRIVATE KEY</c> block. Other blocks, such as certificates, are ignored.
+    /// </summary>
+    /// <param name="source">The PEM text.</param>
+    /// <exception cref="ArgumentException">There is no such block, more than one, or it is malformed.</exception>
+    /// <exception cref="CryptographicException">The key is malformed, not valid or not supported.</exception>
+    public static CertificateKey ImportFromPem(ReadOnlySpan<char> source)
+    {
+        byte[] privateKey = CertificateKeyFormat.DecodePem(source, PemLabels.Pkcs8PrivateKey);
+        try
+        {
+            return CertificateKeyFormat.Read(privateKey);
+        }
+        finally
+        {
+            CH.CryptographicOperations.ZeroMemory(privateKey);
+        }
+    }
+
+    /// <summary>
+    /// Reads the private key from a PEM text with one <c>ENCRYPTED PRIVATE KEY</c> block. Other blocks are ignored.
+    /// </summary>
+    /// <param name="source">The PEM text.</param>
+    /// <param name="password">The password.</param>
+    /// <exception cref="ArgumentException">There is no such block, more than one, or it is malformed.</exception>
+    /// <exception cref="CryptographicException">The password is wrong, or the key is malformed, not valid or not supported.</exception>
+    public static CertificateKey ImportFromEncryptedPem(ReadOnlySpan<char> source, ReadOnlySpan<char> password) =>
+        ImportEncryptedPkcs8PrivateKey(password, CertificateKeyFormat.DecodePem(source, PemLabels.EncryptedPkcs8PrivateKey));
 
     /// <summary>
     /// Creates an RSA or EC key whose private part stays in a device, the operating system or elsewhere.
@@ -273,6 +333,87 @@ public abstract class CertificateKey : IDisposable
         return SignAndCheckAsync(data, algorithm, cancellationToken);
     }
 
+    /// <summary>
+    /// Writes the private key as PKCS#8 <c>PrivateKeyInfo</c>.
+    /// </summary>
+    /// <returns>The encoded key, which the caller must erase.</returns>
+    /// <exception cref="CryptographicException">The private key is not available, as for external keys.</exception>
+    /// <exception cref="ObjectDisposedException">The key has been disposed.</exception>
+    public byte[] ExportPkcs8PrivateKey()
+    {
+        if (_disposed) throw new ObjectDisposedException(GetType().Name);
+        return EncodePkcs8();
+    }
+
+    /// <summary>
+    /// Returns the number of characters that <see cref="TryExportPkcs8PrivateKeyPem"/> writes.
+    /// </summary>
+    /// <exception cref="CryptographicException">The private key is not available, as for external keys.</exception>
+    /// <exception cref="ObjectDisposedException">The key has been disposed.</exception>
+    public int GetPkcs8PrivateKeyPemSize()
+    {
+        byte[] privateKey = ExportPkcs8PrivateKey();
+        CH.CryptographicOperations.ZeroMemory(privateKey);
+        return PemFormat.GetEncodedSize(privateKey.Length, PemLabels.Pkcs8PrivateKey);
+    }
+
+    /// <summary>
+    /// Writes the private key as PEM into a buffer, which the caller must erase.
+    /// </summary>
+    /// <param name="destination">The buffer.</param>
+    /// <param name="charsWritten">The number of characters written.</param>
+    /// <returns><c>false</c> if the buffer is too small.</returns>
+    /// <exception cref="CryptographicException">The private key is not available, as for external keys.</exception>
+    /// <exception cref="ObjectDisposedException">The key has been disposed.</exception>
+    public bool TryExportPkcs8PrivateKeyPem(Span<char> destination, out int charsWritten)
+    {
+        byte[] privateKey = ExportPkcs8PrivateKey();
+        try
+        {
+            return PemFormat.TryEncode(privateKey, PemLabels.Pkcs8PrivateKey, destination, out charsWritten);
+        }
+        finally
+        {
+            CH.CryptographicOperations.ZeroMemory(privateKey);
+        }
+    }
+
+    /// <summary>
+    /// Writes the private key as encrypted PKCS#8 <c>EncryptedPrivateKeyInfo</c>.
+    /// </summary>
+    /// <param name="password">The password.</param>
+    /// <param name="options">The encryption algorithm and the iteration count.</param>
+    /// <returns>The encoded key.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <c>null</c>.</exception>
+    /// <exception cref="CryptographicException">The private key is not available, as for external keys.</exception>
+    /// <exception cref="ObjectDisposedException">The key has been disposed.</exception>
+    public byte[] ExportEncryptedPkcs8PrivateKey(ReadOnlySpan<char> password, CH.PbeOptions options)
+    {
+        if (options is null) throw new ArgumentNullException(nameof(options));
+
+        byte[] privateKey = ExportPkcs8PrivateKey();
+        try
+        {
+            return EncryptedPkcs8.Write(privateKey, PbePassword.FromChars(password), options);
+        }
+        finally
+        {
+            CH.CryptographicOperations.ZeroMemory(privateKey);
+        }
+    }
+
+    /// <summary>
+    /// Writes the private key as encrypted PKCS#8 in PEM.
+    /// </summary>
+    /// <param name="password">The password.</param>
+    /// <param name="options">The encryption algorithm and the iteration count.</param>
+    /// <returns>The PEM text.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <c>null</c>.</exception>
+    /// <exception cref="CryptographicException">The private key is not available, as for external keys.</exception>
+    /// <exception cref="ObjectDisposedException">The key has been disposed.</exception>
+    public string ExportEncryptedPkcs8PrivateKeyPem(ReadOnlySpan<char> password, CH.PbeOptions options) =>
+        PemFormat.EncodePublic(ExportEncryptedPkcs8PrivateKey(password, options), PemLabels.EncryptedPkcs8PrivateKey);
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -311,6 +452,8 @@ public abstract class CertificateKey : IDisposable
     protected virtual void Dispose(bool disposing)
     {
     }
+
+    private protected virtual byte[] EncodePkcs8() => throw new CryptographicException("The private key cannot be exported.");
 
     private CertificateSignatureAlgorithm ResolveAlgorithm(CertificateSignatureAlgorithm? algorithm)
     {

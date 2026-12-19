@@ -47,7 +47,9 @@ internal static class Pkcs8
             writer.WriteOctetString(privateKey);
         }
 
-        return writer.Encode();
+        byte[] encoded = writer.Encode();
+        writer.Reset();
+        return encoded;
     }
 
     /// <summary>

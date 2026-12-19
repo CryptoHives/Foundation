@@ -4,6 +4,7 @@
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using System;
 using System.Security.Cryptography;
@@ -62,6 +63,26 @@ internal sealed class RsaCertificateKey : CertificateKey
             if (publicKey.KeySizeBits < minimumBits)
                 throw new ArgumentException($"An RSA key needs at least {minimumBits} bits to sign.", nameof(key));
 
+            return Create(publicKey, parameters, allowLegacy);
+        }
+        catch
+        {
+            parameters.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Creates a key after checking that its parameters belong together.
+    /// </summary>
+    /// <param name="publicKey">The public key.</param>
+    /// <param name="parameters">The private key, which belongs to the result, and is erased if it is not valid.</param>
+    /// <param name="allowLegacy">Whether the key can sign with SHA-1.</param>
+    /// <exception cref="CryptographicException">The private key is not valid.</exception>
+    internal static RsaCertificateKey Create(CertificatePublicKey publicKey, RsaKeyParameters parameters, bool allowLegacy)
+    {
+        try
+        {
             CheckKeyPair(parameters);
             return new RsaCertificateKey(publicKey, parameters, allowLegacy);
         }
@@ -92,8 +113,12 @@ internal sealed class RsaCertificateKey : CertificateKey
     /// <inheritdoc/>
     protected override void Dispose(bool disposing) => _key.Dispose();
 
+    private protected override byte[] EncodePkcs8() => CertificateKeyFormat.Write(_key);
+
     private static void CheckKeyPair(RsaKeyParameters key)
     {
+        if (!HasMatchingPrimes(key)) throw new CryptographicException("The RSA private key is not valid.");
+
         try
         {
             // The private operation checks its result with the public key.
@@ -104,4 +129,46 @@ internal sealed class RsaCertificateKey : CertificateKey
             throw new CryptographicException("The RSA private key is not valid.", e);
         }
     }
+
+    /// <summary>
+    /// Checks that n = p * q, and that dp and dq belong to d, which signing does not use.
+    /// </summary>
+    private static bool HasMatchingPrimes(RsaKeyParameters key)
+    {
+        int n = LimbCount(key.Modulus);
+        int d = LimbCount(key.PrivateExponent!);
+        int p = LimbCount(key.P!);
+        int q = LimbCount(key.Q!);
+        int product = Math.Max(p + q, n);
+        using var secrets = new SecretBuffer<ulong>(new ulong[(2 * product) + d + (3 * p) + (3 * q)]);
+
+        Span<ulong> primeP = Load(key.P!, secrets.Take(p));
+        Span<ulong> primeQ = Load(key.Q!, secrets.Take(q));
+        Span<ulong> actual = secrets.Take(product);
+        BigUInt.Mul(primeP, primeQ, actual);
+        if (!BigUInt.ConstantTimeEqual(actual, Load(key.Modulus, secrets.Take(product)))) return false;
+
+        Span<ulong> exponent = Load(key.PrivateExponent!, secrets.Take(d));
+        return HasExponent(exponent, primeP, key.Dp!, secrets.Take(p), secrets.Take(p))
+            && HasExponent(exponent, primeQ, key.Dq!, secrets.Take(q), secrets.Take(q));
+    }
+
+    private static bool HasExponent(
+        ReadOnlySpan<ulong> d, Span<ulong> prime, byte[] expected, Span<ulong> actual, Span<ulong> loaded)
+    {
+        // The modulus is odd, and so are its factors.
+        prime[0] ^= 1;
+        if (BigUInt.IsZero(prime)) return false;
+
+        BigUInt.ModReduce(d, prime, actual);
+        return BigUInt.ConstantTimeEqual(actual, Load(expected, loaded));
+    }
+
+    private static Span<ulong> Load(byte[] value, Span<ulong> result)
+    {
+        BigUInt.FromBigEndianBytes(value, result);
+        return result;
+    }
+
+    private static int LimbCount(byte[] value) => (value.Length + 7) / 8;
 }
