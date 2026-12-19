@@ -75,7 +75,11 @@ public class PlatformAlgorithmTests
             }
         }
 
+#if NETFRAMEWORK
+        Assert.That(rsaCreateFound, Is.False, "RsaManaged is not part of this target.");
+#else
         Assert.That(rsaCreateFound, Is.True, "The scan must find the known use.");
+#endif
         Assert.That(violations, Is.Empty);
     }
 

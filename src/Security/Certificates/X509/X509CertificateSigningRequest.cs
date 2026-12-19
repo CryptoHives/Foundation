@@ -3,8 +3,8 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
-using System.Formats.Asn1;
 using System.Security.Cryptography;
 
 /// <summary>
@@ -23,6 +23,26 @@ using System.Security.Cryptography;
 public sealed class X509CertificateSigningRequest
 {
     private readonly SignedData _signedData;
+    private CertificatePublicKey? _publicKey;
+
+    internal X509CertificateSigningRequest(
+        int version,
+        X509Name subject,
+        ReadOnlyMemory<byte> subjectPublicKeyInfoDer,
+        string subjectPublicKeyAlgorithmOid,
+        X509ExtensionCollection extensions,
+        SignedData signedData,
+        ReadOnlyMemory<byte> rawDer)
+    {
+        Version = version;
+        Subject = subject;
+        SubjectPublicKeyInfoDer = subjectPublicKeyInfoDer;
+        SubjectPublicKeyAlgorithmOid = subjectPublicKeyAlgorithmOid;
+        Extensions = extensions;
+        SignatureAlgorithmOid = signedData.Algorithm.ToString();
+        RawDer = rawDer;
+        _signedData = signedData;
+    }
 
     /// <summary>
     /// Gets the CSR version (1 = v1).
@@ -37,12 +57,19 @@ public sealed class X509CertificateSigningRequest
     /// <summary>
     /// Gets the raw DER-encoded SubjectPublicKeyInfo structure.
     /// </summary>
-    public byte[] SubjectPublicKeyInfoDer { get; }
+    public ReadOnlyMemory<byte> SubjectPublicKeyInfoDer { get; }
 
     /// <summary>
     /// Gets the OID of the public key algorithm from the SubjectPublicKeyInfo.
     /// </summary>
     public string SubjectPublicKeyAlgorithmOid { get; }
+
+    /// <summary>
+    /// Gets the public key.
+    /// </summary>
+    /// <exception cref="CryptographicException">The key is malformed.</exception>
+    /// <exception cref="NotSupportedException">The key algorithm, curve or size is not supported.</exception>
+    public CertificatePublicKey PublicKey => _publicKey ??= CertificatePublicKey.Decode(SubjectPublicKeyInfoDer);
 
     /// <summary>
     /// Gets the requested extensions (from the extensionRequest attribute).
@@ -57,83 +84,39 @@ public sealed class X509CertificateSigningRequest
     /// <summary>
     /// Gets the raw signature value bytes.
     /// </summary>
-    public byte[] SignatureValue { get; }
+    public ReadOnlyMemory<byte> SignatureValue => _signedData.Signature;
 
     /// <summary>
     /// Gets the raw DER-encoded CertificationRequestInfo.
     /// </summary>
-    public byte[] CertificationRequestInfoDer { get; }
+    public ReadOnlyMemory<byte> CertificationRequestInfoDer => _signedData.Content;
 
     /// <summary>
     /// Gets the complete raw DER-encoded CSR.
     /// </summary>
-    public byte[] RawDer { get; }
-
-    internal X509CertificateSigningRequest(
-        int version,
-        X509Name subject,
-        byte[] subjectPublicKeyInfoDer,
-        string subjectPublicKeyAlgorithmOid,
-        X509ExtensionCollection extensions,
-        SignedData signedData,
-        byte[] rawDer)
-    {
-        Version = version;
-        Subject = subject;
-        SubjectPublicKeyInfoDer = subjectPublicKeyInfoDer;
-        SubjectPublicKeyAlgorithmOid = subjectPublicKeyAlgorithmOid;
-        Extensions = extensions;
-        SignatureAlgorithmOid = signedData.Algorithm.ToString();
-        SignatureValue = signedData.Signature.ToArray();
-        CertificationRequestInfoDer = signedData.Content.ToArray();
-        _signedData = signedData;
-        RawDer = rawDer;
-    }
+    public ReadOnlyMemory<byte> RawDer { get; }
 
     /// <summary>
-    /// Exports the CSR as a DER-encoded byte array.
+    /// Exports the request as a DER-encoded byte array.
     /// </summary>
-    /// <returns>A copy of the raw DER-encoded CSR.</returns>
-    public byte[] ExportDer() => (byte[])RawDer.Clone();
+    /// <returns>A copy of the raw DER-encoded request.</returns>
+    public byte[] ExportDer() => RawDer.ToArray();
 
     /// <summary>
-    /// Exports the CSR as a PEM-encoded string with the "CERTIFICATE REQUEST" label.
+    /// Exports the request as a PEM-encoded string with the "CERTIFICATE REQUEST" label.
     /// </summary>
-    /// <returns>The PEM-encoded CSR string.</returns>
-    public string ExportPem() => PemHelper.Encode(RawDer, "CERTIFICATE REQUEST");
+    /// <returns>The PEM-encoded request.</returns>
+    public string ExportPem() => PemHelper.Encode(RawDer.Span, "CERTIFICATE REQUEST");
 
     /// <summary>
     /// Extracts the raw public key bytes from the SubjectPublicKeyInfo structure.
     /// </summary>
     /// <returns>The raw public key bytes.</returns>
-    public byte[] GetPublicKey()
-    {
-        return KeyEncoding.ImportSubjectPublicKeyInfo(SubjectPublicKeyInfoDer, out _, out _);
-    }
+    public byte[] GetPublicKey() => Spki.Read(SubjectPublicKeyInfoDer.Span, out _, out _);
 
     /// <summary>
-    /// Gets the public key algorithm name (e.g., "RSA", "ECDSA", "Ed25519").
+    /// Verifies the signature with the key of the request, which proves that the requester has the private key.
     /// </summary>
-    /// <returns>The algorithm name string.</returns>
-    public string GetPublicKeyAlgorithm()
-    {
-        return SignatureAlgorithm.GetKeyAlgorithm(SubjectPublicKeyAlgorithmOid) switch {
-            "Unknown" => MapSpkiOidToKeyType(SubjectPublicKeyAlgorithmOid),
-            string name => name,
-        };
-    }
-
-    /// <summary>
-    /// Verifies the CSR self-signature (proof of possession) using the embedded public key.
-    /// </summary>
-    /// <returns><c>true</c> if the signature is valid; otherwise, <c>false</c>.</returns>
-    public bool VerifySignature() => _signedData.Verify(CertificatePublicKey.TryDecode(SubjectPublicKeyInfoDer));
-
-    private static string MapSpkiOidToKeyType(string oid) => oid switch {
-        "1.2.840.113549.1.1.1" => "RSA",
-        "1.2.840.10045.2.1" => "ECDSA",
-        "1.3.101.112" => "Ed25519",
-        "1.3.101.113" => "Ed448",
-        _ => "Unknown",
-    };
+    /// <returns><c>true</c> if the signature is valid. It does not prove who the requester is.</returns>
+    public bool VerifySignature() => _signedData.Verify(_publicKey ??= CertificatePublicKey.TryDecode(SubjectPublicKeyInfoDer));
 }

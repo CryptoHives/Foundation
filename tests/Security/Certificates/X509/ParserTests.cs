@@ -91,13 +91,11 @@ public class ParserTests
     [Test]
     public void NegativeEcdsaValuesDoNotVerify()
     {
-        for (long serial = 1; ; serial++)
+        using var key = new TestKey("P-256");
+        IEndEntityStage builder = X509CertificateBuilder.ForSubject("CN=Test").ValidBetween(_time, _time.AddDays(1));
+        while (true)
         {
-            X509Certificate certificate = X509CertificateBuilder.CreateForEcDsa("P-256")
-                .SetSubject(X509Name.FromString("CN=Test"))
-                .SetSerialNumber(serial)
-                .SetValidity(_time, _time.AddDays(1))
-                .BuildSelfSigned();
+            X509Certificate certificate = builder.SelfSign(key.Key).Certificate;
 
             AsnReader signature = new AsnReader(certificate.SignatureValue, AsnEncodingRules.DER).ReadSequence();
             byte[] r = signature.ReadIntegerBytes().ToArray();

@@ -58,7 +58,6 @@ public static class CsrParser
 
         // SubjectPublicKeyInfo — capture raw SPKI bytes
         ReadOnlyMemory<byte> spkiRaw = criReader.PeekEncodedValue();
-        byte[] spkiDer = spkiRaw.ToArray();
 
         // Parse the SPKI to get the algorithm OID
         var spkiReader = criReader.ReadSequence();
@@ -104,7 +103,7 @@ public static class CsrParser
         return new X509CertificateSigningRequest(
             version,
             subject,
-            spkiDer,
+            spkiRaw,
             spkiAlgOid,
             extensions,
             signedData,

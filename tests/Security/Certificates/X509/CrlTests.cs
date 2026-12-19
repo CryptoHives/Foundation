@@ -501,7 +501,7 @@ public class CrlTests
             using (writer.PushSequence())
             {
                 if (isVersion2) writer.WriteInteger(1);
-                writer.WriteAlgorithmIdentifier(CertificateSignatureAlgorithm.Ed25519.Oid);
+                writer.WriteEncodedValue(CertificateSignatureAlgorithm.Ed25519.EncodedAlgorithmIdentifier.Span);
                 _root.Certificate.Subject.WriteTo(writer);
                 writer.WriteTime(_start);
                 using (writer.PushSequence())
@@ -518,7 +518,7 @@ public class CrlTests
                 }
             }
 
-            writer.WriteAlgorithmIdentifier(CertificateSignatureAlgorithm.Ed25519.Oid);
+            writer.WriteEncodedValue(CertificateSignatureAlgorithm.Ed25519.EncodedAlgorithmIdentifier.Span);
             writer.WriteBitString(new byte[64]);
         }
 

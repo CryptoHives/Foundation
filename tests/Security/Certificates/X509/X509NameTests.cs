@@ -163,24 +163,16 @@ public class X509NameTests
     public void LeafOfPlatformCaChainsInPlatform()
     {
         using RSA caRsa = RSA.Create(2048);
-        using RSA leafRsa = RSA.Create(2048);
         var caName = new X500DistinguishedName(EncodePrintableName("Platform CA"));
         var request = new CertificateRequest(caName, caRsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension(true, false, 0, true));
         using X509Certificate2 platformCa = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
 
         CryptoHives.Foundation.Security.Certificates.X509.X509Certificate ca = X509CertificateParser.ParseDer(platformCa.RawData);
-        RSAParameters leaf = leafRsa.ExportParameters(false);
-        RSAParameters issuer = caRsa.ExportParameters(true);
-        var issuerKey = new RsaKeyParameters(
-            issuer.Modulus!, issuer.Exponent!, issuer.D!, issuer.P!, issuer.Q!, issuer.DP!, issuer.DQ!, issuer.InverseQ!);
-        byte[] leafDer = new X509CertificateBuilder()
-            .SetSubject(X509Name.FromString("CN=leaf"))
-            .SetSerialNumber([1, 2, 3])
-            .SetValidity(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1))
-            .SetPublicKey(new RsaKeyParameters(leaf.Modulus!, leaf.Exponent!))
-            .BuildSignedRsa(issuerKey, ca.Subject)
-            .ExportDer();
+        using CertificateKey caKey = CertificateKey.Create(caRsa);
+        using var leafKey = new TestKey("P-256");
+        byte[] leafDer = X509CertificateBuilder.ForSubject("CN=leaf").ValidFor(days: 1)
+            .WithKey(leafKey.Key.PublicKey).IssueFrom(ca.WithKey(caKey)).ExportDer();
 
 #if NET9_0_OR_GREATER
         using X509Certificate2 platformLeaf = X509CertificateLoader.LoadCertificate(leafDer);

@@ -5,6 +5,7 @@ namespace CryptoHives.Foundation.Security.Certificates.X509;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using CryptoHives.Foundation.Security.Cryptography.Kdf;
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using CryptoHives.Foundation.Security.Cryptography.Mac;
 using System;
 using System.Formats.Asn1;
@@ -60,7 +61,10 @@ public static class Pkcs12
         byte[] certSafeContents = EncodeCertSafeContents(certificate.ExportDer());
 
         // Build key bag SafeContents (shrouded)
-        byte[] encryptedPkcs8 = KeyEncoding.ExportEncryptedPkcs8PrivateKey(privateKeyPkcs8, password, iterations);
+        byte[] encryptedPkcs8 = EncryptedPkcs8.Write(
+            privateKeyPkcs8,
+            PbePassword.FromBytes(password),
+            new CH.PbeOptions(CH.PbeEncryptionAlgorithm.Aes256Cbc, CH.Pbkdf2Prf.HmacSha256, iterations));
         byte[] keySafeContents = EncodeShroudedKeyBagSafeContents(encryptedPkcs8);
 
         // AuthenticatedSafe = SEQUENCE OF ContentInfo
@@ -184,15 +188,7 @@ public static class Pkcs12
                 }
                 else if (bagId == OidShroudedKeyBag)
                 {
-                    byte[] encPkcs8Der = bagValue.ReadEncodedValue().ToArray();
-                    pkcs8 = KeyEncoding.ImportEncryptedPkcs8PrivateKey(
-                        encPkcs8Der, password, out _, out _);
-                    // Re-export as clean PKCS#8
-                    // pkcs8 already contains the algorithm-specific private key DER;
-                    // reconstruct full PKCS#8 from the decrypted content
-                    KeyEncoding.ImportEncryptedPkcs8PrivateKey(
-                        encPkcs8Der, password, out string algOid, out string? curveOid);
-                    pkcs8 = KeyEncoding.ExportPkcs8PrivateKey(algOid, curveOid, pkcs8);
+                    pkcs8 = EncryptedPkcs8.Read(bagValue.ReadEncodedValue().Span, PbePassword.FromBytes(password));
                 }
                 else if (bagId == OidKeyBag)
                 {

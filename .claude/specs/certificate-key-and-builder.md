@@ -227,7 +227,9 @@ Passwords, plaintext private keys, seeds and keys derived from them are secrets.
 - `CertificateKey` has no member that exports the private key. A derived class for an HSM only implements
   `SignDataCore` and never needs the key itself.
 - `Certificates/X509/Pkcs12.cs` is out of scope, but leaves copies of the password and the decrypted private
-  key in memory. Fix or remove it before the package is published.
+  key in memory. Its files are also not compatible with other software: the MAC (RFC 7292 §4 and Appendix B)
+  uses PBKDF2 and the OID of HMAC instead of the hash, and encrypted certificates are skipped. Fix or remove it
+  before the package is published.
 
 ## 5. Key and signature behaviour
 
@@ -565,6 +567,13 @@ After signing, verify the signature once with the issuer's public key and throw
 not belong to the private key.
 
 The certificate's validity is **not** compared with the issuer's; RFC 5280 does not require it.
+
+### Requests
+
+`CsrBuilder.ForSubject` creates PKCS#10 requests (RFC 2986) with the same option names as the certificate builder,
+and `Sign` or `SignAsync` with a `CertificateKey`. It writes only the extensions that are set, as the CA decides on
+the content. A request has `PublicKey`, which goes into `WithKey`. The CA has to call `VerifySignature` first, and
+chooses which requested extensions to copy.
 
 ## 8. Parser changes
 
@@ -950,8 +959,19 @@ Each step is one commit, or PR, that builds on its own.
 8. **CRL:** builder, decoder and verification, section 10.
 9. **Profiles and short-lived certificates:** section 12, without the part on chain validation.
 10. **Migration:** move the tests to the new builders, then delete the old `CreateFor*`, `Build*` and
-   `ExtensionParsers` members. Nothing has been published, so no compatibility is needed.
+   `ExtensionParsers` members and `KeyEncoding`, which includes replacing the request builder. Nothing has been
+   published, so no compatibility is needed.
 11. **OCSP signing:** section 11, after the user has confirmed it.
+12. **Pooled writers:** use a pooled `AsnWriter` wherever the Certificates package and `Cryptography/KeyFormats`
+   create one per call. Writers that only run once, for static tables, stay as they are.
+   - Keep one internal pool and its disposable wrapper, in the Cryptography package, so that both packages can use
+     it. Remove the separate get, return and encode helpers: they allow a writer to be lost or returned twice.
+   - Return the writer with `using`, also after an exception, and never use it afterwards.
+   - Writers of private keys and decrypted data: first confirm on every target that `Reset` and buffer growth
+     erase the old content. If not, such writers are not pooled.
+   - Do not keep writers that grew large, for example for a CRL.
+   - Encode into the destination where possible, as `Encode()` still allocates the result.
+   - Measure allocations before and after. Test nested and parallel use, and reuse after an exception.
 
 Tests to have, in `tests/Security/Certificates/X509`, parameterised over key types where possible:
 
@@ -993,7 +1013,7 @@ Tests to have, in `tests/Security/Certificates/X509`, parameterised over key typ
   OCSP signing usage or issued by another CA.
 - Validity: 47 days and 160 hours give the exact `notAfter`, with and without `backdate`.
 - "No revocation available" with each forbidden extension is rejected by the builder.
-- No test holds a private key as a PEM `string`; `KeyEncodingTests` does so today.
+- No test holds a private key as a PEM `string`.
 - The OID table matches the dotted forms. Looking up an extension or algorithm by a known OID allocates no
   string, on targets that can measure it.
 - Malformed input to the parsers and to `Decode`, including malformed OIDs, throws

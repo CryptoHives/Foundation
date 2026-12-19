@@ -183,18 +183,6 @@ public sealed class X509Certificate
     }
 
     /// <summary>
-    /// Gets the public key algorithm name (e.g., "RSA", "ECDSA", "Ed25519").
-    /// </summary>
-    /// <returns>The algorithm name string.</returns>
-    public string GetPublicKeyAlgorithm()
-    {
-        return SignatureAlgorithm.GetKeyAlgorithm(SubjectPublicKeyAlgorithmOid) switch {
-            "Unknown" => MapSpkiOidToKeyType(SubjectPublicKeyAlgorithmOid),
-            string name => name,
-        };
-    }
-
-    /// <summary>
     /// Pairs the certificate with its private key, which stays the caller's to dispose.
     /// </summary>
     /// <param name="key">The private key.</param>
@@ -236,12 +224,4 @@ public sealed class X509Certificate
     /// Gets the public key, or <c>null</c> if it is malformed or not supported.
     /// </summary>
     internal CertificatePublicKey? TryGetPublicKey() => _publicKey ??= CertificatePublicKey.TryDecode(SubjectPublicKeyInfoDer);
-
-    private static string MapSpkiOidToKeyType(string oid) => oid switch {
-        "1.2.840.113549.1.1.1" => "RSA",
-        "1.2.840.10045.2.1" => "ECDSA",
-        "1.3.101.112" => "Ed25519",
-        "1.3.101.113" => "Ed448",
-        _ => "Unknown",
-    };
 }

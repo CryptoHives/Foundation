@@ -85,7 +85,7 @@ public class CertificateKeyTests
         foreach (CertificateSignatureAlgorithm algorithm in algorithms)
         {
             byte[] signature = key.SignData(_data, algorithm);
-            byte[] asyncSignature = await key.SignDataAsync(_data, algorithm);
+            byte[] asyncSignature = await key.SignDataAsync(_data, algorithm).ConfigureAwait(false);
             byte[] wrong = (byte[])signature.Clone();
             wrong[^1] ^= 1;
 
@@ -110,7 +110,7 @@ public class CertificateKeyTests
         foreach (CertificateSignatureAlgorithm algorithm in algorithms)
         {
             foreach (byte[] encoded in new[] {
-                SignedData.Sign(_data, key, algorithm), await SignedData.SignAsync(_data, key, algorithm, CancellationToken.None) })
+                SignedData.Sign(_data, key, algorithm), await SignedData.SignAsync(_data, key, algorithm, CancellationToken.None).ConfigureAwait(false) })
             {
                 SignedData signed = SignedData.Read(new AsnReader(encoded, AsnEncodingRules.DER).ReadSequence());
                 Assert.That(signed.Content.ToArray(), Is.EqualTo(_data));
@@ -398,7 +398,7 @@ public class CertificateKeyTests
             return rsa.SignHash(digest.ToArray(), algorithm.HashAlgorithm!.Value, algorithm.RsaPadding!);
         });
 
-        byte[] signature = await key.SignDataAsync(_data, cancellationToken: source.Token);
+        byte[] signature = await key.SignDataAsync(_data, cancellationToken: source.Token).ConfigureAwait(false);
 
         Assert.That(received, Is.EqualTo(source.Token));
         Assert.That(key.PublicKey.VerifyData(_data, signature, key.DefaultSignatureAlgorithm!), Is.True);
@@ -419,19 +419,19 @@ public class CertificateKeyTests
             return [];
         });
         Task<byte[]> task = pending.SignDataAsync(_data, cancellationToken: source.Token);
-        await started.Task;
+        await started.Task.ConfigureAwait(false);
         source.Cancel();
-        Assert.That(async () => await task, Throws.InstanceOf<OperationCanceledException>());
+        Assert.That(async () => await task.ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
 
         using CertificateKey failing = CertificateKey.CreateExternal(
             GetPublicKey(rsa), (_, _, _) => Task.FromException<byte[]>(new TimeoutException()));
-        Assert.That(async () => await failing.SignDataAsync(_data), Throws.InstanceOf<TimeoutException>());
+        Assert.That(async () => await failing.SignDataAsync(_data).ConfigureAwait(false), Throws.InstanceOf<TimeoutException>());
 
         using CertificateKey wrong = CertificateKey.CreateExternal(GetPublicKey(rsa), (_, _, _) => Task.FromResult(new byte[256]));
-        Assert.That(async () => await wrong.SignDataAsync(_data), Throws.InstanceOf<CryptographicException>());
+        Assert.That(async () => await wrong.SignDataAsync(_data).ConfigureAwait(false), Throws.InstanceOf<CryptographicException>());
 
         using CertificateKey local = CertificateKey.CreateEd25519(new byte[32]);
-        Assert.That(async () => await local.SignDataAsync(_data, cancellationToken: source.Token), Throws.InstanceOf<OperationCanceledException>());
+        Assert.That(async () => await local.SignDataAsync(_data, cancellationToken: source.Token).ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
     }
 
     [Test]
@@ -443,7 +443,7 @@ public class CertificateKeyTests
 
         Assert.That(inner.PublicKey.VerifyData(_data, good.SignData(_data), CertificateSignatureAlgorithm.Ed25519), Is.True);
         Assert.Throws<CryptographicException>(() => bad.SignData(_data));
-        Assert.That(async () => await bad.SignDataAsync(_data), Throws.InstanceOf<CryptographicException>());
+        Assert.That(async () => await bad.SignDataAsync(_data).ConfigureAwait(false), Throws.InstanceOf<CryptographicException>());
     }
 
     [Test]

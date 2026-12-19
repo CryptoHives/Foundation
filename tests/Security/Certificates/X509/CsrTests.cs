@@ -3,257 +3,192 @@
 
 namespace Cryptography.Tests.Asymmetric.X509;
 
-using CryptoHives.Foundation.Security.Certificates;
 using CryptoHives.Foundation.Security.Certificates.X509;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using NUnit.Framework;
 using System;
+using System.Net;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
+using Platform = System.Security.Cryptography.X509Certificates;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
 public class CsrTests
 {
-    // ========================================================================
-    // RSA CSR
-    // ========================================================================
+    private static readonly string[] _signingKeys = TestKey.Names;
 
-    [Test]
-    public void RsaCsrRoundTrip()
+    [TestCaseSource(nameof(_signingKeys))]
+    public void EveryKeyRequests(string name)
     {
-        using var rsa = RSA.Create(2048);
-        var p = rsa.ExportParameters(true);
-        using var key = new RsaKeyParameters(
-            p.Modulus!, p.Exponent!, p.D!, p.P!, p.Q!, p.DP!, p.DQ!, p.InverseQ!);
+        using var key = new TestKey(name);
+        X509CertificateSigningRequest request = CsrBuilder.ForSubject("CN=host,O=Test").WithDnsName("host.example.com").Sign(key.Key);
 
-        var csr = new CsrBuilder()
-            .SetSubject(X509Name.FromString("CN=rsa-csr.example.com, O=Test, C=US"))
-            .SetPublicKey(key)
-            .AddBasicConstraints(false)
-            .AddKeyUsage(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment)
-            .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidServerAuth)
-            .AddSubjectAlternativeName((SanType.DnsName, "rsa-csr.example.com"))
-            .BuildRsa(key);
+        Assert.That(request.Version, Is.EqualTo(1));
+        Assert.That(request.Subject.ToString(), Is.EqualTo("CN=host,O=Test"));
+        Assert.That(request.PublicKey, Is.EqualTo(key.Key.PublicKey));
+        Assert.That(request.VerifySignature(), Is.True);
 
-        Assert.That(csr.Version, Is.EqualTo(1));
-        Assert.That(csr.Subject.ToString(), Does.Contain("CN=rsa-csr.example.com"));
-        Assert.That(csr.GetPublicKeyAlgorithm(), Is.EqualTo("RSA"));
-        Assert.That(csr.VerifySignature(), Is.True);
-
-        // Round-trip through DER
-        var parsed = CsrParser.ParseDer(csr.RawDer);
-        Assert.That(parsed.Version, Is.EqualTo(1));
-        Assert.That(parsed.Subject.ToString(), Does.Contain("CN=rsa-csr.example.com"));
-        Assert.That(parsed.VerifySignature(), Is.True);
-
-        ParserTests.AssertMalformedInputIsHandled(csr.RawDer, der => CsrParser.ParseDer(der));
-
-        // Verify extensions
-        Assert.That(parsed.Extensions.Count, Is.GreaterThanOrEqualTo(3));
-        var sanExt = parsed.Extensions.GetExtension(X509ExtensionCollection.OidSubjectAlternativeName);
-        Assert.That(sanExt, Is.Not.Null);
-        var sans = ExtensionParsers.SubjectAlternativeName.Parse(sanExt!.RawDataMemory);
-        Assert.That(sans, Has.Count.EqualTo(1));
-        Assert.That(sans[0].Value, Is.EqualTo("rsa-csr.example.com"));
+        X509CertificateSigningRequest fromPem = CsrParser.ParsePem(request.ExportPem());
+        Assert.That(fromPem.ExportDer(), Is.EqualTo(request.ExportDer()));
+        Assert.That(fromPem.VerifySignature(), Is.True);
     }
 
-    // ========================================================================
-    // RSA CSR Factory
-    // ========================================================================
-
-    [Test]
-    public void RsaCsrFactory()
+    [TestCase("RSA")]
+    [TestCase("P-256")]
+    [TestCase("P-521")]
+    [TestCase("Ed25519")]
+    public void BouncyCastleVerifies(string name)
     {
-        var csr = CsrBuilder.CreateForRsa(2048)
-            .SetSubject(X509Name.FromString("CN=factory-rsa.example.com"))
-            .AddSubjectAlternativeName((SanType.DnsName, "factory-rsa.example.com"))
-            .Build();
+        using var key = new TestKey(name);
+        X509CertificateSigningRequest request = CsrBuilder.ForSubject("CN=host").WithDnsName("host.example.com").Sign(key.Key);
 
-        Assert.That(csr.Version, Is.EqualTo(1));
-        Assert.That(csr.GetPublicKeyAlgorithm(), Is.EqualTo("RSA"));
-        Assert.That(csr.VerifySignature(), Is.True);
+        var other = new Org.BouncyCastle.Pkcs.Pkcs10CertificationRequest(request.ExportDer());
+        Assert.That(other.Verify(), Is.True);
+        Assert.That(other.GetRequestedExtensions().GetExtensionOids(), Has.Length.EqualTo(1));
     }
 
-    // ========================================================================
-    // ECDSA CSR
-    // ========================================================================
-
+#if NET8_0_OR_GREATER
     [Test]
-    public void EcDsaCsrRoundTrip()
+    public void PlatformRequestIsRead()
     {
-        using var ecdsa = new EcDsaCipher("nistP256");
-        byte[] d = ecdsa.ExportPrivateKey()!;
-        var (qx, qy) = ecdsa.ExportPublicKey();
+        using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        var platform = new Platform.CertificateRequest("CN=host", ecdsa, HashAlgorithmName.SHA384);
+        platform.CertificateExtensions.Add(new Platform.X509KeyUsageExtension(Platform.X509KeyUsageFlags.DigitalSignature, critical: true));
 
-        byte[] pubPoint = new byte[1 + qx.Length + qy.Length];
-        pubPoint[0] = 0x04;
-        Buffer.BlockCopy(qx, 0, pubPoint, 1, qx.Length);
-        Buffer.BlockCopy(qy, 0, pubPoint, 1 + qx.Length, qy.Length);
-        byte[] spki = KeyEncoding.ExportSubjectPublicKeyInfo("1.2.840.10045.2.1", "1.2.840.10045.3.1.7", pubPoint);
+        X509CertificateSigningRequest request = CsrParser.ParseDer(platform.CreateSigningRequest());
 
-        var csr = new CsrBuilder()
-            .SetSubject(X509Name.FromString("CN=ec-csr.example.com, C=DE"))
-            .SetPublicKey(spki)
-            .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidClientAuth)
-            .BuildEcDsa(d, "nistP256");
-
-        Assert.That(csr.GetPublicKeyAlgorithm(), Is.EqualTo("ECDSA"));
-        Assert.That(csr.VerifySignature(), Is.True);
-
-        // PEM round-trip
-        string pem = csr.ExportPem();
-        Assert.That(pem, Does.Contain("-----BEGIN CERTIFICATE REQUEST-----"));
-        var parsed = CsrParser.ParsePem(pem);
-        Assert.That(parsed.Subject.ToString(), Does.Contain("CN=ec-csr.example.com"));
-        Assert.That(parsed.VerifySignature(), Is.True);
+        Assert.That(request.VerifySignature(), Is.True);
+        Assert.That(request.Extensions.Get<X509KeyUsageExtension>()!.KeyUsages, Is.EqualTo(X509KeyUsageFlags.DigitalSignature));
     }
 
-    // ========================================================================
-    // ECDSA CSR Factory
-    // ========================================================================
+    [Test]
+    public void PlatformReadsRequest()
+    {
+        using var key = new TestKey("P-256");
+        byte[] encoded = CsrBuilder.ForSubject("CN=host").WithDnsName("host.example.com").Sign(key.Key).ExportDer();
+
+        Platform.CertificateRequest platform = Platform.CertificateRequest.LoadSigningRequest(
+            encoded, HashAlgorithmName.SHA256, Platform.CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions);
+
+        Assert.That(platform.SubjectName.Name, Is.EqualTo("CN=host"));
+        Assert.That(platform.CertificateExtensions, Has.Count.EqualTo(1));
+    }
+#endif
 
     [Test]
-    public void EcDsaCsrFactory()
+    public void OptionsAreWritten()
     {
-        var csr = CsrBuilder.CreateForEcDsa("nistP256")
-            .SetSubject(X509Name.FromString("CN=factory-ec.example.com"))
-            .Build();
+        using var key = new TestKey("P-256");
+        X509CertificateSigningRequest request = CsrBuilder.ForSubject("CN=host")
+            .WithDnsName("host.example.com")
+            .WithIPAddress(IPAddress.Loopback)
+            .WithUri("urn:host")
+            .WithEmail("host@example.com")
+            .WithKeyUsage(X509KeyUsageFlags.DigitalSignature)
+            .WithExtendedKeyUsage(X509EnhancedKeyUsageExtension.OidServerAuthentication)
+            .WithExtension(X509BasicConstraintsExtension.CreateForCertificateAuthority(1))
+            .SignedWith(CertificateSignatureAlgorithm.ECDsaSha512)
+            .Sign(key.Key);
 
-        Assert.That(csr.GetPublicKeyAlgorithm(), Is.EqualTo("ECDSA"));
-        Assert.That(csr.VerifySignature(), Is.True);
+        X509GeneralName[] names =
+        [
+            X509GeneralName.FromDnsName("host.example.com"),
+            X509GeneralName.FromIPAddress(IPAddress.Loopback),
+            X509GeneralName.FromUri("urn:host"),
+            X509GeneralName.FromEmail("host@example.com")
+        ];
+        string[] purposes = [X509EnhancedKeyUsageExtension.OidServerAuthentication];
+
+        Assert.That(request.VerifySignature(), Is.True);
+        Assert.That(request.SignatureAlgorithmOid, Is.EqualTo("1.2.840.10045.4.3.4"));
+        Assert.That(request.Extensions.Count, Is.EqualTo(4));
+        Assert.That(request.Extensions.Get<X509SubjectAlternativeNameExtension>()!.Names, Is.EqualTo(names));
+        Assert.That(request.Extensions.Get<X509KeyUsageExtension>()!.KeyUsages, Is.EqualTo(X509KeyUsageFlags.DigitalSignature));
+        Assert.That(request.Extensions.Get<X509EnhancedKeyUsageExtension>()!.Purposes, Is.EqualTo(purposes));
+        Assert.That(request.Extensions.Get<X509BasicConstraintsExtension>()!.PathLengthConstraint, Is.EqualTo(1));
     }
 
-    // ========================================================================
-    // Ed25519 CSR
-    // ========================================================================
-
     [Test]
-    public void Ed25519CsrRoundTrip()
+    public void RequestWithoutOptionsHasNoExtensions()
     {
-        var csr = CsrBuilder.CreateForEd25519()
-            .SetSubject(X509Name.FromString("CN=ed25519-csr.example.com"))
-            .AddSubjectAlternativeName((SanType.DnsName, "ed25519-csr.example.com"))
-            .Build();
+        using var key = new TestKey("P-256");
+        X509CertificateSigningRequest request = CsrBuilder.ForSubject("CN=host").Sign(key.Key);
 
-        Assert.That(csr.GetPublicKeyAlgorithm(), Is.EqualTo("Ed25519"));
-        Assert.That(csr.VerifySignature(), Is.True);
-
-        // DER round-trip
-        byte[] der = csr.ExportDer();
-        var parsed = CsrParser.ParseDer(der);
-        Assert.That(parsed.VerifySignature(), Is.True);
-        Assert.That(parsed.Subject.ToString(), Does.Contain("CN=ed25519-csr.example.com"));
+        Assert.That(request.VerifySignature(), Is.True);
+        Assert.That(request.Extensions.Count, Is.Zero);
     }
 
-    // ========================================================================
-    // Ed448 CSR
-    // ========================================================================
-
     [Test]
-    public void Ed448CsrRoundTrip()
+    public void CertificateIsIssuedForRequest()
     {
-        var csr = CsrBuilder.CreateForEd448()
-            .SetSubject(X509Name.FromString("CN=ed448-csr.example.com"))
-            .Build();
+        using var rootKey = new TestKey("P-384");
+        using var key = new TestKey("P-256");
+        CertificateWithKey root = X509CertificateBuilder.ForSubject("CN=Root").ValidFor(years: 1).AsAuthority().SelfSign(rootKey.Key);
+        X509CertificateSigningRequest request = CsrBuilder.ForSubject("CN=host").WithDnsName("host.example.com").Sign(key.Key);
 
-        Assert.That(csr.GetPublicKeyAlgorithm(), Is.EqualTo("Ed448"));
-        Assert.That(csr.VerifySignature(), Is.True);
+        X509Certificate certificate = X509CertificateBuilder.ForSubject(request.Subject).ValidFor(days: 1)
+            .WithExtension(request.Extensions.Get<X509SubjectAlternativeNameExtension>()!)
+            .WithKey(request.PublicKey)
+            .IssueFrom(root);
 
-        string pem = csr.ExportPem();
-        var parsed = CsrParser.ParsePem(pem);
-        Assert.That(parsed.VerifySignature(), Is.True);
+        Assert.That(certificate.VerifySignature(root.Certificate), Is.True);
+        Assert.That(certificate.Subject, Is.EqualTo(request.Subject));
+        Assert.That(certificate.PublicKey, Is.EqualTo(key.Key.PublicKey));
     }
 
-    // ========================================================================
-    // CSR with SAN Extension Request
-    // ========================================================================
-
     [Test]
-    public void CsrWithMultipleSanEntries()
+    public async Task AsynchronousSignerNeedsAsynchronousMethod()
     {
-        var csr = CsrBuilder.CreateForRsa(2048)
-            .SetSubject(X509Name.FromString("CN=multi-san.example.com"))
-            .AddSubjectAlternativeName(
-                (SanType.DnsName, "multi-san.example.com"),
-                (SanType.DnsName, "www.multi-san.example.com"),
-                (SanType.DnsName, "api.multi-san.example.com"))
-            .Build();
+        using RSA rsa = TestKey.ImportRsa("RSA");
+        using var key = new TestKey("RSA");
+        using CertificateKey external = CertificateKey.CreateExternal(key.Key.PublicKey, async (digest, algorithm, cancellationToken) => {
+            await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+            return rsa.SignHash(digest.ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        });
+        ICsrStage builder = CsrBuilder.ForSubject("CN=host");
 
-        Assert.That(csr.VerifySignature(), Is.True);
+        X509CertificateSigningRequest request = await builder.SignAsync(external).ConfigureAwait(false);
 
-        var sanExt = csr.Extensions.GetExtension(X509ExtensionCollection.OidSubjectAlternativeName);
-        Assert.That(sanExt, Is.Not.Null);
-
-        var sans = ExtensionParsers.SubjectAlternativeName.Parse(sanExt!.RawDataMemory);
-        Assert.That(sans, Has.Count.EqualTo(3));
-        Assert.That(sans[0].Value, Is.EqualTo("multi-san.example.com"));
-        Assert.That(sans[1].Value, Is.EqualTo("www.multi-san.example.com"));
-        Assert.That(sans[2].Value, Is.EqualTo("api.multi-san.example.com"));
+        Assert.That(request.VerifySignature(), Is.True);
+        Assert.That(() => builder.Sign(external), Throws.InvalidOperationException.With.Message.Contains(nameof(ICsrStage.SignAsync)));
     }
 
-    // ========================================================================
-    // CSR No Extensions
-    // ========================================================================
-
     [Test]
-    public void CsrWithNoExtensions()
+    public void ChangedRequestDoesNotVerify()
     {
-        var csr = CsrBuilder.CreateForRsa(2048)
-            .SetSubject(X509Name.FromString("CN=no-ext.example.com"))
-            .Build();
+        using var key = new TestKey("Ed25519");
+        byte[] encoded = CsrBuilder.ForSubject("CN=host").Sign(key.Key).ExportDer();
+        encoded[encoded.AsSpan().IndexOf("host"u8)] ^= 1;
 
-        Assert.That(csr.VerifySignature(), Is.True);
-        Assert.That(csr.Extensions.Count, Is.EqualTo(0));
+        Assert.That(CsrParser.ParseDer(encoded).VerifySignature(), Is.False);
     }
 
-    // ========================================================================
-    // CSR to Certificate (issue a cert from a CSR)
-    // ========================================================================
+    [Test]
+    public void InvalidOptionsAreRejected()
+    {
+        using var key = new TestKey("Ed25519");
+        ICsrStage builder = CsrBuilder.ForSubject("CN=host");
+
+        Assert.Throws<ArgumentNullException>(() => CsrBuilder.ForSubject((string)null!));
+        Assert.Throws<ArgumentNullException>(() => CsrBuilder.ForSubject((X509Name)null!));
+        Assert.Throws<ArgumentNullException>(() => builder.WithExtension(null!));
+        Assert.Throws<ArgumentNullException>(() => builder.SignedWith(null!));
+        Assert.Throws<ArgumentNullException>(() => builder.Sign(null!));
+        Assert.Throws<ArgumentException>(() => builder.WithExtension(new X509CrlNumberExtension(1)));
+        Assert.Throws<InvalidOperationException>(() =>
+            CsrBuilder.ForSubject("CN=host").WithKeyUsage(X509KeyUsageFlags.KeyEncipherment).Sign(key.Key));
+        Assert.Throws<InvalidOperationException>(() => CsrBuilder.ForSubject("CN=host")
+            .WithKeyUsage(X509KeyUsageFlags.DigitalSignature)
+            .WithExtension(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature))
+            .Sign(key.Key));
+    }
 
     [Test]
-    public void CsrToCertificateIssuance()
+    public void MalformedRequestThrowsCryptographicException()
     {
-        // Create a CA (two key copies because RsaCipher disposes key material)
-        using var caRsa = RSA.Create(2048);
-        var cp = caRsa.ExportParameters(true);
-        using var caKeySelf = new RsaKeyParameters(
-            cp.Modulus!, cp.Exponent!, cp.D!, cp.P!, cp.Q!, cp.DP!, cp.DQ!, cp.InverseQ!);
-        var caName = X509Name.FromString("CN=Test CA, O=CryptoHives, C=US");
-        var caCert = new X509CertificateBuilder()
-            .SetSubject(caName)
-            .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10))
-            .SetPublicKey(caKeySelf)
-            .AddBasicConstraints(true, 1)
-            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
-            .BuildSelfSigned(caKeySelf);
+        using var key = new TestKey("P-256");
+        byte[] encoded = CsrBuilder.ForSubject("CN=host").WithDnsName("host.example.com").Sign(key.Key).ExportDer();
 
-        // Create a CSR
-        var csr = CsrBuilder.CreateForRsa(2048)
-            .SetSubject(X509Name.FromString("CN=issued.example.com"))
-            .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidServerAuth)
-            .AddSubjectAlternativeName((SanType.DnsName, "issued.example.com"))
-            .Build();
-
-        Assert.That(csr.VerifySignature(), Is.True);
-
-        // Issue a certificate from the CSR (re-export to get fresh byte arrays)
-        var cp2 = caRsa.ExportParameters(true);
-        using var caKeySign = new RsaKeyParameters(
-            cp2.Modulus!, cp2.Exponent!, cp2.D!, cp2.P!, cp2.Q!, cp2.DP!, cp2.DQ!, cp2.InverseQ!);
-        var leafCert = new X509CertificateBuilder()
-            .SetSubject(csr.Subject)
-            .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(365))
-            .SetPublicKey(csr.SubjectPublicKeyInfoDer)
-            .AddBasicConstraints(false)
-            .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidServerAuth)
-            .AddSubjectAlternativeName((SanType.DnsName, "issued.example.com"))
-            .BuildSignedRsa(caKeySign, caName);
-
-        Assert.That(leafCert.IsSelfSigned, Is.False);
-        Assert.That(leafCert.Subject.ToString(), Does.Contain("CN=issued.example.com"));
-        Assert.That(leafCert.Issuer.ToString(), Does.Contain("CN=Test CA"));
-        Assert.That(leafCert.VerifySignature(caCert), Is.True);
+        ParserTests.AssertMalformedInputIsHandled(encoded, der => CsrParser.ParseDer(der));
     }
 }

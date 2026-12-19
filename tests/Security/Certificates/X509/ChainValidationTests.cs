@@ -4,115 +4,78 @@
 namespace Cryptography.Tests.Asymmetric.X509;
 
 using CryptoHives.Foundation.Security.Certificates.X509;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using NUnit.Framework;
 using System;
-using System.Security.Cryptography;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
 public class ChainValidationTests
 {
-    // ========================================================================
-    // Valid Chains
-    // ========================================================================
+    private static readonly DateTimeOffset _now = DateTimeOffset.UtcNow;
 
     [Test]
     public void ValidTwoLevelChain()
     {
-        using var rootRsa = RSA.Create(2048);
-        var rootName = X509Name.FromString("CN=Root CA, C=US");
-        var root = CreateCaCert(rootRsa, rootName);
+        using var rootKey = new TestKey("P-256");
+        CertificateWithKey root = CreateRoot(rootKey);
+        X509Certificate leaf = CreateLeaf(root);
 
-        var leaf = CreateLeafCert(rootRsa, rootName, "CN=leaf.example.com");
-
-        var result = X509ChainValidator.Validate(
-            leaf, Array.Empty<X509Certificate>(), [root]);
+        ChainValidationResult result = X509ChainValidator.Validate(leaf, [], [root.Certificate]);
 
         Assert.That(result.IsValid, Is.True);
         Assert.That(result.Chain, Has.Count.EqualTo(2));
         Assert.That(result.Chain[0].Subject, Is.EqualTo(leaf.Subject));
-        Assert.That(result.Chain[1].Subject, Is.EqualTo(root.Subject));
+        Assert.That(result.Chain[1].Subject, Is.EqualTo(root.Certificate.Subject));
     }
 
     [Test]
     public void ValidThreeLevelChain()
     {
-        using var rootRsa = RSA.Create(2048);
-        var rootName = X509Name.FromString("CN=Root CA, C=US");
-        var root = CreateCaCert(rootRsa, rootName, pathLen: 1);
+        using var rootKey = new TestKey("RSA");
+        using var intermediateKey = new TestKey("P-256");
+        CertificateWithKey root = CreateRoot(rootKey, maxIntermediates: 1);
+        CertificateWithKey intermediate = CreateIntermediate(intermediateKey, root);
 
-        using var intRsa = RSA.Create(2048);
-        var intName = X509Name.FromString("CN=Intermediate CA, C=US");
-        var intermediate = CreateSignedCaCert(intRsa, intName, rootRsa, rootName, pathLen: 0);
-
-        var leaf = CreateLeafCert(intRsa, intName, "CN=leaf.example.com");
-
-        var result = X509ChainValidator.Validate(leaf, [intermediate], [root]);
+        ChainValidationResult result = X509ChainValidator.Validate(CreateLeaf(intermediate), [intermediate.Certificate], [root.Certificate]);
 
         Assert.That(result.IsValid, Is.True);
         Assert.That(result.Chain, Has.Count.EqualTo(3));
     }
 
-    // ========================================================================
-    // Time Validity
-    // ========================================================================
-
     [Test]
     public void ExpiredLeafReturnsNotTimeValid()
     {
-        using var rootRsa = RSA.Create(2048);
-        var rootName = X509Name.FromString("CN=Root CA, C=US");
-        var root = CreateCaCert(rootRsa, rootName);
+        using var rootKey = new TestKey("P-256");
+        CertificateWithKey root = CreateRoot(rootKey);
+        X509Certificate leaf = CreateLeaf(root, _now.AddDays(-30), _now.AddDays(-20));
 
-        var leaf = CreateLeafCert(rootRsa, rootName, "CN=expired.example.com",
-            notBefore: DateTimeOffset.UtcNow.AddDays(-365),
-            notAfter: DateTimeOffset.UtcNow.AddDays(-1));
-
-        var result = X509ChainValidator.Validate(
-            leaf, Array.Empty<X509Certificate>(), [root]);
+        ChainValidationResult result = X509ChainValidator.Validate(leaf, [], [root.Certificate]);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Status.HasFlag(ChainValidationStatus.NotTimeValid), Is.True);
+        Assert.That(result.Errors[0], Does.Contain("not time-valid"));
     }
 
     [Test]
-    public void ValidChainWithCustomValidationTime()
+    public void ValidationTimeCanBeSet()
     {
-        using var rootRsa = RSA.Create(2048);
-        var rootName = X509Name.FromString("CN=Root CA, C=US");
-        var root = CreateCaCert(rootRsa, rootName);
+        using var rootKey = new TestKey("P-256");
+        CertificateWithKey root = CreateRoot(rootKey);
+        X509Certificate leaf = CreateLeaf(root, _now.AddDays(-30), _now.AddDays(-20));
 
-        var leaf = CreateLeafCert(rootRsa, rootName, "CN=leaf.example.com",
-            notBefore: DateTimeOffset.UtcNow.AddDays(-30),
-            notAfter: DateTimeOffset.UtcNow.AddDays(30));
-
-        var result = X509ChainValidator.Validate(
-            leaf, Array.Empty<X509Certificate>(), [root],
-            validationTime: DateTimeOffset.UtcNow);
+        ChainValidationResult result = X509ChainValidator.Validate(leaf, [], [root.Certificate], validationTime: _now.AddDays(-25));
 
         Assert.That(result.IsValid, Is.True);
     }
 
-    // ========================================================================
-    // Trust Anchor
-    // ========================================================================
-
     [Test]
     public void UntrustedRootReturnsUntrustedRoot()
     {
-        using var rootRsa = RSA.Create(2048);
-        var rootName = X509Name.FromString("CN=Root CA, C=US");
-        CreateCaCert(rootRsa, rootName);
+        using var rootKey = new TestKey("P-256");
+        using var otherKey = new TestKey("P-256");
+        CertificateWithKey other = X509CertificateBuilder.ForSubject("CN=Other Root").ValidFor(years: 1).AsAuthority().SelfSign(otherKey.Key);
 
-        using var otherRsa = RSA.Create(2048);
-        var otherName = X509Name.FromString("CN=Other Root, C=US");
-        var untrustedRoot = CreateCaCert(otherRsa, otherName);
-
-        var leaf = CreateLeafCert(rootRsa, rootName, "CN=leaf.example.com");
-
-        var result = X509ChainValidator.Validate(
-            leaf, Array.Empty<X509Certificate>(), [untrustedRoot]);
+        ChainValidationResult result = X509ChainValidator.Validate(CreateLeaf(CreateRoot(rootKey)), [], [other.Certificate]);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Status.HasFlag(ChainValidationStatus.UntrustedRoot), Is.True);
@@ -121,203 +84,81 @@ public class ChainValidationTests
     [Test]
     public void MissingIntermediateReturnsUntrustedRoot()
     {
-        using var rootRsa = RSA.Create(2048);
-        var rootName = X509Name.FromString("CN=Root CA, C=US");
-        var root = CreateCaCert(rootRsa, rootName);
+        using var rootKey = new TestKey("P-256");
+        using var intermediateKey = new TestKey("P-256");
+        CertificateWithKey root = CreateRoot(rootKey);
+        X509Certificate leaf = CreateLeaf(CreateIntermediate(intermediateKey, root));
 
-        using var intRsa = RSA.Create(2048);
-        var intName = X509Name.FromString("CN=Int CA, C=US");
-        var intermediate = CreateSignedCaCert(intRsa, intName, rootRsa, rootName, pathLen: 0);
-
-        var leaf = CreateLeafCert(intRsa, intName, "CN=leaf.example.com");
-
-        // Don't provide the intermediate.
-        var result = X509ChainValidator.Validate(
-            leaf, Array.Empty<X509Certificate>(), [root]);
+        ChainValidationResult result = X509ChainValidator.Validate(leaf, [], [root.Certificate]);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Status.HasFlag(ChainValidationStatus.UntrustedRoot), Is.True);
     }
 
-    // ========================================================================
-    // Basic Constraints
-    // ========================================================================
-
     [Test]
     public void NonCaIntermediateReturnsInvalidBasicConstraints()
     {
-        using var rootRsa = RSA.Create(2048);
-        var rootName = X509Name.FromString("CN=Root CA, C=US");
-        var root = CreateCaCert(rootRsa, rootName);
+        using var rootKey = new TestKey("P-256");
+        using var fakeKey = new TestKey("P-256");
+        using var leafKey = new TestKey("P-256");
+        CertificateWithKey root = CreateRoot(rootKey);
+        X509BasicConstraintsExtension endEntity = X509BasicConstraintsExtension.CreateForEndEntity();
+        X509Certificate fake = X509CertificateBuilder.ForSubject("CN=Fake CA").ValidBetween(_now.AddDays(-1), _now.AddDays(30))
+            .WithExtension(endEntity).WithKey(fakeKey.Key.PublicKey).IssueFrom(root);
+        X509Certificate leaf = UncheckedCertificate.Issue("CN=leaf", leafKey.Key, fake.WithKey(fakeKey.Key), endEntity);
 
-        using var fakeRsa = RSA.Create(2048);
-        var fakeCaName = X509Name.FromString("CN=Fake CA, C=US");
-        X509Certificate fakeCa;
-        using (var fakeKey = ExportKey(fakeRsa))
-        using (var signingKey = ExportKey(rootRsa))
-        {
-            fakeCa = new X509CertificateBuilder()
-                .SetSubject(fakeCaName)
-                .SetSerialNumber(2L)
-                .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(5))
-                .SetPublicKey(fakeKey)
-                .AddBasicConstraints(false)
-                .BuildSignedRsa(signingKey, rootName);
-        }
-
-        using var leafRsa = RSA.Create(2048);
-        X509Certificate leaf;
-        using (var leafKey = ExportKey(leafRsa))
-        using (var fakeSignKey = ExportKey(fakeRsa))
-        {
-            leaf = new X509CertificateBuilder()
-                .SetSubject(X509Name.FromString("CN=leaf.example.com"))
-                .SetSerialNumber(3L)
-                .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(365))
-                .SetPublicKey(leafKey)
-                .AddBasicConstraints(false)
-                .BuildSignedRsa(fakeSignKey, fakeCaName);
-        }
-
-        var result = X509ChainValidator.Validate(leaf, [fakeCa], [root]);
+        ChainValidationResult result = X509ChainValidator.Validate(leaf, [fake], [root.Certificate]);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Status.HasFlag(ChainValidationStatus.InvalidBasicConstraints), Is.True);
     }
 
-    // ========================================================================
-    // Path Length
-    // ========================================================================
-
     [Test]
     public void PathLengthExceeded()
     {
-        using var rootRsa = RSA.Create(2048);
-        var rootName = X509Name.FromString("CN=Root CA, C=US");
-        var root = CreateCaCert(rootRsa, rootName, pathLen: 0);
+        using var rootKey = new TestKey("P-256");
+        using var intermediateKey = new TestKey("P-256");
+        CertificateWithKey root = CreateRoot(rootKey, maxIntermediates: 0);
+        CertificateWithKey intermediate = UncheckedCertificate.Issue(
+            "CN=Intermediate",
+            intermediateKey.Key,
+            root,
+            X509BasicConstraintsExtension.CreateForCertificateAuthority(),
+            new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign)).WithKey(intermediateKey.Key);
 
-        using var int1Rsa = RSA.Create(2048);
-        var int1Name = X509Name.FromString("CN=Int CA 1, C=US");
-        var int1 = CreateSignedCaCert(int1Rsa, int1Name, rootRsa, rootName, pathLen: 0);
-
-        using var int2Rsa = RSA.Create(2048);
-        var int2Name = X509Name.FromString("CN=Int CA 2, C=US");
-        var int2 = CreateSignedCaCert(int2Rsa, int2Name, int1Rsa, int1Name, pathLen: 0);
-
-        var leaf = CreateLeafCert(int2Rsa, int2Name, "CN=leaf.example.com");
-
-        var result = X509ChainValidator.Validate(leaf, [int1, int2], [root]);
+        ChainValidationResult result = X509ChainValidator.Validate(CreateLeaf(intermediate), [intermediate.Certificate], [root.Certificate]);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Status.HasFlag(ChainValidationStatus.PathLengthExceeded), Is.True);
     }
 
-    // ========================================================================
-    // Revocation
-    // ========================================================================
-
     [Test]
     public void RevokedCertReturnsRevoked()
     {
-        using var rootRsa = RSA.Create(2048);
-        var rootName = X509Name.FromString("CN=Root CA, C=US");
-        var root = CreateCaCert(rootRsa, rootName);
+        using var rootKey = new TestKey("P-256");
+        CertificateWithKey root = CreateRoot(rootKey);
+        X509Certificate leaf = CreateLeaf(root);
+        X509Crl crl = X509CrlBuilder.WithNumber(1).ValidBetween(_now.AddDays(-1), _now.AddDays(30))
+            .Revoke(leaf, _now.AddHours(-1), X509RevocationReason.KeyCompromise).IssueFrom(root);
 
-        var leaf = CreateLeafCert(rootRsa, rootName, "CN=revoked.example.com");
-
-        var now = DateTimeOffset.UtcNow;
-        using CertificateKey key = CertificateKey.Create(rootRsa);
-        X509Crl crl = X509CrlBuilder.WithNumber(1)
-            .ValidBetween(now.AddDays(-1), now.AddDays(30))
-            .Revoke(leaf, now.AddHours(-1), X509RevocationReason.KeyCompromise)
-            .IssueFrom(root.WithKey(key));
-
-        var result = X509ChainValidator.Validate(
-            leaf, Array.Empty<X509Certificate>(), [root], [crl]);
+        ChainValidationResult result = X509ChainValidator.Validate(leaf, [], [root.Certificate], [crl]);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Status.HasFlag(ChainValidationStatus.Revoked), Is.True);
     }
 
-    // ========================================================================
-    // Error Details
-    // ========================================================================
+    private static CertificateWithKey CreateRoot(TestKey key, int? maxIntermediates = null) =>
+        X509CertificateBuilder.ForSubject("CN=Root").ValidBetween(_now.AddDays(-60), _now.AddDays(365))
+            .AsAuthority(maxIntermediates).SelfSign(key.Key);
 
-    [Test]
-    public void ErrorsContainDescriptiveMessages()
+    private static CertificateWithKey CreateIntermediate(TestKey key, CertificateWithKey issuer) =>
+        X509CertificateBuilder.ForSubject("CN=Intermediate").ValidBetween(_now.AddDays(-60), _now.AddDays(365))
+            .AsAuthority(0).WithKey(key.Key.PublicKey).IssueFrom(issuer).WithKey(key.Key);
+
+    private static X509Certificate CreateLeaf(CertificateWithKey issuer, DateTimeOffset? notBefore = null, DateTimeOffset? notAfter = null)
     {
-        using var rootRsa = RSA.Create(2048);
-        var rootName = X509Name.FromString("CN=Root CA, C=US");
-        var root = CreateCaCert(rootRsa, rootName);
-
-        var leaf = CreateLeafCert(rootRsa, rootName, "CN=expired.example.com",
-            notBefore: DateTimeOffset.UtcNow.AddDays(-365),
-            notAfter: DateTimeOffset.UtcNow.AddDays(-1));
-
-        var result = X509ChainValidator.Validate(
-            leaf, Array.Empty<X509Certificate>(), [root]);
-
-        Assert.That(result.Errors, Is.Not.Empty);
-        Assert.That(result.Errors[0], Does.Contain("not time-valid"));
-    }
-
-    // ========================================================================
-    // Helpers
-    // ========================================================================
-
-    private static RsaKeyParameters ExportKey(RSA rsa)
-    {
-        var p = rsa.ExportParameters(true);
-        return new RsaKeyParameters(
-            p.Modulus!, p.Exponent!, p.D!, p.P!, p.Q!, p.DP!, p.DQ!, p.InverseQ!);
-    }
-
-    private static X509Certificate CreateCaCert(RSA rsa, X509Name name, int pathLen = -1)
-    {
-        using var key = ExportKey(rsa);
-        return new X509CertificateBuilder()
-            .SetSubject(name)
-            .SetSerialNumber(1L)
-            .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10))
-            .SetPublicKey(key)
-            .AddBasicConstraints(true, pathLen >= 0 ? pathLen : null)
-            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
-            .BuildSelfSigned(key);
-    }
-
-    private static X509Certificate CreateSignedCaCert(
-        RSA subjectRsa, X509Name subjectName,
-        RSA issuerRsa, X509Name issuerName, int pathLen = -1)
-    {
-        using var subjectKey = ExportKey(subjectRsa);
-        using var issuerKey = ExportKey(issuerRsa);
-        return new X509CertificateBuilder()
-            .SetSubject(subjectName)
-            .SetSerialNumber(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
-            .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10))
-            .SetPublicKey(subjectKey)
-            .AddBasicConstraints(true, pathLen >= 0 ? pathLen : null)
-            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
-            .BuildSignedRsa(issuerKey, issuerName);
-    }
-
-    private static X509Certificate CreateLeafCert(
-        RSA issuerRsa, X509Name issuerName, string subjectCn,
-        DateTimeOffset? notBefore = null, DateTimeOffset? notAfter = null)
-    {
-        using var leafRsa = RSA.Create(2048);
-        using var leafKey = ExportKey(leafRsa);
-        using var issuerKey = ExportKey(issuerRsa);
-
-        return new X509CertificateBuilder()
-            .SetSubject(X509Name.FromString(subjectCn))
-            .SetSerialNumber(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
-            .SetValidity(
-                notBefore ?? DateTimeOffset.UtcNow.AddDays(-1),
-                notAfter ?? DateTimeOffset.UtcNow.AddDays(365))
-            .SetPublicKey(leafKey)
-            .AddBasicConstraints(false)
-            .AddKeyUsage(X509KeyUsageFlags.DigitalSignature)
-            .BuildSignedRsa(issuerKey, issuerName);
+        using var key = new TestKey("P-256");
+        return X509CertificateBuilder.ForSubject("CN=leaf").ValidBetween(notBefore ?? _now.AddDays(-1), notAfter ?? _now.AddDays(30))
+            .WithKey(key.Key.PublicKey).IssueFrom(issuer);
     }
 }

@@ -45,6 +45,20 @@ public class CertificatePublicKeyTests
         Assert.That(CertificatePublicKey.FromPem(pem.AsSpan()), Is.EqualTo(key));
     }
 
+    [Test]
+    public void Ed25519KeysMatchRfc8410()
+    {
+        // RFC 8410 sections 10.1 and 10.3
+        const string pem =
+            "-----BEGIN PUBLIC KEY-----\n" +
+            "MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n" +
+            "-----END PUBLIC KEY-----";
+        byte[] seed = Org.BouncyCastle.Utilities.Encoders.Hex.Decode("D4EE72DBF913584AD5B6D8F1F769F8AD3AFE7C28CBF1D4FBE097A88F44755842");
+        using CertificateKey key = CertificateKey.CreateEd25519(seed);
+
+        Assert.That(key.PublicKey, Is.EqualTo(CertificatePublicKey.FromPem(pem)));
+    }
+
     private static IEnumerable<TestCaseData> InvalidKeys()
     {
         byte[] offCurve = (byte[])_p256.Clone();

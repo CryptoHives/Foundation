@@ -8,7 +8,6 @@ using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Numerics;
-using System.Security.Cryptography;
 
 /// <summary>
 /// DER encoding helpers shared by the certificate, CRL and request builders.
@@ -130,42 +129,6 @@ internal static class X509DerEncoding
             writer.WriteGeneralizedTime(utcTime, true);
         }
     }
-
-    /// <summary>
-    /// Writes an AlgorithmIdentifier sequence with optional NULL parameters for RSA algorithms.
-    /// </summary>
-    /// <param name="writer">The ASN.1 writer.</param>
-    /// <param name="oid">The signature algorithm OID.</param>
-    internal static void WriteAlgorithmIdentifier(this AsnWriter writer, string oid)
-    {
-        writer.PushSequence();
-        writer.WriteObjectIdentifier(oid);
-
-        if (IsRsaPkcs1SignatureOid(oid))
-        {
-            writer.WriteNull();
-        }
-
-        writer.PopSequence();
-    }
-
-    private static bool IsRsaPkcs1SignatureOid(string oid)
-        => oid is SignatureAlgorithm.OidSha1WithRsa
-        or SignatureAlgorithm.OidSha256WithRsa
-        or SignatureAlgorithm.OidSha384WithRsa
-        or SignatureAlgorithm.OidSha512WithRsa;
-
-    /// <summary>
-    /// Maps a hash algorithm name string to <see cref="HashAlgorithmName"/>.
-    /// </summary>
-    /// <param name="name">The hash algorithm name.</param>
-    internal static HashAlgorithmName ToHashAlgorithmName(string name) => name.ToUpperInvariant() switch {
-        "SHA1" => HashAlgorithmName.SHA1,
-        "SHA256" => HashAlgorithmName.SHA256,
-        "SHA384" => HashAlgorithmName.SHA384,
-        "SHA512" => HashAlgorithmName.SHA512,
-        _ => throw new ArgumentException($"Unsupported hash: {name}"),
-    };
 
     /// <summary>
     /// Encodes an ECDSA signature as DER sequence of INTEGER r and INTEGER s.
