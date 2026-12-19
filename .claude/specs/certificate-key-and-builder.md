@@ -901,7 +901,11 @@ For chain validation, when it is reworked:
 
 ### Profiles
 
-`CertificateProfiles` returns builder stages with the right options set, so a caller can still change them.
+`CertificateProfiles` has extension methods for the role stage, next to `AsAuthority`: `AsTlsServer`,
+`AsShortLivedTlsServer`, `AsTlsClient`, `AsOpcUaApplication`, `AsOpcUaAuthority` and `AsOcspResponder`. Each returns a
+stage with the right options set, so a caller can still change them. The key usage of an OPC UA application follows from
+the key and from whether it signs itself, so one method covers RSA, ECC and self-signed certificates. The names in the
+subject and the single URI are checked before signing.
 
 | Profile | Content | Source |
 | --- | --- | --- |

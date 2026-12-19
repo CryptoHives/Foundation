@@ -21,6 +21,19 @@ internal static class KeyUsageRules
     };
 
     /// <summary>
+    /// Gets the key usage of an OPC UA application (OPC 10000-6 section 6.2.2).
+    /// </summary>
+    /// <param name="algorithm">The algorithm of the key.</param>
+    /// <param name="isSelfSigned">Whether the certificate is signed with its own key.</param>
+    public static X509KeyUsageFlags GetOpcUaApplicationDefault(CertificateKeyAlgorithm algorithm, bool isSelfSigned)
+    {
+        X509KeyUsageFlags usage = algorithm == CertificateKeyAlgorithm.Rsa
+            ? DataSigning | X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.DataEncipherment
+            : X509KeyUsageFlags.DigitalSignature;
+        return isSelfSigned ? usage | X509KeyUsageFlags.KeyCertSign : usage;
+    }
+
+    /// <summary>
     /// Returns whether a key usage is allowed.
     /// </summary>
     /// <param name="algorithm">The algorithm of the key.</param>

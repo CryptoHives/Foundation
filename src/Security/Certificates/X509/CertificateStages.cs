@@ -153,6 +153,11 @@ internal sealed class EndEntityStage(CertificateContent content) : CertificateSt
         return this;
     }
 
+    /// <summary>
+    /// Copies the options for another stage.
+    /// </summary>
+    public CertificateContent CopyContent() => new(Content);
+
     public IAuthorityStage AsAuthority(int? maxIntermediates = null) =>
         new AuthorityStage(new CertificateContent(Content) {
             BasicConstraints = X509BasicConstraintsExtension.CreateForCertificateAuthority(maxIntermediates)

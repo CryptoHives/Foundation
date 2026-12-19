@@ -107,6 +107,24 @@ internal static class CertificateExtensionRules
     }
 
     /// <summary>
+    /// Checks the names in a certificate for OPC UA (OPC 10000-6 sections 6.2.2 and 6.2.4).
+    /// </summary>
+    /// <param name="subject">The subject of the certificate.</param>
+    /// <param name="names">The alternative names.</param>
+    /// <param name="isAuthority">Whether the certificate is for a CA.</param>
+    /// <exception cref="InvalidOperationException">A rule is violated.</exception>
+    public static void CheckOpcUa(X509Name subject, IReadOnlyList<X509GeneralName> names, bool isAuthority)
+    {
+        Require(HasAttribute(X509Name.OidCN), "The subject needs a common name for OPC UA.");
+        if (isAuthority) return;
+
+        Require(HasAttribute(X509Name.OidO), "The subject needs an organization for OPC UA.");
+        Require(names.Count(name => name.Type == X509GeneralNameType.Uri) == 1, "The only URI must be the one of the OPC UA application.");
+
+        bool HasAttribute(string oid) => subject.RelativeNames.Any(attributes => attributes.Any(attribute => attribute.Oid == oid));
+    }
+
+    /// <summary>
     /// Gets an extension of the issuer.
     /// </summary>
     /// <param name="issuer">The certificate of the CA.</param>

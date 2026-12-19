@@ -48,6 +48,7 @@ internal sealed class CertificateContent
         HasSubjectKeyIdentifier = source.HasSubjectKeyIdentifier;
         HasRevocationInformation = source.HasRevocationInformation;
         Algorithm = source.Algorithm;
+        IsOpcUa = source.IsOpcUa;
     }
 
     public List<X509GeneralName> Names { get; } = [];
@@ -72,6 +73,11 @@ internal sealed class CertificateContent
     public bool HasRevocationInformation { get; set; } = true;
 
     public CertificateSignatureAlgorithm? Algorithm { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the rules of OPC UA apply too.
+    /// </summary>
+    public bool IsOpcUa { get; set; }
 
     private bool IsAuthority => BasicConstraints is not null;
 
@@ -132,6 +138,7 @@ internal sealed class CertificateContent
     {
         List<X509Extension> extensions = CreateExtensions(key, issuer);
         CertificateExtensionRules.Check(extensions, _subject, key, IsAuthority, issuer);
+        if (IsOpcUa) CertificateExtensionRules.CheckOpcUa(_subject, Names, IsAuthority);
         (DateTimeOffset notBefore, DateTimeOffset notAfter) = _validity.Get();
 
         var writer = new AsnWriter(AsnEncodingRules.DER);
@@ -163,7 +170,7 @@ internal sealed class CertificateContent
         var result = new List<X509Extension>();
         AddOption(BasicConstraints);
         AddOption(KeyUsage);
-        if (KeyUsage is null) AddDefault(X509KeyUsageExtension.ExtensionOid, () => new X509KeyUsageExtension(KeyUsageRules.GetDefault(key.Algorithm, IsAuthority)));
+        if (KeyUsage is null) AddDefault(X509KeyUsageExtension.ExtensionOid, () => new X509KeyUsageExtension(GetDefaultKeyUsage(key, isSelfSigned: issuer is null)));
         AddOption(ExtendedKeyUsage);
         if (HasSubjectKeyIdentifier)
         {
@@ -176,6 +183,7 @@ internal sealed class CertificateContent
 
         if (issuer is not null)
             AddDefault(X509AuthorityKeyIdentifierExtension.ExtensionOid, () => CertificateExtensionRules.CreateAuthorityKeyIdentifier(issuer));
+        if (issuer is null && IsOpcUa) AddDefault(X509AuthorityKeyIdentifierExtension.ExtensionOid, CreateOwnKeyIdentifier);
         if (Names.Count > 0) AddOption(new X509SubjectAlternativeNameExtension(Names, critical: _subject.RelativeNames.Count == 0));
         AddOption(NameConstraints);
         if (DistributionPoints.Count > 0) AddOption(new X509CrlDistributionPointsExtension(DistributionPoints));
@@ -195,7 +203,14 @@ internal sealed class CertificateContent
         }
 
         bool HasExtension(string oid) => _extensions.Any(e => e.OidValue == oid);
+
+        X509Extension CreateOwnKeyIdentifier() => X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier(
+            CertificateExtensionRules.Find<X509SubjectKeyIdentifierExtension>([.. result, .. _extensions]) ?? new X509SubjectKeyIdentifierExtension(key));
     }
+
+    private X509KeyUsageFlags GetDefaultKeyUsage(CertificatePublicKey key, bool isSelfSigned) => IsOpcUa && !IsAuthority
+        ? KeyUsageRules.GetOpcUaApplicationDefault(key.Algorithm, isSelfSigned)
+        : KeyUsageRules.GetDefault(key.Algorithm, IsAuthority);
 
     private static byte[] CreateSerialNumber()
     {

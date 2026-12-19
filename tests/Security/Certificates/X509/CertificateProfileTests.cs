@@ -4,253 +4,174 @@
 namespace Cryptography.Tests.Asymmetric.X509;
 
 using CryptoHives.Foundation.Security.Certificates.X509;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using NUnit.Framework;
 using System;
-using System.Security.Cryptography;
+using System.Linq;
+using System.Net;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
 public class CertificateProfileTests
 {
-    // ========================================================================
-    // TLS Server
-    // ========================================================================
+    private const string ApplicationUri = "urn:host:Company:App";
+    private const X509KeyUsageFlags OpcUaRsaUsage = X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation
+        | X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.DataEncipherment;
+
+    private static readonly DateTimeOffset _start = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
 
     [Test]
-    public void TlsServerProfileRsa()
+    public void TlsServer()
     {
-        var cert = CertificateProfiles.CreateTlsServerForRSA(
-                "CN=tls.example.com, O=Test, C=US",
-                ["tls.example.com", "www.tls.example.com"])
-            .BuildSelfSigned();
+        using var key = new TestKey("RSA");
+        CertificateWithKey root = Subject("CN=Root").AsAuthority().SelfSign(key.Key);
 
-        Assert.That(cert.Subject.ToString(), Does.Contain("CN=tls.example.com"));
+        X509Certificate certificate = Subject("").AsTlsServer("example.com", "*.example.com", "192.0.2.1", "::1").WithKey(key.Key.PublicKey).IssueFrom(root);
 
-        var bc = cert.Extensions.GetExtension(X509ExtensionCollection.OidBasicConstraints);
-        Assert.That(bc, Is.Not.Null);
-        var (isCA, _) = ExtensionParsers.BasicConstraints.Parse(bc!.RawDataMemory);
-        Assert.That(isCA, Is.False);
-
-        var eku = cert.Extensions.GetExtension(X509ExtensionCollection.OidExtendedKeyUsage);
-        Assert.That(eku, Is.Not.Null);
-        var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.RawDataMemory);
-        Assert.That(ekuOids, Does.Contain(ExtensionParsers.ExtendedKeyUsage.OidServerAuth));
-
-        var san = cert.Extensions.GetExtension(X509ExtensionCollection.OidSubjectAlternativeName);
-        Assert.That(san, Is.Not.Null);
-        var sans = ExtensionParsers.SubjectAlternativeName.Parse(san!.RawDataMemory);
-        Assert.That(sans, Has.Count.EqualTo(2));
-        Assert.That(sans[0].Value, Is.EqualTo("tls.example.com"));
-        Assert.That(sans[1].Value, Is.EqualTo("www.tls.example.com"));
-
-        var ku = cert.Extensions.GetExtension(X509ExtensionCollection.OidKeyUsage);
-        Assert.That(ku, Is.Not.Null);
-        var flags = ExtensionParsers.KeyUsage.Parse(ku!.RawDataMemory);
-        Assert.That(flags.HasFlag(X509KeyUsageFlags.DigitalSignature), Is.True);
-        Assert.That(flags.HasFlag(X509KeyUsageFlags.KeyEncipherment), Is.True);
-
-        Assert.That(cert.VerifySelfSigned(), Is.True);
+        X509SubjectAlternativeNameExtension names = certificate.Extensions.Get<X509SubjectAlternativeNameExtension>()!;
+        Assert.That(names.Critical, Is.True);
+        Assert.That(names.Names, Is.EqualTo(new[] {
+            X509GeneralName.FromDnsName("example.com"), X509GeneralName.FromDnsName("*.example.com"),
+            X509GeneralName.FromIPAddress(IPAddress.Parse("192.0.2.1")), X509GeneralName.FromIPAddress(IPAddress.IPv6Loopback)
+        }));
+        AssertUsage(certificate, X509KeyUsageFlags.DigitalSignature, X509EnhancedKeyUsageExtension.OidServerAuthentication);
+        Assert.That(certificate.Extensions.Get<X509SubjectKeyIdentifierExtension>(), Is.Not.Null);
+        Assert.That(X509ChainValidator.Validate(certificate, [], [root.Certificate], validationTime: _start).IsValid, Is.True);
     }
 
     [Test]
-    public void TlsServerProfileEcDsa()
+    public void ShortLivedTlsServerIsRenewed()
     {
-        var cert = CertificateProfiles.CreateTlsServerForEcDsa(
-                "CN=ec-tls.example.com",
-                ["ec-tls.example.com"])
-            .BuildSelfSigned();
+        using var key = new TestKey("Ed25519");
+        using var newKey = new TestKey("P-256");
+        CertificateWithKey root = Subject("CN=Root").AsAuthority().SelfSign(key.Key);
+        IEndEntityStage builder = X509CertificateBuilder.ForSubject("").ValidFor(TimeSpan.FromHours(160), TimeSpan.FromHours(1))
+            .AsShortLivedTlsServer("example.com");
 
-        Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("ECDSA"));
-        Assert.That(cert.VerifySelfSigned(), Is.True);
+        X509Certificate first = builder.WithKey(key.Key.PublicKey).IssueFrom(root);
+        X509Certificate second = builder.WithoutRevocationInformation().WithKey(newKey.Key.PublicKey).IssueFrom(root);
 
-        var eku = cert.Extensions.GetExtension(X509ExtensionCollection.OidExtendedKeyUsage);
-        var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.RawDataMemory);
-        Assert.That(ekuOids, Does.Contain(ExtensionParsers.ExtendedKeyUsage.OidServerAuth));
-    }
-
-    // ========================================================================
-    // TLS Client
-    // ========================================================================
-
-    [Test]
-    public void TlsClientProfileRsa()
-    {
-        var cert = CertificateProfiles.CreateTlsClientForRSA("CN=client@example.com")
-            .BuildSelfSigned();
-
-        Assert.That(cert.Subject.ToString(), Does.Contain("CN=client@example.com"));
-
-        var eku = cert.Extensions.GetExtension(X509ExtensionCollection.OidExtendedKeyUsage);
-        Assert.That(eku, Is.Not.Null);
-        var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.RawDataMemory);
-        Assert.That(ekuOids, Does.Contain(ExtensionParsers.ExtendedKeyUsage.OidClientAuth));
-
-        var ku = cert.Extensions.GetExtension(X509ExtensionCollection.OidKeyUsage);
-        var flags = ExtensionParsers.KeyUsage.Parse(ku!.RawDataMemory);
-        Assert.That(flags.HasFlag(X509KeyUsageFlags.DigitalSignature), Is.True);
-        Assert.That(flags.HasFlag(X509KeyUsageFlags.KeyEncipherment), Is.False);
-
-        Assert.That(cert.VerifySelfSigned(), Is.True);
+        Assert.That(first.NotAfter - first.NotBefore, Is.EqualTo(TimeSpan.FromHours(160) - TimeSpan.FromSeconds(1)));
+        Assert.That(first.Extensions.Get<X509SubjectKeyIdentifierExtension>(), Is.Null);
+        Assert.That(first.Extensions.Get<X509CrlDistributionPointsExtension>(), Is.Null);
+        Assert.That(first.Extensions.Get<X509AuthorityInformationAccessExtension>(), Is.Null);
+        Assert.That(first.Extensions.Get<X509NoRevocationAvailableExtension>(), Is.Null);
+        Assert.That(second.Extensions.Get<X509NoRevocationAvailableExtension>(), Is.Not.Null);
+        Assert.That(second.PublicKey, Is.EqualTo(newKey.Key.PublicKey));
+        Assert.That(second.SerialNumber.ToArray(), Is.Not.EqualTo(first.SerialNumber.ToArray()));
     }
 
     [Test]
-    public void TlsClientProfileEcDsa()
+    public void TlsClient()
     {
-        var cert = CertificateProfiles.CreateTlsClientForEcDsa("CN=ec-client@example.com")
-            .BuildSelfSigned();
+        using var key = new TestKey("P-256");
+        X509Certificate certificate = Subject("CN=client").AsTlsClient().SelfSign(key.Key).Certificate;
 
-        Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("ECDSA"));
-        Assert.That(cert.VerifySelfSigned(), Is.True);
+        AssertUsage(certificate, X509KeyUsageFlags.DigitalSignature, X509EnhancedKeyUsageExtension.OidClientAuthentication);
     }
 
-    // ========================================================================
-    // CA Certificate
-    // ========================================================================
-
-    [Test]
-    public void CaProfileRsa()
+    [TestCase("RSA", OpcUaRsaUsage)]
+    [TestCase("P-256", X509KeyUsageFlags.DigitalSignature)]
+    [TestCase("Ed25519", X509KeyUsageFlags.DigitalSignature)]
+    public void OpcUaApplication(string keyName, X509KeyUsageFlags usage)
     {
-        var cert = CertificateProfiles.CreateCaCertificate(
-                "CN=Test Root CA, O=CryptoHives, C=US", pathLengthConstraint: 1, keySizeBits: 2048)
-            .BuildSelfSigned();
+        using var key = new TestKey(keyName);
+        CertificateWithKey root = Subject("CN=Root").AsOpcUaAuthority(0).SelfSign(key.Key);
+        IEndEntityStage builder = Subject("CN=App,O=Company").AsOpcUaApplication(ApplicationUri, "host");
 
-        var bc = cert.Extensions.GetExtension(X509ExtensionCollection.OidBasicConstraints);
-        var (isCA, pathLen) = ExtensionParsers.BasicConstraints.Parse(bc!.RawDataMemory);
-        Assert.That(isCA, Is.True);
-        Assert.That(pathLen, Is.EqualTo(1));
+        X509Certificate selfSigned = builder.SelfSign(key.Key).Certificate;
+        X509Certificate issued = builder.WithKey(key.Key.PublicKey).IssueFrom(root);
 
-        var ku = cert.Extensions.GetExtension(X509ExtensionCollection.OidKeyUsage);
-        var flags = ExtensionParsers.KeyUsage.Parse(ku!.RawDataMemory);
-        Assert.That(flags.HasFlag(X509KeyUsageFlags.KeyCertSign), Is.True);
-        Assert.That(flags.HasFlag(X509KeyUsageFlags.CrlSign), Is.True);
+        foreach (X509Certificate certificate in new[] { selfSigned, issued })
+        {
+            AssertUsage(
+                certificate,
+                certificate == selfSigned ? usage | X509KeyUsageFlags.KeyCertSign : usage,
+                X509EnhancedKeyUsageExtension.OidServerAuthentication,
+                X509EnhancedKeyUsageExtension.OidClientAuthentication);
+            Assert.That(
+                certificate.Extensions.Get<X509SubjectAlternativeNameExtension>()!.Names,
+                Is.EqualTo(new[] { X509GeneralName.FromUri(ApplicationUri), X509GeneralName.FromDnsName("host") }));
+            Assert.That(certificate.Extensions.Get<X509BasicConstraintsExtension>()!.CertificateAuthority, Is.False);
+        }
 
-        var ski = cert.Extensions.GetExtension(X509ExtensionCollection.OidSubjectKeyIdentifier);
-        Assert.That(ski, Is.Not.Null);
-
-        Assert.That(cert.VerifySelfSigned(), Is.True);
-    }
-
-    [Test]
-    public void CaProfileEcDsa()
-    {
-        var cert = CertificateProfiles.CreateCaCertificateEcDsa(
-                "CN=EC Root CA, C=DE")
-            .BuildSelfSigned();
-
-        Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("ECDSA"));
-        var bc = cert.Extensions.GetExtension(X509ExtensionCollection.OidBasicConstraints);
-        var (isCA, _) = ExtensionParsers.BasicConstraints.Parse(bc!.RawDataMemory);
-        Assert.That(isCA, Is.True);
-        Assert.That(cert.VerifySelfSigned(), Is.True);
-    }
-
-    // ========================================================================
-    // OPC UA
-    // ========================================================================
-
-    [Test]
-    public void OpcUaProfileRsa()
-    {
-        var cert = CertificateProfiles.CreateOpcUa(
-                "CN=MyOpcUaApp, O=Industrial, C=DE",
-                "urn:myhost:MyOpcUaApp",
-                ["myhost.example.com"])
-            .BuildSelfSigned();
-
-        Assert.That(cert.Subject.ToString(), Does.Contain("CN=MyOpcUaApp"));
-
-        var eku = cert.Extensions.GetExtension(X509ExtensionCollection.OidExtendedKeyUsage);
-        var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.RawDataMemory);
-        Assert.That(ekuOids, Does.Contain(ExtensionParsers.ExtendedKeyUsage.OidServerAuth));
-        Assert.That(ekuOids, Does.Contain(ExtensionParsers.ExtendedKeyUsage.OidClientAuth));
-
-        var san = cert.Extensions.GetExtension(X509ExtensionCollection.OidSubjectAlternativeName);
-        var sans = ExtensionParsers.SubjectAlternativeName.Parse(san!.RawDataMemory);
-        Assert.That(sans, Has.Count.EqualTo(2));
-        Assert.That(sans[0].Type, Is.EqualTo(SanType.Uri));
-        Assert.That(sans[0].Value, Is.EqualTo("urn:myhost:MyOpcUaApp"));
-        Assert.That(sans[1].Type, Is.EqualTo(SanType.DnsName));
-        Assert.That(sans[1].Value, Is.EqualTo("myhost.example.com"));
-
-        var ku = cert.Extensions.GetExtension(X509ExtensionCollection.OidKeyUsage);
-        var flags = ExtensionParsers.KeyUsage.Parse(ku!.RawDataMemory);
-        Assert.That(flags.HasFlag(X509KeyUsageFlags.DigitalSignature), Is.True);
-        Assert.That(flags.HasFlag(X509KeyUsageFlags.NonRepudiation), Is.True);
-        Assert.That(flags.HasFlag(X509KeyUsageFlags.DataEncipherment), Is.True);
-
-        Assert.That(cert.VerifySelfSigned(), Is.True);
+        AssertNamesOwnKey(selfSigned);
+        AssertNamesOwnKey(root.Certificate);
+        AssertUsage(root.Certificate, X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign);
+        Assert.That(X509ChainValidator.Validate(issued, [], [root.Certificate], validationTime: _start).IsValid, Is.True);
+        Assert.That(
+            X509CrlBuilder.WithNumber(1).ValidBetween(_start, _start.AddDays(1)).IssueFrom(root).Verify(root.Certificate, _start),
+            Is.EqualTo(CrlVerificationStatus.Valid));
     }
 
     [Test]
-    public void OpcUaProfileEcDsa()
+    public void OpcUaAuthorityKeyIdentifierFollowsCustomSubjectKeyIdentifier()
     {
-        var cert = CertificateProfiles.CreateOpcUaEcDsa(
-                "CN=EcOpcUaApp, O=Industrial, C=DE",
-                "urn:myhost:EcOpcUaApp",
-                ["myhost.example.com"])
-            .BuildSelfSigned();
+        using var key = new TestKey("Ed25519");
+        X509Certificate certificate = Subject("CN=Root").AsOpcUaAuthority().WithExtension(new X509SubjectKeyIdentifierExtension([1, 2])).SelfSign(key.Key).Certificate;
 
-        Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("ECDSA"));
-        Assert.That(cert.VerifySelfSigned(), Is.True);
+        AssertNamesOwnKey(certificate);
     }
-
-    // ========================================================================
-    // CA issues leaf via profile + chain validates
-    // ========================================================================
 
     [Test]
-    public void CaProfileIssuesTlsServerAndChainValidates()
+    public void OcspResponder()
     {
-        using var caRsa = RSA.Create(2048);
-        var caName = X509Name.FromString("CN=Profile CA, O=CryptoHives, C=US");
+        using var key = new TestKey("P-256");
+        CertificateWithKey root = Subject("CN=Root").AsAuthority().SelfSign(key.Key);
+        X509Certificate certificate = Subject("CN=OCSP").AsOcspResponder().WithKey(key.Key.PublicKey).IssueFrom(root);
 
-        var caCert = CreateCaCert(caRsa, caName);
-        var leafCert = CreateLeafCert(caRsa, caName, "CN=profile-leaf.example.com");
-
-        var result = X509ChainValidator.Validate(
-            leafCert, Array.Empty<X509Certificate>(), [caCert]);
-
-        Assert.That(result.IsValid, Is.True);
-        Assert.That(result.Chain, Has.Count.EqualTo(2));
+        AssertUsage(certificate, X509KeyUsageFlags.DigitalSignature, X509EnhancedKeyUsageExtension.OidOcspSigning);
+        Assert.That(certificate.Extensions.Get<X509OcspNoCheckExtension>(), Is.Not.Null);
     }
 
-    private static RsaKeyParameters ExportKey(RSA rsa)
+    [Test]
+    public void OptionsCanBeChanged()
     {
-        var p = rsa.ExportParameters(true);
-        return new RsaKeyParameters(
-            p.Modulus!, p.Exponent!, p.D!, p.P!, p.Q!, p.DP!, p.DQ!, p.InverseQ!);
+        using var key = new TestKey("RSA");
+        ICertificateRoleStage stage = Subject("CN=App,O=Company");
+        X509Certificate server = stage.AsTlsServer("host").WithExtendedKeyUsage(
+            X509EnhancedKeyUsageExtension.OidServerAuthentication, X509EnhancedKeyUsageExtension.OidClientAuthentication).SelfSign(key.Key).Certificate;
+        X509Certificate client = stage.AsTlsClient().SelfSign(key.Key).Certificate;
+        X509Certificate application = stage.AsOpcUaApplication(ApplicationUri, "host").WithKeyUsage(X509KeyUsageFlags.DigitalSignature).SelfSign(key.Key).Certificate;
+
+        Assert.That(server.Extensions.Get<X509EnhancedKeyUsageExtension>()!.Purposes, Has.Count.EqualTo(2));
+        Assert.That(client.Extensions.Get<X509SubjectAlternativeNameExtension>(), Is.Null);
+        Assert.That(application.Extensions.Get<X509KeyUsageExtension>()!.KeyUsages, Is.EqualTo(X509KeyUsageFlags.DigitalSignature));
     }
 
-    private static X509Certificate CreateCaCert(RSA rsa, X509Name name)
+    [Test]
+    public void InvalidProfilesAreRejected()
     {
-        using var key = ExportKey(rsa);
-        return new X509CertificateBuilder()
-            .SetSubject(name)
-            .SetSerialNumber(1L)
-            .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10))
-            .SetPublicKey(key)
-            .AddBasicConstraints(true, 0)
-            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
-            .BuildSelfSigned(key);
+        using var keys = new TestKey("Ed25519");
+        CertificateKey key = keys.Key;
+        Assert.Throws<ArgumentNullException>(() => CertificateProfiles.AsTlsClient(null!));
+        Assert.Throws<ArgumentException>(() => Subject("CN=a").AsTlsServer());
+        Assert.Throws<ArgumentNullException>(() => Subject("CN=a").AsTlsServer(null!));
+        Assert.That(() => Subject("CN=a").AsTlsServer("b\u00FCcher.example"), Throws.InstanceOf<ArgumentException>());
+        Assert.That(() => Subject("CN=a").AsTlsServer([null!]), Throws.InstanceOf<ArgumentException>());
+        Assert.Throws<ArgumentException>(() => Subject("CN=a,O=b").AsOpcUaApplication(ApplicationUri));
+        Assert.Throws<ArgumentException>(() => Subject("CN=a,O=b").AsOpcUaApplication("app", "host"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Subject("CN=a").AsOpcUaAuthority(-1));
+
+        Rejected(() => Subject("O=b").AsOpcUaApplication(ApplicationUri, "host").SelfSign(key), "common name");
+        Rejected(() => Subject("CN=a").AsOpcUaApplication(ApplicationUri, "host").SelfSign(key), "organization");
+        Rejected(() => Subject("CN=a,O=b").AsOpcUaApplication(ApplicationUri, "host").WithUri("urn:b").SelfSign(key), "only URI");
+        Rejected(() => Subject("O=b").AsOpcUaAuthority().SelfSign(key), "common name");
+        Rejected(
+            () => Subject("CN=a").AsShortLivedTlsServer("a").WithoutRevocationInformation().WithAuthorityInformation("http://a").SelfSign(key), "without revocation");
+
+        static void Rejected(Func<object> action, string message) =>
+            Assert.That(() => action(), Throws.InvalidOperationException.With.Message.Contains(message));
     }
 
-    private static X509Certificate CreateLeafCert(
-        RSA issuerRsa, X509Name issuerName, string subjectCn)
-    {
-        using var leafRsa = RSA.Create(2048);
-        using var leafKey = ExportKey(leafRsa);
-        using var issuerKey = ExportKey(issuerRsa);
+    private static ICertificateRoleStage Subject(string name) => X509CertificateBuilder.ForSubject(name).ValidBetween(_start, _start.AddDays(30));
 
-        return new X509CertificateBuilder()
-            .SetSubject(X509Name.FromString(subjectCn))
-            .SetSerialNumber(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
-            .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(365))
-            .SetPublicKey(leafKey)
-            .AddBasicConstraints(false)
-            .AddKeyUsage(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment)
-            .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidServerAuth)
-            .AddSubjectAlternativeName((SanType.DnsName, "profile-leaf.example.com"))
-            .BuildSignedRsa(issuerKey, issuerName);
+    private static void AssertUsage(X509Certificate certificate, X509KeyUsageFlags usage, params string[] purposes)
+    {
+        Assert.That(certificate.Extensions.Get<X509KeyUsageExtension>()!.KeyUsages, Is.EqualTo(usage));
+        Assert.That(certificate.Extensions.Get<X509EnhancedKeyUsageExtension>()?.Purposes ?? [], Is.EqualTo(purposes));
     }
+
+    private static void AssertNamesOwnKey(X509Certificate certificate) => Assert.That(
+        certificate.Extensions.Get<X509AuthorityKeyIdentifierExtension>()!.KeyIdentifier!.Value.ToArray(),
+        Is.EqualTo(certificate.Extensions.Get<X509SubjectKeyIdentifierExtension>()!.SubjectKeyIdentifierBytes.ToArray()));
 }
