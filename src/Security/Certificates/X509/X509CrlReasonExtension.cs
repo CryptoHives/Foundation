@@ -55,6 +55,6 @@ public sealed class X509CrlReasonExtension : X509Extension
     /// </summary>
     public X509RevocationReason Reason { get => Checked(field); }
 
-    private static bool IsKnown(X509RevocationReason reason) =>
+    internal static bool IsKnown(X509RevocationReason reason) =>
         reason is >= X509RevocationReason.Unspecified and <= X509RevocationReason.WeakAlgorithmOrKey and not (X509RevocationReason)UnusedReason;
 }

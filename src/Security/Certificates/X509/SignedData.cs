@@ -13,6 +13,9 @@ using System.Threading.Tasks;
 /// </summary>
 internal readonly struct SignedData
 {
+    /// <summary>The tag of the certificates that an OCSP response can have after the signature.</summary>
+    public static readonly Asn1Tag CertificatesTag = X509DerEncoding.ContextTag(0, isConstructed: true);
+
     private SignedData(
         ReadOnlyMemory<byte> content, ObjectIdentifier algorithm, ReadOnlyMemory<byte> encodedAlgorithm, ReadOnlyMemory<byte> signature)
     {
@@ -73,8 +76,10 @@ internal readonly struct SignedData
     /// <param name="content">The encoded content.</param>
     /// <param name="key">The key.</param>
     /// <param name="algorithm">The algorithm, which the content may name as well.</param>
-    public static byte[] Sign(ReadOnlyMemory<byte> content, CertificateKey key, CertificateSignatureAlgorithm algorithm) =>
-        Encode(content, algorithm, key.SignData(content.Span, algorithm));
+    /// <param name="certificate">The certificate to add after the signature, which only an OCSP response has.</param>
+    public static byte[] Sign(
+        ReadOnlyMemory<byte> content, CertificateKey key, CertificateSignatureAlgorithm algorithm, X509Certificate? certificate = null) =>
+        Encode(content, algorithm, key.SignData(content.Span, algorithm), certificate);
 
     /// <summary>
     /// Signs content asynchronously and encodes the three fields as a SEQUENCE.
@@ -83,11 +88,16 @@ internal readonly struct SignedData
     /// <param name="key">The key.</param>
     /// <param name="algorithm">The algorithm, which the content may name as well.</param>
     /// <param name="cancellationToken">The token passed to the signer.</param>
+    /// <param name="certificate">The certificate to add after the signature, which only an OCSP response has.</param>
     public static async Task<byte[]> SignAsync(
-        ReadOnlyMemory<byte> content, CertificateKey key, CertificateSignatureAlgorithm algorithm, CancellationToken cancellationToken)
+        ReadOnlyMemory<byte> content,
+        CertificateKey key,
+        CertificateSignatureAlgorithm algorithm,
+        CancellationToken cancellationToken,
+        X509Certificate? certificate = null)
     {
         byte[] signature = await key.SignDataAsync(content, algorithm, cancellationToken).ConfigureAwait(false);
-        return Encode(content, algorithm, signature);
+        return Encode(content, algorithm, signature, certificate);
     }
 
     /// <summary>
@@ -111,7 +121,8 @@ internal readonly struct SignedData
         if (signer.RequiresAsync) throw new InvalidOperationException($"The key can only sign with {asyncMethod}.");
     }
 
-    private static byte[] Encode(ReadOnlyMemory<byte> content, CertificateSignatureAlgorithm algorithm, byte[] signature)
+    private static byte[] Encode(
+        ReadOnlyMemory<byte> content, CertificateSignatureAlgorithm algorithm, byte[] signature, X509Certificate? certificate)
     {
         var writer = new AsnWriter(AsnEncodingRules.DER);
         using (writer.PushSequence())
@@ -119,6 +130,14 @@ internal readonly struct SignedData
             writer.WriteEncodedValue(content.Span);
             writer.WriteEncodedValue(algorithm.EncodedAlgorithmIdentifier.Span);
             writer.WriteBitString(signature);
+            if (certificate is not null)
+            {
+                using (writer.PushSequence(CertificatesTag))
+                using (writer.PushSequence())
+                {
+                    writer.WriteEncodedValue(certificate.RawDer.Span);
+                }
+            }
         }
 
         return writer.Encode();

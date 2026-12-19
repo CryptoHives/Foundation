@@ -7,7 +7,7 @@ Package: `CryptoHives.Foundation.Security.Certificates`, namespace `...Certifica
 
 Issue X.509 v3 certificates without the platform's certificate stack, with one builder for every
 key algorithm, including post-quantum ones. The key decides how a certificate is signed; the
-builder has no method per algorithm. CRLs, and later OCSP responses, are signed and verified through
+builder has no method per algorithm. CRLs and OCSP responses are signed and verified through
 the same keys.
 
 ```csharp
@@ -33,7 +33,7 @@ X509Crl crl = X509CrlBuilder.WithNumber(42)
 ```
 
 In scope: the key types, the certificate builder, typed extensions for certificates, CRLs and OCSP,
-the CRL builder, decoder and verification, support for short-lived certificates, and the changes to
+the CRL builder, decoder and verification, OCSP requests and responses, support for short-lived certificates, and the changes to
 names, key formats and parsers that they need.
 
 Where .NET has a type for the same purpose, existing code should need few changes. The limits of this goal:
@@ -46,8 +46,7 @@ Where .NET has a type for the same purpose, existing code should need few change
 - Code that needs the rest of the .NET API gets an interoperability layer on top of this package when the other steps
   are done. Nothing here is weakened for it.
 
-Later, but prepared here: signing OCSP responses (section 11) and chain validation (section 12 lists
-what short-lived certificates need from it).
+Later, but prepared here: chain validation (section 12 lists what short-lived certificates need from it).
 
 Out of scope, each its own piece of work: PKCS#12, signing requests, conversion to and from
 `X509Certificate2`, composite (hybrid) keys. The signing interface must be usable by the request
@@ -318,7 +317,7 @@ callback signs only the digest:
 using var key = CertificateKey.CreateExternal(issuer.PublicKey,
     (digest, algorithm) => hardwareRsa.SignHash(
         digest.ToArray(), algorithm.HashAlgorithm!.Value, algorithm.RsaPadding!));
-var ca = issuer.WithKey(key);                   // signs certificates, CRLs and later OCSP responses
+var ca = issuer.WithKey(key);                   // signs certificates, CRLs and OCSP responses
 ```
 
 - The callback gets the plain digest, not a `DigestInfo`, and the algorithm, which gives the hash and the RSA
@@ -356,7 +355,7 @@ X509Certificate leaf = await X509CertificateBuilder.ForSubject("CN=host")
 ```
 
 - `SelfSignAsync` and `IssueFromAsync` exist next to every `SelfSign` and `IssueFrom`, for certificates and
-  CRLs, and later for OCSP responses. They work with every key; local keys complete synchronously.
+  CRLs, and `SignFromAsync` next to `SignFrom` for OCSP responses. They work with every key; local keys complete synchronously.
 - With a key that only has an asynchronous callback, `RequiresAsync` is true and the synchronous methods throw
   `InvalidOperationException` naming the asynchronous one. We never block on a task, which can deadlock.
 - All checks and the encoding of the signed data run before the first `await`, so a builder that is changed or
@@ -850,8 +849,9 @@ same trust anchor as the certificate being checked (RFC 5280 §6.3.3).
 
 ## 11. OCSP
 
-**Now:** the extensions of section 9, reading them in requests and responses, writing the nonce in
-requests, and correct verification of responses.
+**Requests.** `OcspRequest` writes and reads requests with the extensions of section 9. `Decode` is for
+responders: it rejects a request that is malformed, names a certificate twice, has a nonce of a wrong length or an
+unknown critical extension. The signature of a request is not verified.
 
 **Verification of a response.** The signer must be one of (RFC 6960 §4.2.2.2):
 
@@ -862,9 +862,15 @@ requests, and correct verification of responses.
 
 Embedded certificates are only candidates for 2 and are checked in full. The responder ID must match the
 signer. `thisUpdate` must not be in the future, `nextUpdate` not in the past, the nonce must match if one
-was sent and the response has one, and the certificate ID must be the one asked for.
+was sent and the response has one, and the certificate ID must be the one asked for and belong to the CA. Unknown
+critical extensions make the response unusable.
 
-**Signing, later.** It needs nothing new from the key types:
+`OcspResponse.Verify` checks all of this and returns flags, like the one for CRLs. The time, the nonce, a clock
+tolerance and the trusted responders are options. The caller checks whether the certificate of a responder without
+the no check extension is revoked.
+
+**Signing.** `OcspResponseBuilder` follows the CRL builder: `ValidFor` or `ValidBetween`, then `Good`, `Revoked` or
+`Unknown` per certificate ID, `WithNonce`, `SignFrom(responder)` and `SignFromAsync`:
 
 - The signature is over the DER encoding of `ResponseData`, made with `CertificateKey.SignData`. Unlike
   certificates and CRLs, the algorithm identifier appears only once, outside the signed data.
@@ -874,9 +880,10 @@ was sent and the response has one, and the certificate ID must be the one asked 
 - The response holds the responder ID (the signer's name, or the SHA-1 hash of its key), the time it was
   produced, and for each certificate its ID, status, `thisUpdate` and `nextUpdate`. Times are
   GeneralizedTime.
-- Error responses (`tryLater`, `malformedRequest` and so on) are not signed.
-- A builder can follow the CRL builder: `ValidFor`, then `Good`, `Revoked` or `Unknown` per certificate ID,
-  `WithNonce`, `SignFrom(responder)` and `SignFromAsync`. Where the status comes from, and the HTTP side, stay with the caller.
+- A responder with a key usage needs digitalSignature. This includes the CA itself, whose default key usage does not
+  have it (RFC 5280 §4.2.1.3). Verification does not insist on it for the CA, as many CAs leave it out.
+- Error responses (`tryLater`, `malformedRequest` and so on) are not signed. `OcspResponse.CreateError` makes them.
+- Where the status comes from, and the HTTP side, stay with the caller.
 
 PQC signatures make each response several kilobytes larger. This does not change the API, but is a reason to
 prefer short-lived certificates.
@@ -970,7 +977,7 @@ Each step is one commit, or PR, that builds on its own.
 10. **Migration:** move the tests to the new builders, then delete the old `CreateFor*`, `Build*` and
    `ExtensionParsers` members and `KeyEncoding`, which includes replacing the request builder. Nothing has been
    published, so no compatibility is needed.
-11. **OCSP signing:** section 11, after the user has confirmed it.
+11. **OCSP:** decoding requests, verification and signing of responses, section 11.
 12. **Pooled writers:** use a pooled `AsnWriter` wherever the Certificates package and `Cryptography/KeyFormats`
    create one per call. Writers that only run once, for static tables, stay as they are.
    - Keep one internal pool and its disposable wrapper, in the Cryptography package, so that both packages can use
@@ -1026,7 +1033,8 @@ Tests to have, in `tests/Security/Certificates/X509`, parameterised over key typ
   `CertificateRevocationListBuilder` parses and verifies; empty, delta and indirect CRLs; an unknown
   critical extension in an entry makes the CRL unusable; one test per check in section 10.
 - OCSP: a response signed by an unrelated embedded certificate is rejected, as is a responder without the
-  OCSP signing usage or issued by another CA.
+  OCSP signing usage or issued by another CA. Every signing key type; requests and responses are exchanged with
+  BouncyCastle in both directions; one test per check of `Verify`.
 - Validity: 47 days and 160 hours give the exact `notAfter`, with and without `backdate`.
 - "No revocation available" with each forbidden extension is rejected by the builder.
 - No test holds a private key as a PEM `string`.
@@ -1050,7 +1058,6 @@ For the user to decide. Work can start with the proposed answer.
 | Managed RSA key generation (FIPS 186-5 Appendix A.1) | Not in this version. It would remove the last platform algorithm, but needs its own review |
 | Should the CRL builder accept a delegated CRL issuer and indirect CRLs in the first version? | Yes in the decoder, as ignoring them gives wrong answers. In the builder only if it stays small |
 | Short-lived profile: add "no revocation available" by default? | No. The caller opts in, as clients may not know it yet |
-| OCSP response signing | Extensions and verification now, signing as a separate step |
 | Brainpool and secp256k1 | Verify only, as the managed code supports them. No signing in this version |
 
 To check in the source documents, as they were not verified while writing this spec:

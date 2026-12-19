@@ -180,10 +180,18 @@ internal static class CertificateExtensionRules
     public static void CheckIssuerUsage(X509Certificate issuer, X509KeyUsageFlags usage)
     {
         Require(issuer.Subject.RelativeNames.Count > 0, "The issuer has no subject.");
-        Require(
-            Get<X509KeyUsageExtension>(issuer) is not { } extension || (extension.KeyUsages & usage) != 0,
-            $"The key usage of the issuer does not have {usage}.");
+        CheckSignerUsage(issuer, usage);
     }
+
+    /// <summary>
+    /// Checks that the key usage of a certificate allows signing.
+    /// </summary>
+    /// <param name="signer">The certificate of the signer.</param>
+    /// <param name="usage">The key usages, of which one is required.</param>
+    /// <exception cref="InvalidOperationException">The certificate cannot sign.</exception>
+    public static void CheckSignerUsage(X509Certificate signer, X509KeyUsageFlags usage) => Require(
+        Get<X509KeyUsageExtension>(signer) is not { } extension || (extension.KeyUsages & usage) != 0,
+        $"The key usage of the signer does not have {usage}.");
 
     /// <summary>
     /// Finds an extension by its type.

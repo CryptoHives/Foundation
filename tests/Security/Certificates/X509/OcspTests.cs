@@ -201,7 +201,7 @@ public class OcspTests
         Assert.That(response.ResponseStatus, Is.EqualTo(OcspResponseStatus.Successful));
         Assert.That(response.Responses![0].Status, Is.EqualTo(OcspCertStatus.Revoked));
         Assert.That(response.Responses[0].RevocationTime, Is.Not.Null);
-        Assert.That(response.Responses[0].RevocationReason, Is.EqualTo((int)X509RevocationReason.KeyCompromise));
+        Assert.That(response.Responses[0].RevocationReason, Is.EqualTo(X509RevocationReason.KeyCompromise));
     }
 
     // ========================================================================
@@ -250,6 +250,24 @@ public class OcspTests
         X509Certificate otherCert = CreateCa(otherKey, "CN=Other CA,C=US");
 
         Assert.That(response.VerifySignature(otherCert), Is.False);
+    }
+
+    [Test]
+    public void ResponderIdMustMatchTheSigner()
+    {
+        using var caKey = new TestKey("P-256");
+        X509Certificate caCert = CreateCa(caKey);
+        var certId = OcspCertId.Create(CreateLeaf(caKey, caCert), caCert);
+        var now = TruncateToSeconds(DateTimeOffset.UtcNow);
+
+        byte[] data = BuildResponseData(
+            X509Name.FromString("CN=Other"), now, [(certId, OcspCertStatus.Good, now, null, null, null)]);
+        var response = OcspResponse.Decode(EncodeFullOcspResponse(data, caKey.Key));
+
+        Assert.That(response.VerifySignature(caCert), Is.False);
+        Assert.That(
+            response.Verify(certId, caCert),
+            Is.EqualTo(OcspVerificationStatus.UnauthorizedResponder | OcspVerificationStatus.NoNextUpdate));
     }
 
     [Test]
@@ -490,7 +508,7 @@ public class OcspTests
     {
         // Build ResponseData (TBS)
         byte[] tbsResponseData = BuildResponseData(
-            thisUpdate, [(certId, status, thisUpdate, nextUpdate, revocationTime, revocationReason)]);
+            embeddedCert?.Subject ?? X509Name.FromString(CaName), thisUpdate, [(certId, status, thisUpdate, nextUpdate, revocationTime, revocationReason)]);
 
         return EncodeFullOcspResponse(tbsResponseData, signingKey, embeddedCert);
     }
@@ -506,6 +524,7 @@ public class OcspTests
         DateTimeOffset? nextUpdate)
     {
         byte[] tbsResponseData = BuildResponseData(
+            X509Name.FromString(CaName),
             thisUpdate,
             [
                 (certId1, OcspCertStatus.Good, thisUpdate, nextUpdate, null, null),
@@ -516,17 +535,16 @@ public class OcspTests
     }
 
     private static byte[] BuildResponseData(
+        X509Name responderName,
         DateTimeOffset producedAt,
         List<(OcspCertId certId, OcspCertStatus status, DateTimeOffset thisUpdate, DateTimeOffset? nextUpdate, DateTimeOffset? revocationTime, int? revocationReason)> entries)
     {
         var writer = new AsnWriter(AsnEncodingRules.DER);
         writer.PushSequence(); // ResponseData
 
-        // responderID — [1] byName (use a dummy name)
         // ResponderID ::= CHOICE { byName [1] Name, byKey [2] KeyHash }
         var byNameTag = new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true);
         writer.PushSequence(byNameTag);
-        var responderName = X509Name.FromString("CN=OCSP Responder");
         responderName.WriteTo(writer);
         writer.PopSequence(byNameTag);
 

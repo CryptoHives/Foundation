@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
@@ -56,6 +57,30 @@ public enum OcspCertStatus
 /// </remarks>
 public sealed class OcspSingleResponse
 {
+    private static readonly Asn1Tag _goodTag = X509DerEncoding.ContextTag(0);
+    private static readonly Asn1Tag _revokedTag = X509DerEncoding.ContextTag(1, isConstructed: true);
+    private static readonly Asn1Tag _unknownTag = X509DerEncoding.ContextTag(2);
+    private static readonly Asn1Tag _reasonTag = X509DerEncoding.ContextTag(0, isConstructed: true);
+    private static readonly Asn1Tag _nextUpdateTag = X509DerEncoding.ContextTag(0, isConstructed: true);
+
+    internal OcspSingleResponse(
+        OcspCertId certId,
+        OcspCertStatus status,
+        DateTimeOffset thisUpdate,
+        DateTimeOffset? nextUpdate,
+        DateTimeOffset? revocationTime,
+        X509RevocationReason? revocationReason,
+        X509ExtensionCollection extensions)
+    {
+        CertId = certId;
+        Status = status;
+        ThisUpdate = thisUpdate;
+        NextUpdate = nextUpdate;
+        RevocationTime = revocationTime;
+        RevocationReason = revocationReason;
+        Extensions = extensions;
+    }
+
     /// <summary>
     /// Gets the certificate identifier for this response.
     /// </summary>
@@ -82,48 +107,195 @@ public sealed class OcspSingleResponse
     public DateTimeOffset? RevocationTime { get; }
 
     /// <summary>
-    /// Gets the CRL reason code if the certificate is revoked and a reason was provided; otherwise <c>null</c>.
+    /// Gets the reason if the certificate is revoked and a reason was provided; otherwise <c>null</c>.
     /// </summary>
-    public int? RevocationReason { get; }
+    public X509RevocationReason? RevocationReason { get; }
 
-    internal OcspSingleResponse(
-        OcspCertId certId,
-        OcspCertStatus status,
-        DateTimeOffset thisUpdate,
-        DateTimeOffset? nextUpdate,
-        DateTimeOffset? revocationTime,
-        int? revocationReason)
+    /// <summary>
+    /// Gets the extensions for this certificate.
+    /// </summary>
+    public X509ExtensionCollection Extensions { get; }
+
+    internal static OcspSingleResponse Read(AsnReader reader)
     {
-        CertId = certId;
-        Status = status;
-        ThisUpdate = thisUpdate;
-        NextUpdate = nextUpdate;
-        RevocationTime = revocationTime;
-        RevocationReason = revocationReason;
+        AsnReader sequence = reader.ReadSequence();
+        OcspCertId certId = OcspCertId.ParseDer(sequence);
+
+        OcspCertStatus status;
+        DateTimeOffset? revocationTime = null;
+        X509RevocationReason? reason = null;
+        if (sequence.IsNext(_goodTag))
+        {
+            sequence.ReadNull(_goodTag);
+            status = OcspCertStatus.Good;
+        }
+        else if (sequence.IsNext(_revokedTag))
+        {
+            status = OcspCertStatus.Revoked;
+            AsnReader revoked = sequence.ReadSequence(_revokedTag);
+            revocationTime = revoked.ReadGeneralizedTime();
+            if (revoked.HasData)
+            {
+                AsnReader wrapper = revoked.ReadSequence(_reasonTag);
+                reason = wrapper.ReadEnumeratedValue<X509RevocationReason>();
+                wrapper.ThrowIfNotEmpty();
+            }
+
+            revoked.ThrowIfNotEmpty();
+        }
+        else
+        {
+            sequence.ReadNull(_unknownTag);
+            status = OcspCertStatus.Unknown;
+        }
+
+        DateTimeOffset thisUpdate = sequence.ReadGeneralizedTime();
+        DateTimeOffset? nextUpdate = null;
+        if (sequence.IsNext(_nextUpdateTag))
+        {
+            AsnReader wrapper = sequence.ReadSequence(_nextUpdateTag);
+            nextUpdate = wrapper.ReadGeneralizedTime();
+            wrapper.ThrowIfNotEmpty();
+        }
+
+        X509ExtensionCollection extensions = OcspExtensionRules.ReadOptional(sequence, 1);
+        sequence.ThrowIfNotEmpty();
+        return new OcspSingleResponse(certId, status, thisUpdate, nextUpdate, revocationTime, reason, extensions);
+    }
+
+    internal void WriteTo(AsnWriter writer, DateTimeOffset thisUpdate, DateTimeOffset nextUpdate)
+    {
+        using (writer.PushSequence())
+        {
+            CertId.WriteTo(writer);
+            switch (Status)
+            {
+                case OcspCertStatus.Good:
+                    writer.WriteNull(_goodTag);
+                    break;
+
+                case OcspCertStatus.Revoked:
+                    WriteRevokedInfo(writer);
+                    break;
+
+                default:
+                    writer.WriteNull(_unknownTag);
+                    break;
+            }
+
+            writer.WriteGeneralizedTime(thisUpdate, omitFractionalSeconds: true);
+            using (writer.PushSequence(_nextUpdateTag))
+            {
+                writer.WriteGeneralizedTime(nextUpdate, omitFractionalSeconds: true);
+            }
+
+            OcspExtensionRules.WriteOptional(writer, Extensions, 1);
+        }
+    }
+
+    private void WriteRevokedInfo(AsnWriter writer)
+    {
+        using (writer.PushSequence(_revokedTag))
+        {
+            writer.WriteGeneralizedTime(RevocationTime!.Value, omitFractionalSeconds: true);
+            if (RevocationReason is { } reason)
+            {
+                using (writer.PushSequence(_reasonTag))
+                {
+                    writer.WriteEnumeratedValue(reason);
+                }
+            }
+        }
     }
 }
 
 /// <summary>
-/// Represents a parsed OCSP response per RFC 6960 §4.2.
+/// Represents an OCSP response per RFC 6960 §4.2.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Use <see cref="Decode"/> to parse a DER-encoded OCSP response received from an
-/// OCSP responder. The <see cref="VerifySignature"/> method checks that the response was
-/// signed by the issuer, or by a responder that the issuer has authorized.
-/// </para>
+/// Use <see cref="Decode"/> to parse a response received from a responder, and <see cref="Verify"/> before
+/// relying on it. <see cref="OcspResponseBuilder"/> creates signed responses.
 /// </remarks>
 public sealed class OcspResponse
 {
+    internal static readonly Asn1Tag ResponderNameTag = X509DerEncoding.ContextTag(1, isConstructed: true);
+    internal static readonly Asn1Tag ResponderKeyHashTag = X509DerEncoding.ContextTag(2, isConstructed: true);
+
+    private const string OidBasicOcspResponse = OcspAcceptableResponsesExtension.OidBasicResponse;
+
+    private static readonly Asn1Tag _responseBytesTag = X509DerEncoding.ContextTag(0, isConstructed: true);
+    private static readonly Asn1Tag _versionTag = X509DerEncoding.ContextTag(0, isConstructed: true);
+
     private readonly SignedData? _signedData;
     private string? _signatureAlgorithmOid;
 
-    private const string OidBasicOcspResponse = "1.3.6.1.5.5.7.48.1.1";
+    private OcspResponse(byte[] encoded, OcspResponseStatus responseStatus)
+    {
+        RawDer = encoded;
+        ResponseStatus = responseStatus;
+        Extensions = X509ExtensionCollection.Empty;
+    }
+
+    // BasicOCSPResponse ::= SEQUENCE { tbsResponseData, signatureAlgorithm, signature, certs [0] EXPLICIT OPTIONAL }
+    private OcspResponse(byte[] encoded, AsnReader basicResponse)
+    {
+        RawDer = encoded;
+        ResponseStatus = OcspResponseStatus.Successful;
+
+        SignedData signedData = SignedData.Read(basicResponse);
+        _signedData = signedData;
+        if (basicResponse.IsNext(SignedData.CertificatesTag))
+        {
+            AsnReader wrapper = basicResponse.ReadSequence(SignedData.CertificatesTag);
+            AsnReader certificates = wrapper.ReadSequence();
+            wrapper.ThrowIfNotEmpty();
+            var responderCerts = new List<X509Certificate>();
+            while (certificates.HasData) responderCerts.Add(X509CertificateParser.Parse(certificates.ReadEncodedValue()));
+            ResponderCerts = responderCerts.AsReadOnly();
+        }
+
+        basicResponse.ThrowIfNotEmpty();
+
+        // ResponseData ::= SEQUENCE { version [0], responderID, producedAt, responses, responseExtensions [1] OPTIONAL }
+        AsnReader content = new AsnReader(signedData.Content, AsnEncodingRules.DER).ReadSequence();
+        if (content.IsNext(_versionTag))
+        {
+            AsnReader version = content.ReadSequence(_versionTag);
+            version.ReadVersion(maximum: 0);
+            version.ThrowIfNotEmpty();
+        }
+
+        bool isName = content.IsNext(ResponderNameTag);
+        AsnReader responder = content.ReadSequence(isName ? ResponderNameTag : ResponderKeyHashTag);
+        if (isName)
+        {
+            ResponderName = X509Name.ParseDer(responder);
+        }
+        else
+        {
+            ResponderKeyHash = responder.ReadOctets();
+        }
+
+        responder.ThrowIfNotEmpty();
+
+        ProducedAt = content.ReadGeneralizedTime();
+        AsnReader responses = content.ReadSequence();
+        var singleResponses = new List<OcspSingleResponse>();
+        while (responses.HasData) singleResponses.Add(OcspSingleResponse.Read(responses));
+        Responses = singleResponses.AsReadOnly();
+        Extensions = OcspExtensionRules.ReadOptional(content, 1);
+        content.ThrowIfNotEmpty();
+    }
 
     /// <summary>
     /// Gets the overall response status.
     /// </summary>
     public OcspResponseStatus ResponseStatus { get; }
+
+    /// <summary>
+    /// Gets the DER-encoded response, for an HTTP body with the content type application/ocsp-response.
+    /// </summary>
+    public ReadOnlyMemory<byte> RawDer { get; }
 
     /// <summary>
     /// Gets the individual certificate responses, or <c>null</c> if the response is not successful.
@@ -134,6 +306,27 @@ public sealed class OcspResponse
     /// Gets the time the response was produced, or <c>null</c> if the response is not successful.
     /// </summary>
     public DateTimeOffset? ProducedAt { get; }
+
+    /// <summary>
+    /// Gets the name of the responder, or <c>null</c> if it is identified by its key.
+    /// </summary>
+    public X509Name? ResponderName { get; }
+
+    /// <summary>
+    /// Gets the SHA-1 hash of the key of the responder, or <c>null</c> if it is identified by its name.
+    /// </summary>
+    public ReadOnlyMemory<byte>? ResponderKeyHash { get; }
+
+    /// <summary>
+    /// Gets the extensions of the whole response.
+    /// </summary>
+    public X509ExtensionCollection Extensions { get; }
+
+    /// <summary>
+    /// Gets the nonce, or <c>null</c> if there is none.
+    /// </summary>
+    /// <exception cref="CryptographicException">The nonce is malformed.</exception>
+    public OcspNonceExtension? Nonce => Extensions.Get<OcspNonceExtension>();
 
     /// <summary>
     /// Gets the signature algorithm OID, or <c>null</c> if the response is not successful.
@@ -155,20 +348,6 @@ public sealed class OcspResponse
     /// </summary>
     public IReadOnlyList<X509Certificate>? ResponderCerts { get; }
 
-    private OcspResponse(
-        OcspResponseStatus responseStatus,
-        IReadOnlyList<OcspSingleResponse>? responses,
-        DateTimeOffset? producedAt,
-        SignedData? signedData,
-        IReadOnlyList<X509Certificate>? responderCerts)
-    {
-        ResponseStatus = responseStatus;
-        Responses = responses;
-        ProducedAt = producedAt;
-        _signedData = signedData;
-        ResponderCerts = responderCerts;
-    }
-
     /// <summary>
     /// Decodes an OCSP response from DER-encoded bytes.
     /// </summary>
@@ -187,54 +366,21 @@ public sealed class OcspResponse
         }
     }
 
-    private static OcspResponse DecodeResponse(byte[] data)
+    /// <summary>
+    /// Creates a response that only has an error. It is not signed.
+    /// </summary>
+    /// <param name="status">The error.</param>
+    /// <returns>The response.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="status"/> is unknown or not an error.</exception>
+    public static OcspResponse CreateError(OcspResponseStatus status)
     {
-        var reader = new AsnReader(data, AsnEncodingRules.DER);
-        var outerSeq = reader.ReadSequence();
-        reader.ThrowIfNotEmpty();
-
-        // responseStatus ENUMERATED
-        var statusValue = outerSeq.ReadEnumeratedValue<OcspResponseStatus>();
-
-        if (statusValue != OcspResponseStatus.Successful)
+        if (status is not (OcspResponseStatus.MalformedRequest or OcspResponseStatus.InternalError or OcspResponseStatus.TryLater
+            or OcspResponseStatus.SignatureRequired or OcspResponseStatus.Unauthorized))
         {
-            // Non-successful responses have no responseBytes
-            if (outerSeq.HasData)
-            {
-                outerSeq.ReadEncodedValue(); // skip optional responseBytes if present
-            }
-
-            outerSeq.ThrowIfNotEmpty();
-
-            return new OcspResponse(statusValue, null, null, null, null);
+            throw new ArgumentOutOfRangeException(nameof(status));
         }
 
-        // responseBytes [0] EXPLICIT ResponseBytes
-        var ctx0 = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
-        if (!outerSeq.HasData || !outerSeq.PeekTag().HasSameClassAndValue(ctx0))
-        {
-            throw new CryptographicException("Successful OCSP response missing responseBytes.");
-        }
-
-        var responseBytesWrapper = outerSeq.ReadSequence(ctx0);
-        var responseBytesSeq = responseBytesWrapper.ReadSequence();
-        responseBytesWrapper.ThrowIfNotEmpty();
-
-        // responseType OID
-        string responseType = responseBytesSeq.ReadObjectIdentifier();
-        if (responseType != OidBasicOcspResponse)
-        {
-            throw new CryptographicException($"Unsupported OCSP response type: {responseType}");
-        }
-
-        // response OCTET STRING — contains DER-encoded BasicOCSPResponse
-        if (!responseBytesSeq.TryReadPrimitiveOctetString(out ReadOnlyMemory<byte> basicResponseDer))
-            throw new AsnContentException("The response is malformed.");
-
-        responseBytesSeq.ThrowIfNotEmpty();
-        outerSeq.ThrowIfNotEmpty();
-
-        return DecodeBasicOcspResponse(basicResponseDer, statusValue);
+        return new OcspResponse(Encode(status, null), status);
     }
 
     /// <summary>
@@ -242,22 +388,54 @@ public sealed class OcspResponse
     /// </summary>
     /// <param name="certId">The certificate identifier to search for.</param>
     /// <returns>The matching <see cref="OcspSingleResponse"/>, or <c>null</c> if not found.</returns>
-    public OcspSingleResponse? FindResponse(OcspCertId certId)
+    public OcspSingleResponse? FindResponse(OcspCertId certId) => Responses?.FirstOrDefault(response => response.CertId.Equals(certId));
+
+    /// <summary>
+    /// Checks whether the response can be used for a certificate: its signer, times, nonce and critical extensions.
+    /// </summary>
+    /// <param name="certId">The certificate identifier that was asked for.</param>
+    /// <param name="issuer">The certificate of the CA that issued the certificate. Whether it is trusted is not checked.</param>
+    /// <param name="options">The options, or <c>null</c> for the defaults.</param>
+    /// <returns>The problems, or <see cref="OcspVerificationStatus.Valid"/>. Use <see cref="FindResponse"/> for the status of the certificate.</returns>
+    /// <remarks>
+    /// The caller has to check whether the certificate of the responder is revoked, unless it has <see cref="X509OcspNoCheckExtension"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="certId"/> or <paramref name="issuer"/> is <c>null</c>.</exception>
+    public OcspVerificationStatus Verify(OcspCertId certId, X509Certificate issuer, OcspVerificationOptions? options = null)
     {
-        if (certId is null || Responses is null)
+        if (certId is null) throw new ArgumentNullException(nameof(certId));
+        if (issuer is null) throw new ArgumentNullException(nameof(issuer));
+        if (_signedData is null) return OcspVerificationStatus.NotSuccessful;
+
+        options ??= new OcspVerificationOptions();
+        DateTimeOffset now = options.Time ?? DateTimeOffset.UtcNow;
+        OcspVerificationStatus status = CheckSignature(issuer, options.TrustedResponders, now);
+        AddIf(!certId.MatchesIssuer(issuer), OcspVerificationStatus.IssuerMismatch);
+        AddIf(!HasExpectedNonce(options.Nonce), OcspVerificationStatus.NonceMismatch);
+
+        OcspSingleResponse? response = FindResponse(certId);
+        AddIf(response is null, OcspVerificationStatus.NoResponse);
+        if (response is not null)
         {
-            return null;
+            AddIf(response.ThisUpdate - now > options.ClockTolerance, OcspVerificationStatus.NotYetValid);
+            AddIf(now - response.NextUpdate > options.ClockTolerance, OcspVerificationStatus.Expired);
+            AddIf(response.NextUpdate is null, OcspVerificationStatus.NoNextUpdate);
         }
 
-        return Responses.FirstOrDefault(r =>
-            r.CertId.HashAlgorithmOid == certId.HashAlgorithmOid &&
-            r.CertId.IssuerNameHash.AsSpan().SequenceEqual(certId.IssuerNameHash) &&
-            r.CertId.IssuerKeyHash.AsSpan().SequenceEqual(certId.IssuerKeyHash) &&
-            r.CertId.SerialNumber.AsSpan().SequenceEqual(certId.SerialNumber));
+        AddIf(
+            OcspExtensionRules.HasUnknownCritical(Extensions, OcspExtensionRules.IsProcessedInResponse)
+                || (response is not null && OcspExtensionRules.HasUnknownCritical(response.Extensions, OcspExtensionRules.IsProcessedInSingleResponse)),
+            OcspVerificationStatus.UnknownCriticalExtension);
+        return status;
+
+        void AddIf(bool condition, OcspVerificationStatus flag)
+        {
+            if (condition) status |= flag;
+        }
     }
 
     /// <summary>
-    /// Verifies that the response was signed by the issuer or by a responder it has authorized.
+    /// Verifies only that the response was signed by the issuer or by a responder it has authorized.
     /// </summary>
     /// <param name="issuerCert">The trusted certificate of the CA that issued the certificate in question.</param>
     /// <param name="time">The time at which a responder certificate must be valid. If <c>null</c>, uses <see cref="DateTimeOffset.UtcNow"/>.</param>
@@ -265,46 +443,78 @@ public sealed class OcspResponse
     /// <exception cref="ArgumentNullException"><paramref name="issuerCert"/> is <c>null</c>.</exception>
     /// <remarks>
     /// An embedded certificate is accepted as the signer only if <paramref name="issuerCert"/> issued it
-    /// directly for OCSP signing (RFC 6960 §4.2.2.2). The caller still has to check the certificate
-    /// identifier, the update times, the nonce and whether the responder certificate is revoked.
+    /// directly for OCSP signing (RFC 6960 §4.2.2.2). Use <see cref="Verify"/> to also check the certificate
+    /// identifier, the update times and the nonce.
     /// </remarks>
     public bool VerifySignature(X509Certificate issuerCert, DateTimeOffset? time = null)
     {
         if (issuerCert is null) throw new ArgumentNullException(nameof(issuerCert));
-        if (_signedData is not { } signedData)
-        {
-            return false;
-        }
 
-        if (signedData.Verify(issuerCert.TryGetPublicKey()))
-        {
-            return true;
-        }
+        return _signedData is not null && CheckSignature(issuerCert, [], time ?? DateTimeOffset.UtcNow) == OcspVerificationStatus.Valid;
+    }
 
-        if (ResponderCerts is not null)
+    internal static byte[] HashKey(CertificatePublicKey key) => CryptoHelper.HashData(HashAlgorithmName.SHA1, key.KeyBits.Span);
+
+    internal static OcspResponse Create(byte[] basicResponse) => DecodeResponse(Encode(OcspResponseStatus.Successful, basicResponse));
+
+    // OCSPResponse ::= SEQUENCE { responseStatus, responseBytes [0] EXPLICIT SEQUENCE { responseType, response OCTET STRING } OPTIONAL }
+    private static byte[] Encode(OcspResponseStatus status, byte[]? basicResponse)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
         {
-            DateTimeOffset checkTime = time ?? DateTimeOffset.UtcNow;
-            foreach (var cert in ResponderCerts)
+            writer.WriteEnumeratedValue(status);
+            if (basicResponse is not null)
             {
-                if (IsAuthorizedResponder(cert, issuerCert, checkTime) &&
-                    signedData.Verify(cert.TryGetPublicKey()))
+                using (writer.PushSequence(_responseBytesTag))
+                using (writer.PushSequence())
                 {
-                    return true;
+                    writer.WriteOid(OidBasicOcspResponse);
+                    writer.WriteOctetString(basicResponse);
                 }
             }
         }
 
-        return false;
+        return writer.Encode();
     }
 
-    private static bool IsAuthorizedResponder(X509Certificate cert, X509Certificate issuerCert, DateTimeOffset time)
+    private static OcspResponse DecodeResponse(byte[] data)
     {
-        return time >= cert.NotBefore
-            && time <= cert.NotAfter
+        var reader = new AsnReader(data, AsnEncodingRules.DER);
+        AsnReader outer = reader.ReadSequence();
+        reader.ThrowIfNotEmpty();
+
+        OcspResponseStatus status = outer.ReadEnumeratedValue<OcspResponseStatus>();
+        if (status != OcspResponseStatus.Successful)
+        {
+            // An error should not have content. If it does, it has no meaning.
+            if (outer.HasData) outer.ReadEncodedValue();
+            outer.ThrowIfNotEmpty();
+            return new OcspResponse(data, status);
+        }
+
+        AsnReader wrapper = outer.ReadSequence(_responseBytesTag);
+        outer.ThrowIfNotEmpty();
+        AsnReader responseBytes = wrapper.ReadSequence();
+        wrapper.ThrowIfNotEmpty();
+
+        string responseType = responseBytes.ReadObjectIdentifier();
+        if (responseType != OidBasicOcspResponse) throw new CryptographicException($"Unsupported OCSP response type: {responseType}");
+
+        var basicReader = new AsnReader(responseBytes.ReadOctets(), AsnEncodingRules.DER);
+        responseBytes.ThrowIfNotEmpty();
+        AsnReader basicResponse = basicReader.ReadSequence();
+        basicReader.ThrowIfNotEmpty();
+        return new OcspResponse(data, basicResponse);
+    }
+
+    private static bool IsAuthorizedResponder(X509Certificate cert, X509Certificate issuerCert, DateTimeOffset time) =>
+        IsValidAt(cert, time)
             && cert.Issuer.Equals(issuerCert.Subject)
             && HasResponderExtensions(cert.Extensions)
             && cert.VerifySignature(issuerCert);
-    }
+
+    private static bool IsValidAt(X509Certificate cert, DateTimeOffset time) => time >= cert.NotBefore && time <= cert.NotAfter;
 
     private static bool HasResponderExtensions(X509ExtensionCollection extensions)
     {
@@ -329,150 +539,50 @@ public sealed class OcspResponse
         }
     }
 
-    private static OcspResponse DecodeBasicOcspResponse(ReadOnlyMemory<byte> der, OcspResponseStatus status)
+    private OcspVerificationStatus CheckSignature(X509Certificate issuer, IReadOnlyList<X509Certificate> trustedResponders, DateTimeOffset time)
     {
-        var reader = new AsnReader(der, AsnEncodingRules.DER);
-        var basicSeq = reader.ReadSequence();
-        reader.ThrowIfNotEmpty();
-
-        SignedData signedData = SignedData.Read(basicSeq);
-        AsnReader tbsReader = new AsnReader(signedData.Content, AsnEncodingRules.DER).ReadSequence();
-
-        // certs [0] EXPLICIT SEQUENCE OF Certificate OPTIONAL
-        List<X509Certificate>? responderCerts = null;
-        var certsTag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
-        if (basicSeq.HasData && basicSeq.PeekTag().HasSameClassAndValue(certsTag))
+        var status = OcspVerificationStatus.UnauthorizedResponder;
+        foreach (X509Certificate signer in GetAllowedSigners(issuer, trustedResponders, time))
         {
-            responderCerts = [];
-            var certsWrapper = basicSeq.ReadSequence(certsTag);
-            var certsSeq = certsWrapper.ReadSequence();
-            while (certsSeq.HasData)
-            {
-                responderCerts.Add(X509CertificateParser.Parse(certsSeq.ReadEncodedValue()));
-            }
-            certsWrapper.ThrowIfNotEmpty();
+            if (_signedData!.Value.Verify(signer.TryGetPublicKey())) return OcspVerificationStatus.Valid;
+            status = OcspVerificationStatus.InvalidSignature;
         }
-        basicSeq.ThrowIfNotEmpty();
 
-        // Parse ResponseData
-        var (producedAt, responses) = ParseResponseData(tbsReader);
-
-        return new OcspResponse(
-            status,
-            responses,
-            producedAt,
-            signedData,
-            responderCerts);
+        return status;
     }
 
-    private static (DateTimeOffset producedAt, List<OcspSingleResponse> responses) ParseResponseData(AsnReader tbsReader)
+    private IEnumerable<X509Certificate> GetAllowedSigners(
+        X509Certificate issuer, IReadOnlyList<X509Certificate> trustedResponders, DateTimeOffset time)
     {
-        // version [0] EXPLICIT Version DEFAULT v1
-        var versionTag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
-        if (tbsReader.HasData && tbsReader.PeekTag().HasSameClassAndValue(versionTag))
+        if (IsResponder(issuer)) yield return issuer;
+
+        foreach (X509Certificate trusted in trustedResponders)
         {
-            AsnReader versionReader = tbsReader.ReadSequence(versionTag);
-            versionReader.ReadVersion(maximum: 0);
-            versionReader.ThrowIfNotEmpty();
+            if (IsResponder(trusted) && IsValidAt(trusted, time)) yield return trusted;
         }
 
-        // responderID — CHOICE: [1] byName or [2] byKeyHash
-        Asn1Tag tag = tbsReader.PeekTag();
-        if (tag != new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true) &&
-            tag != new Asn1Tag(TagClass.ContextSpecific, 2, isConstructed: true))
+        foreach (X509Certificate embedded in ResponderCerts ?? [])
         {
-            throw new AsnContentException("The responder identifier is malformed.");
+            if (IsResponder(embedded) && IsAuthorizedResponder(embedded, issuer, time)) yield return embedded;
         }
-
-        tbsReader.ReadEncodedValue();
-
-        // producedAt GeneralizedTime
-        DateTimeOffset producedAt = tbsReader.ReadGeneralizedTime();
-
-        // responses SEQUENCE OF SingleResponse
-        var responsesSeq = tbsReader.ReadSequence();
-        var responses = new List<OcspSingleResponse>();
-        while (responsesSeq.HasData)
-        {
-            responses.Add(ParseSingleResponse(responsesSeq));
-        }
-
-        // responseExtensions [1] EXPLICIT Extensions OPTIONAL
-        var extTag = new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true);
-        if (tbsReader.HasData && tbsReader.PeekTag().HasSameClassAndValue(extTag))
-        {
-            tbsReader.ReadEncodedValue(); // skip extensions
-        }
-
-        tbsReader.ThrowIfNotEmpty();
-        return (producedAt, responses);
     }
 
-    private static OcspSingleResponse ParseSingleResponse(AsnReader reader)
+    private bool IsResponder(X509Certificate certificate) =>
+        ResponderName is not null
+            ? ResponderName.Equals(certificate.Subject)
+            : certificate.TryGetPublicKey() is { } key && HashKey(key).AsSpan().SequenceEqual(ResponderKeyHash!.Value.Span);
+
+    private bool HasExpectedNonce(OcspNonceExtension? expected)
     {
-        var singleSeq = reader.ReadSequence();
+        if (expected is null) return true;
 
-        // certID CertID
-        OcspCertId certId = OcspCertId.ParseDer(singleSeq);
-
-        // certStatus CertStatus — CHOICE
-        OcspCertStatus status;
-        DateTimeOffset? revocationTime = null;
-        int? revocationReason = null;
-
-        var statusTag = singleSeq.PeekTag();
-        if (statusTag.HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 0)))
+        try
         {
-            // good [0] IMPLICIT NULL
-            singleSeq.ReadNull(new Asn1Tag(TagClass.ContextSpecific, 0));
-            status = OcspCertStatus.Good;
+            return Nonce is not { } nonce || nonce.Nonce.Span.SequenceEqual(expected.Nonce.Span);
         }
-        else if (statusTag.HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true)))
+        catch (CryptographicException)
         {
-            // revoked [1] IMPLICIT RevokedInfo
-            status = OcspCertStatus.Revoked;
-            var revokedSeq = singleSeq.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true));
-            revocationTime = revokedSeq.ReadGeneralizedTime();
-
-            // revocationReason [0] EXPLICIT CRLReason OPTIONAL
-            var reasonTag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
-            if (revokedSeq.HasData && revokedSeq.PeekTag().HasSameClassAndValue(reasonTag))
-            {
-                var reasonWrapper = revokedSeq.ReadSequence(reasonTag);
-                revocationReason = (int)reasonWrapper.ReadEnumeratedValue<X509RevocationReason>();
-                reasonWrapper.ThrowIfNotEmpty();
-            }
-            revokedSeq.ThrowIfNotEmpty();
+            return false;
         }
-        else
-        {
-            // unknown [2] IMPLICIT NULL
-            singleSeq.ReadNull(new Asn1Tag(TagClass.ContextSpecific, 2));
-            status = OcspCertStatus.Unknown;
-        }
-
-        // thisUpdate GeneralizedTime
-        DateTimeOffset thisUpdate = singleSeq.ReadGeneralizedTime();
-
-        // nextUpdate [0] EXPLICIT GeneralizedTime OPTIONAL
-        DateTimeOffset? nextUpdate = null;
-        var nextUpdateTag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
-        if (singleSeq.HasData && singleSeq.PeekTag().HasSameClassAndValue(nextUpdateTag))
-        {
-            var nextUpdateWrapper = singleSeq.ReadSequence(nextUpdateTag);
-            nextUpdate = nextUpdateWrapper.ReadGeneralizedTime();
-            nextUpdateWrapper.ThrowIfNotEmpty();
-        }
-
-        // singleExtensions [1] EXPLICIT Extensions OPTIONAL
-        var singleExtTag = new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true);
-        if (singleSeq.HasData && singleSeq.PeekTag().HasSameClassAndValue(singleExtTag))
-        {
-            singleSeq.ReadEncodedValue(); // skip
-        }
-
-        singleSeq.ThrowIfNotEmpty();
-
-        return new OcspSingleResponse(certId, status, thisUpdate, nextUpdate, revocationTime, revocationReason);
     }
 }
