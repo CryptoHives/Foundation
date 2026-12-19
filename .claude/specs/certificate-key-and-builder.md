@@ -36,6 +36,16 @@ In scope: the key types, the certificate builder, typed extensions for certifica
 the CRL builder, decoder and verification, support for short-lived certificates, and the changes to
 names, key formats and parsers that they need.
 
+Where .NET has a type for the same purpose, existing code should need few changes. The limits of this goal:
+
+- The extension types have the names, constructors and members of .NET (section 9). They are immutable and reject
+  malformed and invalid input, also where .NET accepts it. They do not derive from the .NET types, whose content can be
+  changed after a signature was verified.
+- The certificate builder, the separate private key and the chain validation keep their own design, as it prevents
+  mistakes.
+- Code that needs the rest of the .NET API gets an interoperability layer on top of this package when the other steps
+  are done. Nothing here is weakened for it.
+
 Later, but prepared here: signing OCSP responses (section 11) and chain validation (section 12 lists
 what short-lived certificates need from it).
 
@@ -401,7 +411,7 @@ Validated when a key usage extension is present, for end-entity and CA certifica
 | Ed25519, Ed448, CA | At least one of digitalSignature, nonRepudiation, keyCertSign, cRLSign | The rest (our choice) | RFC 8410 §5 |
 | RSA, EC | At least one bit | None checked here | RFC 5280 §4.2.1.3 |
 
-The `KeyUsage` enum lacks encipherOnly and decipherOnly; add them.
+`X509KeyUsageFlags` has all flags of RFC 5280, with the values of .NET.
 
 ## 6. Names
 
@@ -463,7 +473,7 @@ public interface ICertificateOptions<TStage>
     TStage WithIPAddress(IPAddress address);
     TStage WithUri(string uri);
     TStage WithEmail(string address);
-    TStage WithKeyUsage(KeyUsage usage);
+    TStage WithKeyUsage(X509KeyUsageFlags usage);
     TStage WithExtendedKeyUsage(params string[] oids);
     TStage WithCrlDistributionPoint(params string[] uris);
     TStage WithAuthorityInformation(string? ocspUri = null, string? caIssuersUri = null);
@@ -569,7 +579,8 @@ read allocates. The types reworked in steps 3, 5 and 6 avoid this:
   encoding is binary.
 - Keep the known OIDs in one internal table of `static ReadOnlySpan<byte>` properties. A test checks each
   against its dotted form with `AsnWriter`. For PQC, `PqcKeyOids.cs` stays the source; the test covers those
-  entries too, so the two cannot differ.
+  entries too, so the two cannot differ. Extension types keep the encoded form of their own `ExtensionOid`
+  constant in a static field instead, so there is nothing that could differ.
 - Use one internal helper to read an OID. It checks for the OBJECT IDENTIFIER tag, takes the content with
   `PeekContentBytes` and advances. Content that matches the table is valid; any other content must still be
   checked as a valid OID encoding, so that malformed input is rejected while parsing.
@@ -600,10 +611,14 @@ the same set.
 ```csharp
 public class X509Extension                      // no longer sealed
 {
-    public X509Extension(string oid, bool critical, ReadOnlySpan<byte> value);
-    public string Oid { get; }
+    public X509Extension(string oid, ReadOnlySpan<byte> rawData, bool critical);    // also byte[], and Oid for the OID
+    public X509Extension(AsnEncodedData encodedExtension, bool critical);           // takes an extension of .NET
+    public string OidValue { get; }
     public bool Critical { get; }
-    public ReadOnlyMemory<byte> Value { get; }
+    public ReadOnlyMemory<byte> RawDataMemory { get; }
+
+    [Obsolete] public Oid Oid { get; }              // as in .NET, but allocate on each read
+    [Obsolete] public byte[] RawData { get; }
 }
 
 public sealed class X509CrlNumberExtension : X509Extension      // pattern for all typed extensions
@@ -616,17 +631,32 @@ public sealed class X509CrlNumberExtension : X509Extension      // pattern for a
 
 public sealed class X509ExtensionCollection
 {
+    public X509Extension? this[string oid] { get; } // null if absent
     public T? Get<T>() where T : X509Extension;     // null if absent
 }
 ```
 
-- The constructor sets the criticality the RFC asks for. Only where the RFC leaves a choice is there a
-  `critical` parameter.
+- The constructor sets the criticality the RFC asks for. There is a `critical` parameter only where the RFC leaves a
+  choice or .NET has one.
+- The types that .NET has too use its names and values: `X509BasicConstraintsExtension`, `X509KeyUsageExtension` with
+  `X509KeyUsageFlags`, `X509EnhancedKeyUsageExtension`, `X509SubjectKeyIdentifierExtension`,
+  `X509AuthorityKeyIdentifierExtension`, `X509SubjectAlternativeNameExtension` and
+  `X509AuthorityInformationAccessExtension`. Left out are the setters, `CopyFrom`, `Format` and the empty constructors.
+  Members that take or return a .NET certificate, name or public key use the types of this package.
+- A member of .NET that copies its data on each read is marked obsolete, and names the member to use instead.
+- The key identifier of a key uses the truncated SHA-256 hash by default, where .NET uses SHA-1. The hash algorithm can
+  be chosen with `X509SubjectKeyIdentifierHashAlgorithm`.
+- The collection returns known extensions as their own type, so that `OfType<T>()` finds them. The properties of a
+  malformed one throw, so it is not mistaken for an absent one.
 - Decoding is strict DER. Malformed content throws `CryptographicException` when the extension is
-  decoded, not when the certificate is parsed. Wrong criticality in received data is accepted, as the RFC
-  5280 rules bind the issuer; exceptions are named below.
+  used, not when the certificate is parsed. Wrong criticality in received data is accepted, as the RFC
+  5280 rules bind the issuer; exceptions are named below. A `cA` field that is present with its default value
+  FALSE is accepted too, as many certificates have it.
+- A constructor encodes its arguments and then decodes the result, so both directions share the decoding code.
 - Unknown extensions stay available as `X509Extension` with their bytes. A verifier must be able to ask
-  which critical extensions it did not understand.
+  which critical extensions it did not understand: `GetCriticalExtensionsExcept(params string[] processedOids)`.
+- The existing chain validator rejects precertificates. It does not enforce name constraints, policies or other
+  critical extensions until it is reworked.
 - Names inside extensions use one `X509GeneralName` type with all nine choices of RFC 5280 §4.2.1.6.
   Today only DNS, mail, URI and IP address exist. Directory names are needed for CRLs; `otherName` carries
   the user principal name of smart card certificates. x400Address and ediPartyName are kept as raw bytes.
@@ -641,7 +671,7 @@ public sealed class X509ExtensionCollection
 | Authority key identifier | 2.5.29.35 | No | RW | Write the key identifier; read all three fields | RFC 5280 §4.2.1.1 |
 | Subject key identifier | 2.5.29.14 | No | RW | | §4.2.1.2 |
 | Key usage | 2.5.29.15 | Yes | RW | Section 5 | §4.2.1.3 |
-| Private key usage period | 2.5.29.16 | No | RW | Not in RFC 5280; see section 14 | RFC 3280 |
+| Private key usage period | 2.5.29.16 | No | RW | Not in RFC 5280. At least one time; the tags are implicit | RFC 3280 §4.2.1.4 |
 | Certificate policies | 2.5.29.32 | Choice | R | Each policy once; CPS URI and user notice qualifiers | §4.2.1.4 |
 | Policy mappings | 2.5.29.33 | Yes | - | CA only; never from or to anyPolicy | §4.2.1.5 |
 | Subject alternative name | 2.5.29.17 | Only if the subject is empty | RW | At least one name | §4.2.1.6 |
@@ -963,8 +993,7 @@ For the user to decide. Work can start with the proposed answer.
 
 To check in the source documents, as they were not verified while writing this spec:
 
-- RFC 5480 for the EC key parameters, and RFC 7093 for the key identifier method.
-- RFC 3280 for the private key usage period.
+- RFC 5480 for the EC key parameters.
 - The TLS Baseline Requirements: the definition of a short-lived certificate (reported as at most 7 days
   since 2026-03-15), how validity is counted, the serial number rule and the extension table in §7.1.2.
   Only a summary of these was available.

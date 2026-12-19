@@ -163,7 +163,7 @@ public class X509NameTests
         using RSA leafRsa = RSA.Create(2048);
         var caName = new X500DistinguishedName(EncodePrintableName("Platform CA"));
         var request = new CertificateRequest(caName, caRsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        request.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension(true, false, 0, true));
         using X509Certificate2 platformCa = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
 
         CryptoHives.Foundation.Security.Certificates.X509.X509Certificate ca = X509CertificateParser.ParseDer(platformCa.RawData);

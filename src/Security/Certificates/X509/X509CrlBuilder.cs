@@ -116,7 +116,7 @@ public sealed class X509CrlBuilder
     {
         if (oid is null) throw new ArgumentNullException(nameof(oid));
         if (value is null) throw new ArgumentNullException(nameof(value));
-        _extensions.Add(new X509Extension(oid, critical, value));
+        _extensions.Add(new X509Extension(oid, value, critical));
         return this;
     }
 
@@ -156,7 +156,7 @@ public sealed class X509CrlBuilder
         }
 
         writer.PopSequence();
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidIssuingDistributionPoint, true, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidIssuingDistributionPoint, writer.Encode(), true));
         return this;
     }
 
@@ -171,7 +171,7 @@ public sealed class X509CrlBuilder
 
         var writer = new AsnWriter(AsnEncodingRules.DER);
         writer.WriteInteger(baseCrlNumber);
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidDeltaCrlIndicator, true, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidDeltaCrlIndicator, writer.Encode(), true));
         return this;
     }
 
@@ -345,13 +345,13 @@ public sealed class X509CrlBuilder
             foreach (var ext in _extensions)
             {
                 writer.PushSequence();
-                writer.WriteObjectIdentifier(ext.Oid);
+                writer.WriteObjectIdentifier(ext.OidValue);
                 if (ext.Critical)
                 {
                     writer.WriteBoolean(true);
                 }
 
-                writer.WriteOctetString(ext.Value.Span);
+                writer.WriteOctetString(ext.RawDataMemory.Span);
                 writer.PopSequence();
             }
             writer.PopSequence();

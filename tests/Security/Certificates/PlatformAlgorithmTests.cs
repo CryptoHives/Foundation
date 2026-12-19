@@ -36,6 +36,8 @@ public class PlatformAlgorithmTests
         typeof(Sys.CryptographicException),
         typeof(Sys.HashAlgorithmName),
         typeof(Sys.KeySizes),
+        typeof(Sys.Oid),
+        typeof(Sys.OidCollection),
         typeof(Sys.RSASignaturePadding),
         typeof(Sys.RSAEncryptionPadding),
 #if !NET462

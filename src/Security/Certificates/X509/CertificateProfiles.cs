@@ -51,7 +51,7 @@ public static class CertificateProfiles
             .SetSubject(X509Name.FromString(subject))
             .SetValidity(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddYears(1))
             .AddBasicConstraints(false)
-            .AddKeyUsage(KeyUsage.DigitalSignature | KeyUsage.KeyEncipherment)
+            .AddKeyUsage(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment)
             .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidServerAuth)
             .AddSubjectAlternativeName(sanEntries);
     }
@@ -82,7 +82,7 @@ public static class CertificateProfiles
             .SetSubject(X509Name.FromString(subject))
             .SetValidity(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddYears(1))
             .AddBasicConstraints(false)
-            .AddKeyUsage(KeyUsage.DigitalSignature)
+            .AddKeyUsage(X509KeyUsageFlags.DigitalSignature)
             .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidServerAuth)
             .AddSubjectAlternativeName(sanEntries);
     }
@@ -112,7 +112,7 @@ public static class CertificateProfiles
             .SetSubject(X509Name.FromString(subject))
             .SetValidity(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddYears(1))
             .AddBasicConstraints(false)
-            .AddKeyUsage(KeyUsage.DigitalSignature)
+            .AddKeyUsage(X509KeyUsageFlags.DigitalSignature)
             .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidClientAuth);
     }
 
@@ -133,7 +133,7 @@ public static class CertificateProfiles
             .SetSubject(X509Name.FromString(subject))
             .SetValidity(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddYears(1))
             .AddBasicConstraints(false)
-            .AddKeyUsage(KeyUsage.DigitalSignature)
+            .AddKeyUsage(X509KeyUsageFlags.DigitalSignature)
             .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidClientAuth);
     }
 
@@ -164,7 +164,7 @@ public static class CertificateProfiles
             .SetSubject(X509Name.FromString(subject))
             .SetValidity(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddYears(10))
             .AddBasicConstraints(true, pathLengthConstraint)
-            .AddKeyUsage(KeyUsage.KeyCertSign | KeyUsage.CrlSign);
+            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign);
     }
 
     /// <summary>
@@ -186,7 +186,7 @@ public static class CertificateProfiles
             .SetSubject(X509Name.FromString(subject))
             .SetValidity(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddYears(10))
             .AddBasicConstraints(true, pathLengthConstraint)
-            .AddKeyUsage(KeyUsage.KeyCertSign | KeyUsage.CrlSign);
+            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign);
     }
 
     /// <summary>
@@ -228,10 +228,10 @@ public static class CertificateProfiles
             .SetValidity(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddYears(2))
             .AddBasicConstraints(false)
             .AddKeyUsage(
-                KeyUsage.DigitalSignature |
-                KeyUsage.NonRepudiation |
-                KeyUsage.KeyEncipherment |
-                KeyUsage.DataEncipherment)
+                X509KeyUsageFlags.DigitalSignature |
+                X509KeyUsageFlags.NonRepudiation |
+                X509KeyUsageFlags.KeyEncipherment |
+                X509KeyUsageFlags.DataEncipherment)
             .AddExtendedKeyUsage(
                 ExtensionParsers.ExtendedKeyUsage.OidServerAuth,
                 ExtensionParsers.ExtendedKeyUsage.OidClientAuth)
@@ -267,10 +267,10 @@ public static class CertificateProfiles
             .SetValidity(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddYears(2))
             .AddBasicConstraints(false)
             .AddKeyUsage(
-                KeyUsage.DigitalSignature |
-                KeyUsage.NonRepudiation |
-                KeyUsage.KeyEncipherment |
-                KeyUsage.DataEncipherment)
+                X509KeyUsageFlags.DigitalSignature |
+                X509KeyUsageFlags.NonRepudiation |
+                X509KeyUsageFlags.KeyEncipherment |
+                X509KeyUsageFlags.DataEncipherment)
             .AddExtendedKeyUsage(
                 ExtensionParsers.ExtendedKeyUsage.OidServerAuth,
                 ExtensionParsers.ExtendedKeyUsage.OidClientAuth)

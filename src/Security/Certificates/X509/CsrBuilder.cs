@@ -208,7 +208,7 @@ public sealed class CsrBuilder
     {
         if (oid is null) throw new ArgumentNullException(nameof(oid));
         if (value is null) throw new ArgumentNullException(nameof(value));
-        _extensions.Add(new X509Extension(oid, critical, value));
+        _extensions.Add(new X509Extension(oid, value, critical));
         return this;
     }
 
@@ -233,7 +233,7 @@ public sealed class CsrBuilder
         }
 
         writer.PopSequence();
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidBasicConstraints, true, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidBasicConstraints, writer.Encode(), true));
         return this;
     }
 
@@ -242,29 +242,10 @@ public sealed class CsrBuilder
     /// </summary>
     /// <param name="flags">The key usage flags.</param>
     /// <returns>This builder instance.</returns>
-    public CsrBuilder AddKeyUsage(KeyUsage flags)
+    public CsrBuilder AddKeyUsage(X509KeyUsageFlags flags)
     {
-        // RFC 5280 KeyUsage BitString: bit 0 (DigitalSignature) is the MSB of the first content byte.
-        // Reverse the enum byte so that enum bit N maps to ASN.1 named-bit N (MSB-first).
-        byte b0 = ReverseByte((byte)flags);
-        int unusedBits = 0;
-        for (int i = 0; i < 8 && (b0 & (1 << i)) == 0; i++)
-        {
-            unusedBits++;
-        }
-
-        var writer = new AsnWriter(AsnEncodingRules.DER);
-        writer.WriteBitString([b0], unusedBits);
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidKeyUsage, true, writer.Encode()));
+        _extensions.Add(new X509KeyUsageExtension(flags));
         return this;
-    }
-
-    private static byte ReverseByte(byte b)
-    {
-        b = (byte)((b & 0xF0) >> 4 | (b & 0x0F) << 4);
-        b = (byte)((b & 0xCC) >> 2 | (b & 0x33) << 2);
-        b = (byte)((b & 0xAA) >> 1 | (b & 0x55) << 1);
-        return b;
     }
 
     /// <summary>
@@ -305,7 +286,7 @@ public sealed class CsrBuilder
             }
         }
         writer.PopSequence();
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidSubjectAlternativeName, false, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidSubjectAlternativeName, writer.Encode(), false));
         return this;
     }
 
@@ -329,7 +310,7 @@ public sealed class CsrBuilder
         }
 
         writer.PopSequence();
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidExtendedKeyUsage, false, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidExtendedKeyUsage, writer.Encode(), false));
         return this;
     }
 
@@ -509,13 +490,13 @@ public sealed class CsrBuilder
             foreach (var ext in _extensions)
             {
                 writer.PushSequence();
-                writer.WriteObjectIdentifier(ext.Oid);
+                writer.WriteObjectIdentifier(ext.OidValue);
                 if (ext.Critical)
                 {
                     writer.WriteBoolean(true);
                 }
 
-                writer.WriteOctetString(ext.Value.Span);
+                writer.WriteOctetString(ext.RawDataMemory.Span);
                 writer.PopSequence();
             }
             writer.PopSequence();

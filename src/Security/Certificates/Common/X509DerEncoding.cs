@@ -5,7 +5,9 @@ namespace CryptoHives.Foundation.Security.Certificates;
 
 using CryptoHives.Foundation.Security.Certificates.X509;
 using System;
+using System.Collections.Generic;
 using System.Formats.Asn1;
+using System.Numerics;
 using System.Security.Cryptography;
 
 /// <summary>
@@ -13,6 +15,9 @@ using System.Security.Cryptography;
 /// </summary>
 internal static class X509DerEncoding
 {
+    /// <summary>The longest content of a CRL number that RFC 5280 §5.2.3 allows.</summary>
+    internal const int MaxCrlNumberBytes = 20;
+
     /// <summary>The encoding of NULL.</summary>
     internal static ReadOnlySpan<byte> Null => [0x05, 0x00];
 
@@ -36,6 +41,76 @@ internal static class X509DerEncoding
         }
 
         return writer.Encode();
+    }
+
+    /// <summary>
+    /// Returns a context-specific tag.
+    /// </summary>
+    /// <param name="number">The tag number.</param>
+    /// <param name="isConstructed">Whether the value holds other values.</param>
+    internal static Asn1Tag ContextTag(int number, bool isConstructed = false) => new(TagClass.ContextSpecific, number, isConstructed);
+
+    /// <summary>
+    /// Writes a <c>SEQUENCE OF</c>.
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="items">The elements.</param>
+    /// <param name="name">The name of the caller's parameter for exceptions.</param>
+    /// <param name="write">Writes one element.</param>
+    /// <param name="tag">The tag, if it is not the universal one.</param>
+    /// <exception cref="ArgumentNullException">The list or one of its elements is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">The list is empty.</exception>
+    internal static void WriteList<T>(this AsnWriter writer, IEnumerable<T> items, string name, Action<AsnWriter, T> write, Asn1Tag? tag = null)
+    {
+        if (items is null) throw new ArgumentNullException(name);
+
+        bool isEmpty = true;
+        using (writer.PushSequence(tag))
+        {
+            foreach (T item in items)
+            {
+                if (item is null) throw new ArgumentNullException(name);
+                write(writer, item);
+                isEmpty = false;
+            }
+        }
+
+        if (isEmpty) throw new ArgumentException("The list is empty.", name);
+    }
+
+    /// <summary>
+    /// Writes <c>GeneralNames</c>.
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="names">The names.</param>
+    /// <param name="name">The name of the caller's parameter for exceptions.</param>
+    /// <param name="tag">The tag, if it is not the universal one.</param>
+    /// <exception cref="ArgumentNullException">The list or one of its elements is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">The list is empty.</exception>
+    internal static void WriteGeneralNames(this AsnWriter writer, IEnumerable<X509GeneralName> names, string name, Asn1Tag? tag = null) =>
+        writer.WriteList(names, name, static (w, n) => n.WriteTo(w), tag);
+
+    /// <summary>
+    /// Writes a dotted-decimal object identifier that <see cref="ObjectIdentifier.Read"/> accepts.
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="oid">The object identifier.</param>
+    /// <exception cref="ArgumentException">The object identifier is not valid.</exception>
+    internal static void WriteOid(this AsnWriter writer, string oid) => ObjectIdentifier.FromString(oid).WriteTo(writer);
+
+    /// <summary>
+    /// Writes a CRL number (RFC 5280 §5.2.3).
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="number">The number.</param>
+    /// <param name="name">The name of the caller's parameter for exceptions.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The number is negative or too long.</exception>
+    internal static void WriteCrlNumber(this AsnWriter writer, BigInteger number, string name)
+    {
+        if (number.Sign < 0 || number.ToByteArray().Length > MaxCrlNumberBytes)
+            throw new ArgumentOutOfRangeException(name, "A CRL number is not negative and has at most 20 bytes.");
+
+        writer.WriteInteger(number);
     }
 
     /// <summary>

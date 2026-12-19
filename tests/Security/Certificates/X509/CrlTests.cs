@@ -75,7 +75,7 @@ public class CrlTests
             .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10))
             .SetPublicKey(spki)
             .AddBasicConstraints(true)
-            .AddKeyUsage(KeyUsage.KeyCertSign | KeyUsage.CrlSign)
+            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
             .BuildSelfSigned(d, "nistP256");
 
         var now = DateTimeOffset.UtcNow;
@@ -112,7 +112,7 @@ public class CrlTests
             .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(5))
             .SetPublicKey(spki)
             .AddBasicConstraints(true)
-            .AddKeyUsage(KeyUsage.KeyCertSign | KeyUsage.CrlSign)
+            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
             .BuildSelfSignedEd25519(seed);
 
         var now = DateTimeOffset.UtcNow;
@@ -305,14 +305,14 @@ public class CrlTests
 
         var issuingDpExt = crl.Extensions.GetExtension(X509ExtensionCollection.OidIssuingDistributionPoint);
         Assert.That(issuingDpExt, Is.Not.Null);
-        var (uris, indirect) = ExtensionParsers.IssuingDistributionPoint.Parse(issuingDpExt!.Value);
+        var (uris, indirect) = ExtensionParsers.IssuingDistributionPoint.Parse(issuingDpExt!.RawDataMemory);
         Assert.That(uris, Has.Count.EqualTo(1));
         Assert.That(uris[0], Is.EqualTo("http://ca.example.org/issuing.crl"));
         Assert.That(indirect, Is.True);
 
         var deltaExt = crl.Extensions.GetExtension(X509ExtensionCollection.OidDeltaCrlIndicator);
         Assert.That(deltaExt, Is.Not.Null);
-        Assert.That(ExtensionParsers.DeltaCrlIndicator.Parse(deltaExt!.Value), Is.EqualTo(12));
+        Assert.That(ExtensionParsers.DeltaCrlIndicator.Parse(deltaExt!.RawDataMemory), Is.EqualTo(12));
     }
 
     // ========================================================================
@@ -335,7 +335,7 @@ public class CrlTests
             .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10))
             .SetPublicKey(key)
             .AddBasicConstraints(true)
-            .AddKeyUsage(KeyUsage.KeyCertSign | KeyUsage.CrlSign)
+            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
             .BuildSelfSigned(key);
     }
 

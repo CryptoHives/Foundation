@@ -29,26 +29,26 @@ public class CertificateProfileTests
 
         var bc = cert.Extensions.GetExtension(X509ExtensionCollection.OidBasicConstraints);
         Assert.That(bc, Is.Not.Null);
-        var (isCA, _) = ExtensionParsers.BasicConstraints.Parse(bc!.Value);
+        var (isCA, _) = ExtensionParsers.BasicConstraints.Parse(bc!.RawDataMemory);
         Assert.That(isCA, Is.False);
 
         var eku = cert.Extensions.GetExtension(X509ExtensionCollection.OidExtendedKeyUsage);
         Assert.That(eku, Is.Not.Null);
-        var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.Value);
+        var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.RawDataMemory);
         Assert.That(ekuOids, Does.Contain(ExtensionParsers.ExtendedKeyUsage.OidServerAuth));
 
         var san = cert.Extensions.GetExtension(X509ExtensionCollection.OidSubjectAlternativeName);
         Assert.That(san, Is.Not.Null);
-        var sans = ExtensionParsers.SubjectAlternativeName.Parse(san!.Value);
+        var sans = ExtensionParsers.SubjectAlternativeName.Parse(san!.RawDataMemory);
         Assert.That(sans, Has.Count.EqualTo(2));
         Assert.That(sans[0].Value, Is.EqualTo("tls.example.com"));
         Assert.That(sans[1].Value, Is.EqualTo("www.tls.example.com"));
 
         var ku = cert.Extensions.GetExtension(X509ExtensionCollection.OidKeyUsage);
         Assert.That(ku, Is.Not.Null);
-        var flags = ExtensionParsers.KeyUsage.Parse(ku!.Value);
-        Assert.That(flags.HasFlag(KeyUsage.DigitalSignature), Is.True);
-        Assert.That(flags.HasFlag(KeyUsage.KeyEncipherment), Is.True);
+        var flags = ExtensionParsers.KeyUsage.Parse(ku!.RawDataMemory);
+        Assert.That(flags.HasFlag(X509KeyUsageFlags.DigitalSignature), Is.True);
+        Assert.That(flags.HasFlag(X509KeyUsageFlags.KeyEncipherment), Is.True);
 
         Assert.That(cert.VerifySelfSigned(), Is.True);
     }
@@ -65,7 +65,7 @@ public class CertificateProfileTests
         Assert.That(cert.VerifySelfSigned(), Is.True);
 
         var eku = cert.Extensions.GetExtension(X509ExtensionCollection.OidExtendedKeyUsage);
-        var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.Value);
+        var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.RawDataMemory);
         Assert.That(ekuOids, Does.Contain(ExtensionParsers.ExtendedKeyUsage.OidServerAuth));
     }
 
@@ -83,13 +83,13 @@ public class CertificateProfileTests
 
         var eku = cert.Extensions.GetExtension(X509ExtensionCollection.OidExtendedKeyUsage);
         Assert.That(eku, Is.Not.Null);
-        var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.Value);
+        var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.RawDataMemory);
         Assert.That(ekuOids, Does.Contain(ExtensionParsers.ExtendedKeyUsage.OidClientAuth));
 
         var ku = cert.Extensions.GetExtension(X509ExtensionCollection.OidKeyUsage);
-        var flags = ExtensionParsers.KeyUsage.Parse(ku!.Value);
-        Assert.That(flags.HasFlag(KeyUsage.DigitalSignature), Is.True);
-        Assert.That(flags.HasFlag(KeyUsage.KeyEncipherment), Is.False);
+        var flags = ExtensionParsers.KeyUsage.Parse(ku!.RawDataMemory);
+        Assert.That(flags.HasFlag(X509KeyUsageFlags.DigitalSignature), Is.True);
+        Assert.That(flags.HasFlag(X509KeyUsageFlags.KeyEncipherment), Is.False);
 
         Assert.That(cert.VerifySelfSigned(), Is.True);
     }
@@ -116,14 +116,14 @@ public class CertificateProfileTests
             .BuildSelfSigned();
 
         var bc = cert.Extensions.GetExtension(X509ExtensionCollection.OidBasicConstraints);
-        var (isCA, pathLen) = ExtensionParsers.BasicConstraints.Parse(bc!.Value);
+        var (isCA, pathLen) = ExtensionParsers.BasicConstraints.Parse(bc!.RawDataMemory);
         Assert.That(isCA, Is.True);
         Assert.That(pathLen, Is.EqualTo(1));
 
         var ku = cert.Extensions.GetExtension(X509ExtensionCollection.OidKeyUsage);
-        var flags = ExtensionParsers.KeyUsage.Parse(ku!.Value);
-        Assert.That(flags.HasFlag(KeyUsage.KeyCertSign), Is.True);
-        Assert.That(flags.HasFlag(KeyUsage.CrlSign), Is.True);
+        var flags = ExtensionParsers.KeyUsage.Parse(ku!.RawDataMemory);
+        Assert.That(flags.HasFlag(X509KeyUsageFlags.KeyCertSign), Is.True);
+        Assert.That(flags.HasFlag(X509KeyUsageFlags.CrlSign), Is.True);
 
         var ski = cert.Extensions.GetExtension(X509ExtensionCollection.OidSubjectKeyIdentifier);
         Assert.That(ski, Is.Not.Null);
@@ -140,7 +140,7 @@ public class CertificateProfileTests
 
         Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("ECDSA"));
         var bc = cert.Extensions.GetExtension(X509ExtensionCollection.OidBasicConstraints);
-        var (isCA, _) = ExtensionParsers.BasicConstraints.Parse(bc!.Value);
+        var (isCA, _) = ExtensionParsers.BasicConstraints.Parse(bc!.RawDataMemory);
         Assert.That(isCA, Is.True);
         Assert.That(cert.VerifySelfSigned(), Is.True);
     }
@@ -161,12 +161,12 @@ public class CertificateProfileTests
         Assert.That(cert.Subject.ToString(), Does.Contain("CN=MyOpcUaApp"));
 
         var eku = cert.Extensions.GetExtension(X509ExtensionCollection.OidExtendedKeyUsage);
-        var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.Value);
+        var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.RawDataMemory);
         Assert.That(ekuOids, Does.Contain(ExtensionParsers.ExtendedKeyUsage.OidServerAuth));
         Assert.That(ekuOids, Does.Contain(ExtensionParsers.ExtendedKeyUsage.OidClientAuth));
 
         var san = cert.Extensions.GetExtension(X509ExtensionCollection.OidSubjectAlternativeName);
-        var sans = ExtensionParsers.SubjectAlternativeName.Parse(san!.Value);
+        var sans = ExtensionParsers.SubjectAlternativeName.Parse(san!.RawDataMemory);
         Assert.That(sans, Has.Count.EqualTo(2));
         Assert.That(sans[0].Type, Is.EqualTo(SanType.Uri));
         Assert.That(sans[0].Value, Is.EqualTo("urn:myhost:MyOpcUaApp"));
@@ -174,10 +174,10 @@ public class CertificateProfileTests
         Assert.That(sans[1].Value, Is.EqualTo("myhost.example.com"));
 
         var ku = cert.Extensions.GetExtension(X509ExtensionCollection.OidKeyUsage);
-        var flags = ExtensionParsers.KeyUsage.Parse(ku!.Value);
-        Assert.That(flags.HasFlag(KeyUsage.DigitalSignature), Is.True);
-        Assert.That(flags.HasFlag(KeyUsage.NonRepudiation), Is.True);
-        Assert.That(flags.HasFlag(KeyUsage.DataEncipherment), Is.True);
+        var flags = ExtensionParsers.KeyUsage.Parse(ku!.RawDataMemory);
+        Assert.That(flags.HasFlag(X509KeyUsageFlags.DigitalSignature), Is.True);
+        Assert.That(flags.HasFlag(X509KeyUsageFlags.NonRepudiation), Is.True);
+        Assert.That(flags.HasFlag(X509KeyUsageFlags.DataEncipherment), Is.True);
 
         Assert.That(cert.VerifySelfSigned(), Is.True);
     }
@@ -231,7 +231,7 @@ public class CertificateProfileTests
             .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10))
             .SetPublicKey(key)
             .AddBasicConstraints(true, 0)
-            .AddKeyUsage(KeyUsage.KeyCertSign | KeyUsage.CrlSign)
+            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
             .BuildSelfSigned(key);
     }
 
@@ -248,7 +248,7 @@ public class CertificateProfileTests
             .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(365))
             .SetPublicKey(leafKey)
             .AddBasicConstraints(false)
-            .AddKeyUsage(KeyUsage.DigitalSignature | KeyUsage.KeyEncipherment)
+            .AddKeyUsage(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment)
             .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidServerAuth)
             .AddSubjectAlternativeName((SanType.DnsName, "profile-leaf.example.com"))
             .BuildSignedRsa(issuerKey, issuerName);

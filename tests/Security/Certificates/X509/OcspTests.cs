@@ -361,10 +361,10 @@ public class OcspTests
         Assert.That(response.VerifySignature(caCert), Is.False);
     }
 
-    [TestCase(KeyUsage.DigitalSignature, true)]
-    [TestCase(KeyUsage.NonRepudiation, true)]
-    [TestCase(KeyUsage.KeyEncipherment, false)]
-    public void ResponderKeyUsageMustAllowSigning(KeyUsage usage, bool expected)
+    [TestCase(X509KeyUsageFlags.DigitalSignature, true)]
+    [TestCase(X509KeyUsageFlags.NonRepudiation, true)]
+    [TestCase(X509KeyUsageFlags.KeyEncipherment, false)]
+    public void ResponderKeyUsageMustAllowSigning(X509KeyUsageFlags usage, bool expected)
     {
         using var caRsa = RSA.Create(2048);
         using var responderRsa = RSA.Create(2048);
@@ -483,7 +483,7 @@ public class OcspTests
             .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10))
             .SetPublicKey(key)
             .AddBasicConstraints(true)
-            .AddKeyUsage(KeyUsage.KeyCertSign | KeyUsage.CrlSign)
+            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
             .BuildSelfSigned(key);
         return (cert, name);
     }
@@ -517,7 +517,7 @@ public class OcspTests
     {
         using var issuerKey = ExportKey(issuerRsa);
         return ResponderBuilder(responderRsa)
-            .AddKeyUsage(KeyUsage.DigitalSignature)
+            .AddKeyUsage(X509KeyUsageFlags.DigitalSignature)
             .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidOcspSigning)
             .AddOcspNoCheck()
             .BuildSignedRsa(issuerKey, issuerName);

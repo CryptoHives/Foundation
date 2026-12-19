@@ -32,7 +32,7 @@ public class CsrTests
             .SetSubject(X509Name.FromString("CN=rsa-csr.example.com, O=Test, C=US"))
             .SetPublicKey(key)
             .AddBasicConstraints(false)
-            .AddKeyUsage(KeyUsage.DigitalSignature | KeyUsage.KeyEncipherment)
+            .AddKeyUsage(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment)
             .AddExtendedKeyUsage(ExtensionParsers.ExtendedKeyUsage.OidServerAuth)
             .AddSubjectAlternativeName((SanType.DnsName, "rsa-csr.example.com"))
             .BuildRsa(key);
@@ -54,7 +54,7 @@ public class CsrTests
         Assert.That(parsed.Extensions.Count, Is.GreaterThanOrEqualTo(3));
         var sanExt = parsed.Extensions.GetExtension(X509ExtensionCollection.OidSubjectAlternativeName);
         Assert.That(sanExt, Is.Not.Null);
-        var sans = ExtensionParsers.SubjectAlternativeName.Parse(sanExt!.Value);
+        var sans = ExtensionParsers.SubjectAlternativeName.Parse(sanExt!.RawDataMemory);
         Assert.That(sans, Has.Count.EqualTo(1));
         Assert.That(sans[0].Value, Is.EqualTo("rsa-csr.example.com"));
     }
@@ -186,7 +186,7 @@ public class CsrTests
         var sanExt = csr.Extensions.GetExtension(X509ExtensionCollection.OidSubjectAlternativeName);
         Assert.That(sanExt, Is.Not.Null);
 
-        var sans = ExtensionParsers.SubjectAlternativeName.Parse(sanExt!.Value);
+        var sans = ExtensionParsers.SubjectAlternativeName.Parse(sanExt!.RawDataMemory);
         Assert.That(sans, Has.Count.EqualTo(3));
         Assert.That(sans[0].Value, Is.EqualTo("multi-san.example.com"));
         Assert.That(sans[1].Value, Is.EqualTo("www.multi-san.example.com"));
@@ -226,7 +226,7 @@ public class CsrTests
             .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10))
             .SetPublicKey(caKeySelf)
             .AddBasicConstraints(true, 1)
-            .AddKeyUsage(KeyUsage.KeyCertSign | KeyUsage.CrlSign)
+            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
             .BuildSelfSigned(caKeySelf);
 
         // Create a CSR

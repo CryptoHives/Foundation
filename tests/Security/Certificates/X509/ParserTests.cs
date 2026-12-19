@@ -46,7 +46,7 @@ public class ParserTests
             WriteExtensions(writer, X509ExtensionCollection.OidKeyUsage);
         }));
 
-        Assert.That(certificate.Extensions.Select(e => e.Oid), Is.EqualTo(new[] { X509ExtensionCollection.OidKeyUsage }));
+        Assert.That(certificate.Extensions.Select(e => e.OidValue), Is.EqualTo(new[] { X509ExtensionCollection.OidKeyUsage }));
     }
 
     [Test]
@@ -103,8 +103,8 @@ public class ParserTests
             byte[] r = signature.ReadIntegerBytes().ToArray();
             byte[] s = signature.ReadIntegerBytes().ToArray();
 
-            // Without its leading zero byte such a value is a valid encoding of a negative number.
-            if (r[0] != 0 || s[0] != 0) continue;
+            // Without its leading zero byte such a value is a valid encoding of a negative number, unless 0xFF is redundant too.
+            if (r[0] != 0 || s[0] != 0 || r[1] == 0xFF || s[1] == 0xFF) continue;
 
             byte[] negativeR = r.AsSpan(1).ToArray();
             byte[] negativeS = s.AsSpan(1).ToArray();

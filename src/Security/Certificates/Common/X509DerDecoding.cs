@@ -7,6 +7,7 @@ using CryptoHives.Foundation.Security.Certificates.X509;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
+using System.Numerics;
 
 /// <summary>
 /// DER decoding helpers shared by the certificate, CRL and OCSP parsers. All results refer to the memory of the reader.
@@ -134,6 +135,70 @@ internal static class X509DerDecoding
     /// <exception cref="AsnContentException">The data is malformed.</exception>
     internal static DateTimeOffset ReadTime(this AsnReader reader) =>
         reader.IsNext(Asn1Tag.UtcTime) ? reader.ReadUtcTime() : reader.ReadGeneralizedTime();
+
+    /// <summary>
+    /// Reads a <c>SEQUENCE OF</c> that has at least one element.
+    /// </summary>
+    /// <param name="reader">The reader.</param>
+    /// <param name="read">Reads one element.</param>
+    /// <param name="tag">The tag, if it is not the universal one.</param>
+    /// <exception cref="AsnContentException">The data is malformed or the list is empty.</exception>
+    internal static IReadOnlyList<T> ReadList<T>(this AsnReader reader, Func<AsnReader, T> read, Asn1Tag? tag = null)
+    {
+        AsnReader sequence = reader.ReadSequence(tag);
+        var items = new List<T>();
+        do
+        {
+            items.Add(read(sequence));
+        }
+        while (sequence.HasData);
+
+        return items.AsReadOnly();
+    }
+
+    /// <summary>
+    /// Reads <c>GeneralNames</c>.
+    /// </summary>
+    /// <param name="reader">The reader.</param>
+    /// <param name="tag">The tag, if it is not the universal one.</param>
+    /// <exception cref="AsnContentException">The data is malformed or the list is empty.</exception>
+    internal static IReadOnlyList<X509GeneralName> ReadGeneralNames(this AsnReader reader, Asn1Tag? tag = null) =>
+        reader.ReadList(X509GeneralName.Read, tag);
+
+    /// <summary>
+    /// Reads an OCTET STRING without copying it.
+    /// </summary>
+    /// <param name="reader">The reader.</param>
+    /// <param name="tag">The tag, if it is not the universal one.</param>
+    /// <exception cref="AsnContentException">The data is malformed.</exception>
+    internal static ReadOnlyMemory<byte> ReadOctets(this AsnReader reader, Asn1Tag? tag = null) =>
+        reader.TryReadPrimitiveOctetString(out ReadOnlyMemory<byte> value, tag)
+            ? value
+            : throw new AsnContentException("The octet string is malformed.");
+
+    /// <summary>
+    /// Reads an integer from 0 to <see cref="int.MaxValue"/>.
+    /// </summary>
+    /// <param name="reader">The reader.</param>
+    /// <param name="tag">The tag, if it is not the universal one.</param>
+    /// <exception cref="AsnContentException">The data is malformed or the value is out of range.</exception>
+    internal static int ReadNonNegativeInt32(this AsnReader reader, Asn1Tag? tag = null) =>
+        reader.TryReadInt32(out int value, tag) && value >= 0
+            ? value
+            : throw new AsnContentException("The integer is out of range.");
+
+    /// <summary>
+    /// Reads a CRL number (RFC 5280 §5.2.3).
+    /// </summary>
+    /// <param name="reader">The reader.</param>
+    /// <exception cref="AsnContentException">The data is malformed, or the number is negative or too long.</exception>
+    internal static BigInteger ReadCrlNumber(this AsnReader reader)
+    {
+        if (reader.PeekContentBytes().Length > X509DerEncoding.MaxCrlNumberBytes) throw new AsnContentException("The CRL number is too long.");
+
+        BigInteger number = reader.ReadInteger();
+        return number.Sign >= 0 ? number : throw new AsnContentException("The CRL number is negative.");
+    }
 
     /// <summary>
     /// Reads <c>Extensions</c>.

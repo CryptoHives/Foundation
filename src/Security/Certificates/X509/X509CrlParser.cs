@@ -111,7 +111,7 @@ public static class X509CrlParser
         var reason = CrlReason.Unspecified;
         if (entry.HasData && entry.ReadExtensions().Find(KnownOids.CrlReason) is { } extension)
         {
-            var reasonReader = new AsnReader(extension.Value, AsnEncodingRules.DER);
+            var reasonReader = new AsnReader(extension.RawDataMemory, AsnEncodingRules.DER);
             reason = reasonReader.ReadEnumeratedValue<CrlReason>();
             reasonReader.ThrowIfNotEmpty();
         }

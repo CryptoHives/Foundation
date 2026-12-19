@@ -316,10 +316,16 @@ public sealed class X509GeneralName : IEquatable<X509GeneralName>
         return new X509GeneralName(X509GeneralNameType.OtherName, encoded, text, oid: oid, otherNameValue: value);
     }
 
-    private static X509GeneralName FromText(X509GeneralNameType type, string text)
+    /// <summary>
+    /// Creates a name that is an ASCII string.
+    /// </summary>
+    /// <param name="type">The kind of name.</param>
+    /// <param name="text">The string.</param>
+    /// <param name="allowEmpty">Whether the string can be empty, as in a name constraint.</param>
+    internal static X509GeneralName FromText(X509GeneralNameType type, string text, bool allowEmpty = false)
     {
         if (text is null) throw new ArgumentNullException(nameof(text));
-        if (text.Length == 0) throw new ArgumentException("The name is empty.", nameof(text));
+        if (text.Length == 0 && !allowEmpty) throw new ArgumentException("The name is empty.", nameof(text));
 
         foreach (char c in text)
         {

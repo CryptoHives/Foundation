@@ -6,6 +6,7 @@ namespace CryptoHives.Foundation.Security.Certificates.X509;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 
 /// <summary>
 /// Validates X.509 certificate chains per RFC 5280 §6.
@@ -74,8 +75,7 @@ public static class X509ChainValidator
             // Basic Constraints for non-leaf certs.
             if (i > 0)
             {
-                X509Extension? bcExt = cert.Extensions.GetExtension(X509ExtensionCollection.OidBasicConstraints);
-                if (bcExt is null || !ExtensionParsers.BasicConstraints.Parse(bcExt.Value).IsCA)
+                if (!TryGetExtension(cert, out X509BasicConstraintsExtension? constraints) || constraints is not { CertificateAuthority: true })
                 {
                     status |= ChainValidationStatus.InvalidBasicConstraints;
                     errors.Add($"Certificate '{cert.Subject}' is not a CA but appears as an issuer.");
@@ -85,16 +85,17 @@ public static class X509ChainValidator
             // Key Usage for non-leaf certs.
             if (i > 0)
             {
-                X509Extension? kuExt = cert.Extensions.GetExtension(X509ExtensionCollection.OidKeyUsage);
-                if (kuExt is not null)
+                if (!TryGetExtension(cert, out X509KeyUsageExtension? usage) || (usage is not null && (usage.KeyUsages & X509KeyUsageFlags.KeyCertSign) == 0))
                 {
-                    KeyUsage flags = ExtensionParsers.KeyUsage.Parse(kuExt.Value);
-                    if ((flags & KeyUsage.KeyCertSign) == 0)
-                    {
-                        status |= ChainValidationStatus.InvalidKeyUsage;
-                        errors.Add($"Certificate '{cert.Subject}' lacks keyCertSign key usage.");
-                    }
+                    status |= ChainValidationStatus.InvalidKeyUsage;
+                    errors.Add($"Certificate '{cert.Subject}' lacks keyCertSign key usage.");
                 }
+            }
+
+            if (cert.Extensions.HasExtension(X509PrecertificatePoisonExtension.ExtensionOid))
+            {
+                status |= ChainValidationStatus.Precertificate;
+                errors.Add($"Certificate '{cert.Subject}' is a precertificate.");
             }
 
             // Signature verification.
@@ -185,30 +186,16 @@ public static class X509ChainValidator
     private static X509Certificate? FindIssuer(X509Certificate cert, IReadOnlyList<X509Certificate> candidates)
     {
         // Try AKI/SKI matching first.
-        X509Extension? akiExt = cert.Extensions.GetExtension(X509ExtensionCollection.OidAuthorityKeyIdentifier);
-        if (akiExt is not null)
+        if (TryGetExtension(cert, out X509AuthorityKeyIdentifierExtension? authorityKey) && authorityKey?.KeyIdentifier is { } keyIdentifier)
         {
-            (byte[]? akiKeyId, _, _) = ExtensionParsers.AuthorityKeyIdentifier.Parse(akiExt.Value);
-            if (akiKeyId is not null)
+            foreach (X509Certificate candidate in candidates)
             {
-                for (int i = 0; i < candidates.Count; i++)
+                if (candidate.Subject.Equals(cert.Issuer) &&
+                    TryGetExtension(candidate, out X509SubjectKeyIdentifierExtension? subjectKey) &&
+                    subjectKey is not null &&
+                    subjectKey.SubjectKeyIdentifierBytes.Span.SequenceEqual(keyIdentifier.Span))
                 {
-                    X509Certificate candidate = candidates[i];
-                    if (!candidate.Subject.Equals(cert.Issuer))
-                    {
-                        continue;
-                    }
-
-                    X509Extension? skiExt = candidate.Extensions.GetExtension(
-                        X509ExtensionCollection.OidSubjectKeyIdentifier);
-                    if (skiExt is not null)
-                    {
-                        byte[] skiBytes = ExtensionParsers.SubjectKeyIdentifier.Parse(skiExt.Value);
-                        if (akiKeyId.SequenceEqual(skiBytes))
-                        {
-                            return candidate;
-                        }
-                    }
+                    return candidate;
                 }
             }
         }
@@ -226,6 +213,21 @@ public static class X509ChainValidator
         return null;
     }
 
+    // Returns false if the extension is malformed.
+    private static bool TryGetExtension<T>(X509Certificate certificate, out T? extension) where T : X509Extension
+    {
+        try
+        {
+            extension = certificate.Extensions.Get<T>();
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            extension = null;
+            return false;
+        }
+    }
+
     private static void ValidatePathLength(
         List<X509Certificate> chain,
         List<string> errors,
@@ -234,17 +236,9 @@ public static class X509ChainValidator
         for (int i = chain.Count - 1; i >= 1; i--)
         {
             X509Certificate cert = chain[i];
-            X509Extension? bcExt = cert.Extensions.GetExtension(X509ExtensionCollection.OidBasicConstraints);
-            if (bcExt is null)
-            {
-                continue;
-            }
+            if (!TryGetExtension(cert, out X509BasicConstraintsExtension? constraints) || constraints is not { HasPathLengthConstraint: true }) continue;
 
-            (_, int? pathLen) = ExtensionParsers.BasicConstraints.Parse(bcExt.Value);
-            if (!pathLen.HasValue)
-            {
-                continue;
-            }
+            int pathLen = constraints.PathLengthConstraint;
 
             // Count CA certificates below this one, excluding the leaf.
             int caCertsBelow = 0;
@@ -253,10 +247,10 @@ public static class X509ChainValidator
                 caCertsBelow++;
             }
 
-            if (caCertsBelow > pathLen.Value)
+            if (caCertsBelow > pathLen)
             {
                 status |= ChainValidationStatus.PathLengthExceeded;
-                errors.Add($"Certificate '{cert.Subject}' path length constraint ({pathLen.Value}) exceeded ({caCertsBelow} CA certs below).");
+                errors.Add($"Certificate '{cert.Subject}' path length constraint ({pathLen}) exceeded ({caCertsBelow} CA certs below).");
             }
         }
     }

@@ -277,7 +277,8 @@ public sealed class X509CertificateBuilder
     /// <returns>This builder instance.</returns>
     public X509CertificateBuilder AddExtension(string oid, bool critical, byte[] value)
     {
-        _extensions.Add(new X509Extension(oid, critical, value));
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        _extensions.Add(new X509Extension(oid, value, critical));
         return this;
     }
 
@@ -302,7 +303,7 @@ public sealed class X509CertificateBuilder
         }
 
         writer.PopSequence();
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidBasicConstraints, true, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidBasicConstraints, writer.Encode(), true));
         return this;
     }
 
@@ -311,56 +312,9 @@ public sealed class X509CertificateBuilder
     /// </summary>
     /// <param name="flags">The key usage flags.</param>
     /// <returns>This builder instance.</returns>
-    public X509CertificateBuilder AddKeyUsage(KeyUsage flags)
+    public X509CertificateBuilder AddKeyUsage(X509KeyUsageFlags flags)
     {
-        byte raw = 0;
-        if (flags.HasFlag(KeyUsage.DigitalSignature))
-        {
-            raw |= 0x80;
-        }
-
-        if (flags.HasFlag(KeyUsage.NonRepudiation))
-        {
-            raw |= 0x40;
-        }
-
-        if (flags.HasFlag(KeyUsage.KeyEncipherment))
-        {
-            raw |= 0x20;
-        }
-
-        if (flags.HasFlag(KeyUsage.DataEncipherment))
-        {
-            raw |= 0x10;
-        }
-
-        if (flags.HasFlag(KeyUsage.KeyAgreement))
-        {
-            raw |= 0x08;
-        }
-
-        if (flags.HasFlag(KeyUsage.KeyCertSign))
-        {
-            raw |= 0x04;
-        }
-
-        if (flags.HasFlag(KeyUsage.CrlSign))
-        {
-            raw |= 0x02;
-        }
-
-        // Count trailing zero bits for unused bits calculation
-        int unusedBits = 0;
-        byte check = raw;
-        while (unusedBits < 7 && (check & 1) == 0)
-        {
-            unusedBits++;
-            check >>= 1;
-        }
-
-        var writer = new AsnWriter(AsnEncodingRules.DER);
-        writer.WriteBitString([raw], unusedBits);
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidKeyUsage, true, writer.Encode()));
+        _extensions.Add(new X509KeyUsageExtension(flags));
         return this;
     }
 
@@ -397,7 +351,7 @@ public sealed class X509CertificateBuilder
             }
         }
         writer.PopSequence();
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidSubjectAlternativeName, false, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidSubjectAlternativeName, writer.Encode(), false));
         return this;
     }
 
@@ -412,7 +366,7 @@ public sealed class X509CertificateBuilder
         if (ski is null) throw new ArgumentNullException(nameof(ski));
         var writer = new AsnWriter(AsnEncodingRules.DER);
         writer.WriteOctetString(ski);
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidSubjectKeyIdentifier, false, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidSubjectKeyIdentifier, writer.Encode(), false));
         return this;
     }
 
@@ -436,7 +390,7 @@ public sealed class X509CertificateBuilder
         }
 
         writer.PopSequence();
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidExtendedKeyUsage, false, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidExtendedKeyUsage, writer.Encode(), false));
         return this;
     }
 
@@ -453,7 +407,7 @@ public sealed class X509CertificateBuilder
         writer.PushSequence();
         writer.WriteOctetString(keyId, new Asn1Tag(TagClass.ContextSpecific, 0));
         writer.PopSequence();
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidAuthorityKeyIdentifier, false, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidAuthorityKeyIdentifier, writer.Encode(), false));
         return this;
     }
 
@@ -486,7 +440,7 @@ public sealed class X509CertificateBuilder
             writer.PopSequence(); // DistributionPoint
         }
         writer.PopSequence();
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidCrlDistributionPoints, false, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidCrlDistributionPoints, writer.Encode(), false));
         return this;
     }
 
@@ -526,7 +480,7 @@ public sealed class X509CertificateBuilder
         }
 
         writer.PopSequence();
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidAuthorityInfoAccess, false, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidAuthorityInfoAccess, writer.Encode(), false));
         return this;
     }
 
@@ -538,30 +492,7 @@ public sealed class X509CertificateBuilder
     /// <returns>This builder instance.</returns>
     public X509CertificateBuilder AddPrivateKeyUsagePeriod(DateTimeOffset? notBefore = null, DateTimeOffset? notAfter = null)
     {
-        if (!notBefore.HasValue && !notAfter.HasValue)
-        {
-            throw new ArgumentException("At least one of notBefore or notAfter must be provided.");
-        }
-
-        var writer = new AsnWriter(AsnEncodingRules.DER);
-        writer.PushSequence();
-
-        if (notBefore.HasValue)
-        {
-            writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true));
-            writer.WriteGeneralizedTime(notBefore.Value, true);
-            writer.PopSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true));
-        }
-
-        if (notAfter.HasValue)
-        {
-            writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true));
-            writer.WriteGeneralizedTime(notAfter.Value, true);
-            writer.PopSequence(new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true));
-        }
-
-        writer.PopSequence();
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidPrivateKeyUsagePeriod, false, writer.Encode()));
+        _extensions.Add(new X509PrivateKeyUsagePeriodExtension(notBefore, notAfter));
         return this;
     }
 
@@ -573,7 +504,7 @@ public sealed class X509CertificateBuilder
     {
         var writer = new AsnWriter(AsnEncodingRules.DER);
         writer.WriteNull();
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidOcspNoCheck, false, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidOcspNoCheck, writer.Encode(), false));
         return this;
     }
 
@@ -596,7 +527,7 @@ public sealed class X509CertificateBuilder
         }
         writer.PopSequence();
 
-        _extensions.Add(new X509Extension(X509ExtensionCollection.OidTlsFeature, false, writer.Encode()));
+        _extensions.Add(new X509Extension(X509ExtensionCollection.OidTlsFeature, writer.Encode(), false));
         return this;
     }
 
@@ -785,14 +716,14 @@ public sealed class X509CertificateBuilder
         bool isCA = false;
         foreach (var ext in _extensions)
         {
-            if (ext.Oid == X509ExtensionCollection.OidSubjectKeyIdentifier)
+            if (ext.OidValue == X509ExtensionCollection.OidSubjectKeyIdentifier)
             {
                 hasSki = true;
             }
 
-            if (ext.Oid == X509ExtensionCollection.OidBasicConstraints)
+            if (ext.OidValue == X509ExtensionCollection.OidBasicConstraints)
             {
-                var (ca, _) = ExtensionParsers.BasicConstraints.Parse(ext.Value);
+                var (ca, _) = ExtensionParsers.BasicConstraints.Parse(ext.RawDataMemory);
                 isCA = ca;
             }
         }
@@ -801,7 +732,7 @@ public sealed class X509CertificateBuilder
             byte[] ski = ComputeSubjectKeyIdentifier(_publicKeySpkiDer);
             var skiWriter = new AsnWriter(AsnEncodingRules.DER);
             skiWriter.WriteOctetString(ski);
-            _extensions.Add(new X509Extension(X509ExtensionCollection.OidSubjectKeyIdentifier, false, skiWriter.Encode()));
+            _extensions.Add(new X509Extension(X509ExtensionCollection.OidSubjectKeyIdentifier, skiWriter.Encode(), false));
         }
 
         // Extensions [3] EXPLICIT
@@ -812,13 +743,13 @@ public sealed class X509CertificateBuilder
             foreach (var ext in _extensions)
             {
                 writer.PushSequence();
-                writer.WriteObjectIdentifier(ext.Oid);
+                writer.WriteObjectIdentifier(ext.OidValue);
                 if (ext.Critical)
                 {
                     writer.WriteBoolean(true);
                 }
 
-                writer.WriteOctetString(ext.Value.Span);
+                writer.WriteOctetString(ext.RawDataMemory.Span);
                 writer.PopSequence();
             }
             writer.PopSequence();

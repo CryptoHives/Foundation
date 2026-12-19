@@ -308,35 +308,22 @@ public sealed class OcspResponse
 
     private static bool HasResponderExtensions(X509ExtensionCollection extensions)
     {
-        foreach (X509Extension extension in extensions)
-        {
-            if (extension.Critical && extension.Oid is not (
-                X509ExtensionCollection.OidBasicConstraints or
-                X509ExtensionCollection.OidKeyUsage or
-                X509ExtensionCollection.OidExtendedKeyUsage or
-                X509ExtensionCollection.OidOcspNoCheck))
-            {
-                return false;
-            }
-        }
+        IReadOnlyList<X509Extension> unknown = extensions.GetCriticalExtensionsExcept(
+            X509BasicConstraintsExtension.ExtensionOid,
+            X509KeyUsageExtension.ExtensionOid,
+            X509EnhancedKeyUsageExtension.ExtensionOid,
+            X509OcspNoCheckExtension.ExtensionOid);
+        if (unknown.Count > 0) return false;
 
-        X509Extension? extendedKeyUsage = extensions.GetExtension(X509ExtensionCollection.OidExtendedKeyUsage);
-        if (extendedKeyUsage is null)
-        {
-            return false;
-        }
-
-        X509Extension? keyUsage = extensions.GetExtension(X509ExtensionCollection.OidKeyUsage);
         try
         {
             // anyExtendedKeyUsage is not enough: RFC 6960 requires the OCSP signing usage itself.
-            return ExtensionParsers.ExtendedKeyUsage.Parse(extendedKeyUsage.Value)
-                    .Contains(ExtensionParsers.ExtendedKeyUsage.OidOcspSigning)
-                && (keyUsage is null ||
-                    (ExtensionParsers.KeyUsage.Parse(keyUsage.Value) &
-                        (KeyUsage.DigitalSignature | KeyUsage.NonRepudiation)) != 0);
+            return extensions.Get<X509EnhancedKeyUsageExtension>() is { } extendedKeyUsage
+                && extendedKeyUsage.Purposes.Contains(X509EnhancedKeyUsageExtension.OidOcspSigning)
+                && (extensions.Get<X509KeyUsageExtension>() is not { } keyUsage ||
+                    (keyUsage.KeyUsages & (X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation)) != 0);
         }
-        catch (AsnContentException)
+        catch (CryptographicException)
         {
             return false;
         }

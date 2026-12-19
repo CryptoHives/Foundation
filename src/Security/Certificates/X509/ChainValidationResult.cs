@@ -38,6 +38,9 @@ public enum ChainValidationStatus
 
     /// <summary>A certificate in the chain has been revoked.</summary>
     Revoked = 1 << 7,
+
+    /// <summary>A certificate in the chain is a precertificate, which is never valid.</summary>
+    Precertificate = 1 << 8,
 }
 
 /// <summary>
