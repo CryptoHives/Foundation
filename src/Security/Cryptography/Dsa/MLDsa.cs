@@ -69,6 +69,8 @@ public sealed partial class MLDsa : IDisposable
     /// </summary>
     public MLDsaAlgorithm Algorithm { get; }
 
+    internal bool HasPrivateKey => _secretKey is not null;
+
     /// <summary>
     /// Generates a new ML-DSA key pair.
     /// </summary>

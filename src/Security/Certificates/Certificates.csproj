@@ -1,0 +1,47 @@
+﻿<!-- SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(CryptolibTargetFrameworks)</TargetFrameworks>
+    <PackageId>$(PackagePrefix).Security.Certificates</PackageId>
+    <AssemblyName>$(AssemblyPrefix).Security.Certificates</AssemblyName>
+    <RootNamespace>$(AssemblyName)</RootNamespace>
+    <Description>CryptoHives Security X509 Cryptography Certificates Library</Description>
+    <IsPackable>true</IsPackable>
+    <PackageTags>$(PackageTags) Certificates</PackageTags>
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- set to true when experimental Nuget package is ready to ship-->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <PackageId>$(PackageId).Debug</PackageId>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(SignAssembly)' == 'true'">
+    <DefineConstants>$(DefineConstants);SIGNASSEMBLY</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+    <PackageReference Include="Microsoft.Bcl.HashCode" />
+    <PackageReference Include="Microsoft.Bcl.Memory" />
+  </ItemGroup>
+
+  <!-- Common package references -->
+  <ItemGroup>
+    <PackageReference Include="System.Formats.Asn1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cryptography\Cryptography.csproj" />
+  </ItemGroup>
+  
+  <ItemGroup>
+    <InternalsVisibleTo Include="Certificates.Tests" Key="$(PublicKey)" />
+  </ItemGroup>
+
+  <Target Name="GetPackagingOutputs" />
+
+</Project>

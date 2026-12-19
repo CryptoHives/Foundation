@@ -6,7 +6,9 @@ namespace Cryptography.Tests.KeyFormats;
 using CryptoHives.Foundation.Security.Cryptography;
 using CryptoHives.Foundation.Security.Cryptography.Dsa;
 using NUnit.Framework;
+using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Pkcs;
+using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Pkcs;
 using Org.BouncyCastle.Security;
 using System;
@@ -26,6 +28,15 @@ using OS = System.Security.Cryptography;
 [Parallelizable(ParallelScope.All)]
 public class EncryptedKeyFormatTests
 {
+    // TripleDES with three and two keys, RC2 with 128 and 40 bits.
+    private static readonly string[] _legacySchemes =
+    [
+        "1.2.840.113549.1.12.1.3",
+        "1.2.840.113549.1.12.1.4",
+        "1.2.840.113549.1.12.1.5",
+        "1.2.840.113549.1.12.1.6",
+    ];
+
     /// <summary>
     /// Gets every combination the exporter can express.
     /// </summary>
@@ -147,45 +158,40 @@ public class EncryptedKeyFormatTests
         }
     }
 
-    [Test]
-    public void LegacyPkcs12TripleDes_IsReadable()
+    [TestCaseSource(nameof(_legacySchemes))]
+    public void LegacyPkcs12Scheme_IsReadable(string scheme)
     {
-        TestHelpers.AssumeNotBrowser("in-box TripleDES, which the legacy PKCS#12 schemes delegate to");
-        // The scheme older OpenSSL and Windows tooling used for shrouded key bags. This library
-        // never writes it, so BouncyCastle stands in for the tool that produced the file.
         using var key = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa44);
-        byte[] plaintextPkcs8 = key.ExportPkcs8PrivateKey();
 
-        byte[] legacy = EncryptedPrivateKeyInfoFactory.CreateEncryptedPrivateKeyInfo(
-            PkcsObjectIdentifiers.PbeWithShaAnd3KeyTripleDesCbc,
-            "legacy-password".ToCharArray(),
-            salt: [1, 2, 3, 4, 5, 6, 7, 8],
-            iterationCount: 2048,
-            PrivateKeyFactory.CreateKey(plaintextPkcs8)).GetDerEncoded();
-
-        using var imported = MLDsa.ImportEncryptedPkcs8PrivateKey("legacy-password".AsSpan(), legacy);
+        using var imported = MLDsa.ImportEncryptedPkcs8PrivateKey("legacy-password".AsSpan(), EncryptLegacy(scheme, key));
 
         // Compare the public key rather than the seed: BouncyCastle re-encodes the PKCS#8 from its
         // own key object, and which arm of the CHOICE it picks is its business, not this test's.
         Assert.That(imported.ExportMLDsaPublicKey(), Is.EqualTo(key.ExportMLDsaPublicKey()));
     }
 
-    [Test]
-    public void LegacyPkcs12TripleDes_WrongPasswordThrows()
+    [TestCaseSource(nameof(_legacySchemes))]
+    public void LegacyPkcs12Scheme_WrongPasswordThrows(string scheme)
     {
-        TestHelpers.AssumeNotBrowser("in-box TripleDES, which the legacy PKCS#12 schemes delegate to");
         using var key = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa44);
-
-        byte[] legacy = EncryptedPrivateKeyInfoFactory.CreateEncryptedPrivateKeyInfo(
-            PkcsObjectIdentifiers.PbeWithShaAnd3KeyTripleDesCbc,
-            "legacy-password".ToCharArray(),
-            salt: [1, 2, 3, 4, 5, 6, 7, 8],
-            iterationCount: 2048,
-            PrivateKeyFactory.CreateKey(key.ExportPkcs8PrivateKey())).GetDerEncoded();
+        byte[] legacy = EncryptLegacy(scheme, key);
 
         Assert.That(
             () => MLDsa.ImportEncryptedPkcs8PrivateKey("wrong".AsSpan(), legacy),
             Throws.InstanceOf<OS.CryptographicException>());
+    }
+
+    [Test]
+    public void LegacyPkcs12Scheme_InvalidLengthThrows(
+        [ValueSource(nameof(_legacySchemes))] string scheme, [Values(0, 7, 9)] int length)
+    {
+        byte[] encoded = new EncryptedPrivateKeyInfo(
+            new AlgorithmIdentifier(new DerObjectIdentifier(scheme), new Pkcs12PbeParams(new byte[8], 1)),
+            new byte[length]).GetDerEncoded();
+
+        Assert.That(
+            () => MLDsa.ImportEncryptedPkcs8PrivateKey("pw".AsSpan(), encoded),
+            Throws.InstanceOf<OS.CryptographicException>().With.Message.Contains("length"));
     }
 
     [Test]
@@ -208,4 +214,12 @@ public class EncryptedKeyFormatTests
             () => MLDsa.ImportEncryptedPkcs8PrivateKey("pw".AsSpan(), writer.Encode()),
             Throws.InstanceOf<OS.CryptographicException>().With.Message.Contains("1.2.840.113549.1.5.3"));
     }
+
+    private static byte[] EncryptLegacy(string scheme, MLDsa key) =>
+        EncryptedPrivateKeyInfoFactory.CreateEncryptedPrivateKeyInfo(
+            new DerObjectIdentifier(scheme),
+            "legacy-password".ToCharArray(),
+            salt: [1, 2, 3, 4, 5, 6, 7, 8],
+            iterationCount: 2048,
+            PrivateKeyFactory.CreateKey(key.ExportPkcs8PrivateKey())).GetDerEncoded();
 }
