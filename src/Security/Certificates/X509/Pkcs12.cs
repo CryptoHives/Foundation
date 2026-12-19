@@ -3,367 +3,426 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using CryptoHives.Foundation.Security.Cryptography.Kdf;
 using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using CryptoHives.Foundation.Security.Cryptography.Mac;
 using System;
+using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
 using CH = CryptoHives.Foundation.Security.Cryptography;
 
 /// <summary>
-/// Provides PKCS#12 (PFX) import and export per RFC 7292.
+/// Reads and writes a certificate with its private key as PKCS#12 (PFX), RFC 7292.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Export uses modern PBES2 (PBKDF2-HMAC-SHA256 + AES-256-CBC) for the shrouded
-/// key bag, stores certificates in unencrypted data content, and protects integrity
-/// with an HMAC-SHA256 MAC whose key is derived via PBKDF2.
-/// </para>
-/// <para>
-/// Import supports PBES2-encrypted shrouded key bags, unencrypted key bags,
-/// and X.509 certificate bags.
-/// </para>
+/// The private key is encrypted with AES-256-CBC and PBKDF2, and a MAC with SHA-256 protects the file.
+/// The certificates are not encrypted. Files with the older TripleDES and RC2 encryption and a SHA-1 MAC can be read.
 /// </remarks>
 public static class Pkcs12
 {
-    private const string OidData = "1.2.840.113549.1.7.1";
-    private const string OidCertBag = "1.2.840.113549.1.12.10.1.3";
-    private const string OidShroudedKeyBag = "1.2.840.113549.1.12.10.1.2";
-    private const string OidKeyBag = "1.2.840.113549.1.12.10.1.1";
-    private const string OidX509Certificate = "1.2.840.113549.1.9.22.1";
-    private const string OidHmacWithSha256 = "1.2.840.113549.2.9";
+    /// <summary>
+    /// The default iteration count of the key derivations.
+    /// </summary>
+    /// <remarks>
+    /// The .NET certificate loader rejects files with a higher count unless its limits are raised.
+    /// </remarks>
+    public const int DefaultIterations = 300_000;
 
-    private const int MacIterations = 2048;
+    private const string OidData = "1.2.840.113549.1.7.1";
+    private const string OidEncryptedData = "1.2.840.113549.1.7.6";
+    private const string OidKeyBag = "1.2.840.113549.1.12.10.1.1";
+    private const string OidShroudedKeyBag = "1.2.840.113549.1.12.10.1.2";
+    private const string OidCertBag = "1.2.840.113549.1.12.10.1.3";
+    private const string OidX509Certificate = "1.2.840.113549.1.9.22.1";
+    private const string OidLocalKeyId = "1.2.840.113549.1.9.21";
+    private const string OidSha1 = "1.3.14.3.2.26";
+    private const string OidSha256 = "2.16.840.1.101.3.4.2.1";
+    private const string OidSha384 = "2.16.840.1.101.3.4.2.2";
+    private const string OidSha512 = "2.16.840.1.101.3.4.2.3";
+
+    private const int MacSaltLength = 20;
+
+    // Limits the time that a malicious file can take, over all its key derivations.
+    private const int MaxTotalIterations = 10_000_000;
+
+    private static readonly Asn1Tag _contextTag = X509DerEncoding.ContextTag(0, isConstructed: true);
+    private static readonly byte[] _localKeyId = [1];
 
     /// <summary>
-    /// Exports a certificate and its associated private key as a PKCS#12 (PFX) container.
+    /// Writes a certificate and its private key.
     /// </summary>
-    /// <param name="certificate">The X.509 certificate to include.</param>
-    /// <param name="privateKeyPkcs8">The unencrypted PKCS#8 PrivateKeyInfo DER of the associated private key.</param>
-    /// <param name="password">The password used to protect the PFX container.</param>
-    /// <param name="iterations">The PBKDF2 iteration count for key encryption (default 600,000).</param>
-    /// <returns>The DER-encoded PKCS#12 (PFX) container.</returns>
-    /// <exception cref="ArgumentNullException">
-    /// <paramref name="certificate"/> or <paramref name="privateKeyPkcs8"/> is <c>null</c>.
-    /// </exception>
+    /// <param name="certificate">The certificate.</param>
+    /// <param name="privateKeyPkcs8">The private key of the certificate as unencrypted PKCS#8 <c>PrivateKeyInfo</c>.</param>
+    /// <param name="password">The password.</param>
+    /// <param name="otherCertificates">Further certificates, usually those of the issuers.</param>
+    /// <param name="iterations">The iteration count, used for the encryption and for the MAC.</param>
+    /// <returns>The encoded file.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="certificate"/> or one of the other certificates is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="privateKeyPkcs8"/> is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="iterations"/> is less than 1 or more than 5,000,000.</exception>
     public static byte[] Export(
         X509Certificate certificate,
-        byte[] privateKeyPkcs8,
-        ReadOnlySpan<byte> password,
-        int iterations = 600_000)
+        ReadOnlySpan<byte> privateKeyPkcs8,
+        ReadOnlySpan<char> password,
+        IEnumerable<X509Certificate>? otherCertificates = null,
+        int iterations = DefaultIterations)
     {
         if (certificate is null) throw new ArgumentNullException(nameof(certificate));
-        if (privateKeyPkcs8 is null) throw new ArgumentNullException(nameof(privateKeyPkcs8));
+        if (privateKeyPkcs8.IsEmpty) throw new ArgumentException("The private key is empty.", nameof(privateKeyPkcs8));
+        if (iterations is < 1 or > MaxTotalIterations / 2) throw new ArgumentOutOfRangeException(nameof(iterations));
 
-        // Build cert bag SafeContents
-        byte[] certSafeContents = EncodeCertSafeContents(certificate.ExportDer());
-
-        // Build key bag SafeContents (shrouded)
-        byte[] encryptedPkcs8 = EncryptedPkcs8.Write(
+        PbePassword encodedPassword = PbePassword.FromChars(password, terminatesEmpty: true);
+        byte[] content = EncodeContent(certificate, otherCertificates, EncryptedPkcs8.Write(
             privateKeyPkcs8,
-            PbePassword.FromBytes(password),
-            new CH.PbeOptions(CH.PbeEncryptionAlgorithm.Aes256Cbc, CH.Pbkdf2Prf.HmacSha256, iterations));
-        byte[] keySafeContents = EncodeShroudedKeyBagSafeContents(encryptedPkcs8);
+            encodedPassword,
+            new CH.PbeOptions(CH.PbeEncryptionAlgorithm.Aes256Cbc, CH.Pbkdf2Prf.HmacSha256, iterations)));
 
-        // AuthenticatedSafe = SEQUENCE OF ContentInfo
-        byte[] authSafeContent = EncodeAuthenticatedSafe(certSafeContents, keySafeContents);
+        byte[] salt = new byte[MacSaltLength];
+        CH.Rng.RandomNumberGenerator.Fill(salt);
 
-        // MacData
-        byte[] macSalt = new byte[20];
-        CH.Rng.RandomNumberGenerator.Fill(macSalt);
-
-        byte[] macKey = Pbkdf2.DeriveKey(
-            key => new HmacSha256(key), password.ToArray(), macSalt, MacIterations, 32);
-
-        byte[] macDigest;
-        using (var hmac = new HmacSha256(macKey))
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
         {
-            hmac.Update(authSafeContent);
-            macDigest = new byte[hmac.MacSize];
-            hmac.Finalize(macDigest);
+            writer.WriteInteger(3);
+            using (writer.PushSequence())
+            {
+                writer.WriteObjectIdentifier(OidData);
+                using (writer.PushSequence(_contextTag)) writer.WriteOctetString(content);
+            }
+
+            using (writer.PushSequence())
+            {
+                using (writer.PushSequence())
+                {
+                    using (writer.PushSequence())
+                    {
+                        writer.WriteObjectIdentifier(OidSha256);
+                        writer.WriteNull();
+                    }
+
+                    writer.WriteOctetString(ComputeMac(HashAlgorithmName.SHA256, encodedPassword, salt, iterations, content));
+                }
+
+                writer.WriteOctetString(salt);
+                writer.WriteInteger(iterations);
+            }
         }
 
-        return EncodePfx(authSafeContent, macDigest, macSalt);
+        return writer.Encode();
     }
 
     /// <summary>
-    /// Imports a PKCS#12 (PFX) container, extracting the certificate and private key.
+    /// Reads a certificate and its private key.
     /// </summary>
-    /// <param name="pfxData">The DER-encoded PKCS#12 (PFX) container.</param>
-    /// <param name="password">The password used to decrypt the PFX container.</param>
-    /// <returns>A tuple containing the parsed certificate and the unencrypted PKCS#8 private key DER.</returns>
+    /// <param name="pfxData">The encoded file.</param>
+    /// <param name="password">The password.</param>
+    /// <returns>
+    /// The certificate, its private key as unencrypted PKCS#8 <c>PrivateKeyInfo</c>, and the other certificates in the file.
+    /// The caller must erase the private key.
+    /// </returns>
     /// <exception cref="CryptographicException">
-    /// The PFX data is invalid, the MAC verification fails, or the password is incorrect.
+    /// The password is wrong, or the file is malformed, has no MAC, uses an unsupported algorithm or too many iterations,
+    /// or does not contain exactly one private key with its certificate.
     /// </exception>
-    public static (X509Certificate Certificate, byte[] PrivateKeyPkcs8) Import(
+    public static (X509Certificate Certificate, byte[] PrivateKeyPkcs8, IReadOnlyList<X509Certificate> OtherCertificates) Import(
         ReadOnlySpan<byte> pfxData,
-        ReadOnlySpan<byte> password)
+        ReadOnlySpan<char> password)
     {
-        DecodePfx(pfxData, out byte[] authSafeContent,
-            out byte[]? macDigest, out byte[]? macSalt, out int macIterations,
-            out string? macAlgOid);
-
-        // Verify MAC if present
-        if (macDigest is not null && macSalt is not null)
+        var bags = new SafeBags();
+        byte[] encoded = pfxData.ToArray();
+        byte[] content = [];
+        try
         {
-            if (macAlgOid is not null && macAlgOid != OidHmacWithSha256 &&
-                macAlgOid != "1.2.840.113549.2.7") // hmacWithSHA1
-                throw new CryptographicException($"Unsupported MAC algorithm: {macAlgOid}");
+            // RFC 7292 allows BER, which some software writes.
+            var reader = new AsnReader(encoded, AsnEncodingRules.BER);
+            AsnReader pfx = reader.ReadSequence();
+            DerGuard.NoTrailingData(reader);
+            if (!pfx.TryReadInt32(out int version) || version != 3) throw new CryptographicException("The PKCS#12 version is not 3.");
 
-            HmacFactory hmacFactory;
-            int macKeyLen;
-            if (macAlgOid == "1.2.840.113549.2.7")
+            AsnReader contentInfo = pfx.ReadSequence();
+            if (contentInfo.ReadObjectIdentifier() != OidData)
+                throw new CryptographicException("PKCS#12 files that are protected by a signature are not supported.");
+
+            content = contentInfo.ReadSequence(_contextTag).ReadOctetString();
+            if (!pfx.HasData) throw new CryptographicException("The PKCS#12 file has no MAC.");
+
+            int iterationBudget = MaxTotalIterations;
+            PbePassword encodedPassword = VerifyMac(pfx.ReadSequence(), content, password, ref iterationBudget);
+            DerGuard.NoTrailingData(pfx);
+
+            AsnReader contents = new AsnReader(content, AsnEncodingRules.BER).ReadSequence();
+            while (contents.HasData) ReadContentInfo(contents.ReadSequence(), encodedPassword, bags, ref iterationBudget);
+
+            return bags.ToResult();
+        }
+        catch (Exception e)
+        {
+            if (bags.PrivateKey is not null) CH.CryptographicOperations.ZeroMemory(bags.PrivateKey);
+            if (e is AsnContentException) throw new CryptographicException("The PKCS#12 file is malformed.", e);
+            throw;
+        }
+        finally
+        {
+            CH.CryptographicOperations.ZeroMemory(encoded);
+            CH.CryptographicOperations.ZeroMemory(content);
+        }
+    }
+
+    private static byte[] EncodeContent(
+        X509Certificate certificate, IEnumerable<X509Certificate>? otherCertificates, byte[] encryptedPrivateKey)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            using (writer.PushSequence())
             {
-#pragma warning disable CS0618
-                hmacFactory = key => new HmacSha1(key);
+                writer.WriteObjectIdentifier(OidData);
+                using (writer.PushSequence(_contextTag))
+                using (writer.PushOctetString())
+                using (writer.PushSequence())
+                {
+                    WriteCertBag(writer, certificate, hasKey: true);
+                    foreach (X509Certificate other in otherCertificates ?? [])
+                    {
+                        if (other is null) throw new ArgumentNullException(nameof(otherCertificates));
+                        WriteCertBag(writer, other, hasKey: false);
+                    }
+                }
+            }
+
+            using (writer.PushSequence())
+            {
+                writer.WriteObjectIdentifier(OidData);
+                using (writer.PushSequence(_contextTag))
+                using (writer.PushOctetString())
+                using (writer.PushSequence())
+                using (writer.PushSequence())
+                {
+                    writer.WriteObjectIdentifier(OidShroudedKeyBag);
+                    using (writer.PushSequence(_contextTag)) writer.WriteEncodedValue(encryptedPrivateKey);
+                    WriteLocalKeyId(writer);
+                }
+            }
+        }
+
+        return writer.Encode();
+    }
+
+    private static void WriteCertBag(AsnWriter writer, X509Certificate certificate, bool hasKey)
+    {
+        using (writer.PushSequence())
+        {
+            writer.WriteObjectIdentifier(OidCertBag);
+            using (writer.PushSequence(_contextTag))
+            using (writer.PushSequence())
+            {
+                writer.WriteObjectIdentifier(OidX509Certificate);
+                using (writer.PushSequence(_contextTag)) writer.WriteOctetString(certificate.RawDer.Span);
+            }
+
+            if (hasKey) WriteLocalKeyId(writer);
+        }
+    }
+
+    private static void WriteLocalKeyId(AsnWriter writer)
+    {
+        using (writer.PushSetOf())
+        using (writer.PushSequence())
+        {
+            writer.WriteObjectIdentifier(OidLocalKeyId);
+            using (writer.PushSetOf()) writer.WriteOctetString(_localKeyId);
+        }
+    }
+
+    /// <summary>
+    /// Verifies the MAC and returns the password in the encoding that the file uses.
+    /// </summary>
+    private static PbePassword VerifyMac(
+        AsnReader macData, ReadOnlySpan<byte> content, ReadOnlySpan<char> password, ref int iterationBudget)
+    {
+        AsnReader digestInfo = macData.ReadSequence();
+        AsnReader algorithm = digestInfo.ReadSequence();
+        string oid = algorithm.ReadObjectIdentifier();
+        HashAlgorithmName hash = oid switch {
+            OidSha1 => HashAlgorithmName.SHA1,
+            OidSha256 => HashAlgorithmName.SHA256,
+            OidSha384 => HashAlgorithmName.SHA384,
+            OidSha512 => HashAlgorithmName.SHA512,
+            _ => throw new CryptographicException($"Unsupported PKCS#12 MAC algorithm: {oid}."),
+        };
+
+        byte[] expected = digestInfo.ReadOctetString();
+        byte[] salt = macData.ReadOctetString();
+        int iterations = 1;
+        if (macData.HasData && !macData.TryReadInt32(out iterations)) iterations = 0;
+        DerGuard.NoTrailingData(macData);
+
+        PbePassword encodedPassword = PbePassword.FromChars(password, terminatesEmpty: true);
+        EncryptedPkcs8.SpendIterations(iterations, ref iterationBudget);
+        if (CH.CryptographicOperations.FixedTimeEquals(ComputeMac(hash, encodedPassword, salt, iterations, content), expected))
+            return encodedPassword;
+
+        // Software disagrees on whether an empty password has a terminator.
+        if (password.IsEmpty)
+        {
+            encodedPassword = PbePassword.FromChars(password);
+            EncryptedPkcs8.SpendIterations(iterations, ref iterationBudget);
+            if (CH.CryptographicOperations.FixedTimeEquals(ComputeMac(hash, encodedPassword, salt, iterations, content), expected))
+                return encodedPassword;
+        }
+
+        throw new CryptographicException("The password is incorrect, or the PKCS#12 file was changed.");
+    }
+
+    private static byte[] ComputeMac(
+        HashAlgorithmName hash, PbePassword password, ReadOnlySpan<byte> salt, int iterations, ReadOnlySpan<byte> content)
+    {
+#pragma warning disable CS0618 // SHA-1 is only used to read older files.
+        (int length, HmacFactory factory) = hash.Name switch {
+            "SHA1" => (20, static key => new HmacSha1(key)),
+            "SHA256" => (32, static key => new HmacSha256(key)),
+            "SHA384" => (48, static key => new HmacSha384(key)),
+            _ => (64, (HmacFactory)(static key => new HmacSha512(key))),
+        };
 #pragma warning restore CS0618
-                macKeyLen = 20;
+
+        byte[] passwordBytes = password.ForPkcs12Kdf();
+        byte[] key = new byte[length];
+        try
+        {
+            Pkcs12Kdf.DeriveKey(hash, passwordBytes, salt, iterations, Pkcs12Kdf.MacMaterialId, key);
+            using IMac hmac = factory(key);
+            hmac.Update(content);
+            byte[] mac = new byte[length];
+            hmac.Finalize(mac);
+            return mac;
+        }
+        finally
+        {
+            CH.CryptographicOperations.ZeroMemory(passwordBytes);
+            CH.CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    private static void ReadContentInfo(AsnReader contentInfo, PbePassword password, SafeBags bags, ref int iterationBudget)
+    {
+        string oid = contentInfo.ReadObjectIdentifier();
+        AsnReader content = contentInfo.ReadSequence(_contextTag);
+        byte[] safeContents;
+        if (oid == OidData)
+        {
+            safeContents = content.ReadOctetString();
+        }
+        else if (oid == OidEncryptedData)
+        {
+            AsnReader encryptedData = content.ReadSequence();
+            encryptedData.ReadInteger();
+            AsnReader encryptedContent = encryptedData.ReadSequence();
+            encryptedContent.ReadObjectIdentifier();
+            AsnReader algorithm = encryptedContent.ReadSequence();
+            byte[] ciphertext = encryptedContent.ReadOctetString(X509DerEncoding.ContextTag(0));
+            safeContents = EncryptedPkcs8.Decrypt(algorithm, ciphertext, password, ref iterationBudget);
+        }
+        else
+        {
+            throw new CryptographicException($"Unsupported PKCS#12 content type: {oid}.");
+        }
+
+        try
+        {
+            AsnReader reader = new AsnReader(safeContents, AsnEncodingRules.BER).ReadSequence();
+            while (reader.HasData) ReadSafeBag(reader.ReadSequence(), password, bags, ref iterationBudget);
+        }
+        finally
+        {
+            CH.CryptographicOperations.ZeroMemory(safeContents);
+        }
+    }
+
+    private static void ReadSafeBag(AsnReader bag, PbePassword password, SafeBags bags, ref int iterationBudget)
+    {
+        string oid = bag.ReadObjectIdentifier();
+        AsnReader value = bag.ReadSequence(_contextTag);
+        byte[]? localKeyId = bag.HasData ? ReadLocalKeyId(bag.ReadSetOf()) : null;
+
+        if (oid == OidCertBag)
+        {
+            AsnReader certBag = value.ReadSequence();
+            if (certBag.ReadObjectIdentifier() != OidX509Certificate) return;
+
+            X509Certificate certificate = X509CertificateParser.ParseDer(certBag.ReadSequence(_contextTag).ReadOctetString());
+            bags.Certificates.Add((certificate, localKeyId));
+        }
+        else if (oid is OidKeyBag or OidShroudedKeyBag)
+        {
+            if (bags.PrivateKey is not null) throw new CryptographicException("The PKCS#12 file contains more than one private key.");
+
+            bags.LocalKeyId = localKeyId;
+            if (oid == OidKeyBag)
+            {
+                bags.PrivateKey = value.ReadEncodedValue().ToArray();
             }
             else
             {
-                hmacFactory = key => new HmacSha256(key);
-                macKeyLen = 32;
+                AsnReader info = value.ReadSequence();
+                AsnReader algorithm = info.ReadSequence();
+                bags.PrivateKey = EncryptedPkcs8.Decrypt(algorithm, info.ReadOctetString(), password, ref iterationBudget);
             }
-
-            byte[] macKey = Pbkdf2.DeriveKey(
-                hmacFactory, password.ToArray(), macSalt,
-                macIterations > 0 ? macIterations : MacIterations, macKeyLen);
-
-            byte[] computed;
-            using (var hmac = hmacFactory(macKey))
-            {
-                hmac.Update(authSafeContent);
-                computed = new byte[hmac.MacSize];
-                hmac.Finalize(computed);
-            }
-
-            if (!ConstantTimeEqual(macDigest, computed))
-                throw new CryptographicException("PKCS#12 MAC verification failed. The password may be incorrect.");
         }
+    }
 
-        // Parse AuthenticatedSafe
-        X509Certificate? cert = null;
-        byte[]? pkcs8 = null;
-
-        var authSafeReader = new AsnReader(authSafeContent, AsnEncodingRules.DER);
-        var authSafeSeq = authSafeReader.ReadSequence();
-
-        while (authSafeSeq.HasData)
+    private static byte[]? ReadLocalKeyId(AsnReader attributes)
+    {
+        while (attributes.HasData)
         {
-            var contentInfo = authSafeSeq.ReadSequence();
-            string contentType = contentInfo.ReadObjectIdentifier();
-
-            if (contentType != OidData)
-            {
-                // Skip unsupported content types
-                continue;
-            }
-
-            var explicit0 = contentInfo.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
-            byte[] safeContentsOctets = explicit0.ReadOctetString();
-            explicit0.ThrowIfNotEmpty();
-
-            var safeContentsReader = new AsnReader(safeContentsOctets, AsnEncodingRules.DER);
-            var safeContentsSeq = safeContentsReader.ReadSequence();
-
-            while (safeContentsSeq.HasData)
-            {
-                var safeBag = safeContentsSeq.ReadSequence();
-                string bagId = safeBag.ReadObjectIdentifier();
-                var bagValue = safeBag.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
-
-                if (bagId == OidCertBag)
-                {
-                    var certBag = bagValue.ReadSequence();
-                    string certId = certBag.ReadObjectIdentifier();
-                    if (certId == OidX509Certificate)
-                    {
-                        var certExplicit = certBag.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
-                        byte[] certDer = certExplicit.ReadOctetString();
-                        certExplicit.ThrowIfNotEmpty();
-                        cert = X509CertificateParser.ParseDer(certDer);
-                    }
-                }
-                else if (bagId == OidShroudedKeyBag)
-                {
-                    pkcs8 = EncryptedPkcs8.Read(bagValue.ReadEncodedValue().Span, PbePassword.FromBytes(password));
-                }
-                else if (bagId == OidKeyBag)
-                {
-                    pkcs8 = bagValue.ReadEncodedValue().ToArray();
-                }
-            }
+            AsnReader attribute = attributes.ReadSequence();
+            if (attribute.ReadObjectIdentifier() == OidLocalKeyId) return attribute.ReadSetOf().ReadOctetString();
         }
 
-        if (cert is null)
-            throw new CryptographicException("PKCS#12 container does not contain a certificate.");
-        if (pkcs8 is null)
-            throw new CryptographicException("PKCS#12 container does not contain a private key.");
-
-        return (cert, pkcs8);
+        return null;
     }
 
-    private static byte[] EncodeCertSafeContents(byte[] certDer)
+    private sealed class SafeBags
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
-        writer.PushSequence(); // SafeContents
+        public List<(X509Certificate Certificate, byte[]? LocalKeyId)> Certificates { get; } = [];
 
-        // SafeBag for certBag
-        writer.PushSequence(); // SafeBag
-        writer.WriteObjectIdentifier(OidCertBag);
-        writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0)); // [0] EXPLICIT
+        public byte[]? PrivateKey { get; set; }
 
-        // CertBag
-        writer.PushSequence();
-        writer.WriteObjectIdentifier(OidX509Certificate);
-        writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
-        writer.WriteOctetString(certDer);
-        writer.PopSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
-        writer.PopSequence(); // CertBag
+        public byte[]? LocalKeyId { get; set; }
 
-        writer.PopSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
-        writer.PopSequence(); // SafeBag
-
-        writer.PopSequence(); // SafeContents
-        return writer.Encode();
-    }
-
-    private static byte[] EncodeShroudedKeyBagSafeContents(byte[] encryptedPkcs8)
-    {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
-        writer.PushSequence(); // SafeContents
-
-        writer.PushSequence(); // SafeBag
-        writer.WriteObjectIdentifier(OidShroudedKeyBag);
-        writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0)); // [0] EXPLICIT
-        writer.WriteEncodedValue(encryptedPkcs8); // EncryptedPrivateKeyInfo as-is
-        writer.PopSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
-        writer.PopSequence(); // SafeBag
-
-        writer.PopSequence(); // SafeContents
-        return writer.Encode();
-    }
-
-    private static byte[] EncodeAuthenticatedSafe(byte[] certSafeContents, byte[] keySafeContents)
-    {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
-        writer.PushSequence(); // AuthenticatedSafe
-
-        // ContentInfo wrapping cert safe contents
-        WriteContentInfo(writer, certSafeContents);
-
-        // ContentInfo wrapping key safe contents
-        WriteContentInfo(writer, keySafeContents);
-
-        writer.PopSequence();
-        return writer.Encode();
-    }
-
-    private static void WriteContentInfo(AsnWriter writer, byte[] safeContents)
-    {
-        writer.PushSequence(); // ContentInfo
-        writer.WriteObjectIdentifier(OidData);
-        writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
-        writer.WriteOctetString(safeContents);
-        writer.PopSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
-        writer.PopSequence();
-    }
-
-    private static byte[] EncodePfx(byte[] authSafeContent, byte[] macDigest, byte[] macSalt)
-    {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
-        writer.PushSequence(); // PFX
-
-        writer.WriteInteger(3); // version
-
-        // authSafe ContentInfo
-        writer.PushSequence(); // ContentInfo
-        writer.WriteObjectIdentifier(OidData);
-        writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
-        writer.WriteOctetString(authSafeContent);
-        writer.PopSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
-        writer.PopSequence();
-
-        // MacData
-        writer.PushSequence();
-        // DigestInfo
-        writer.PushSequence();
-        writer.PushSequence(); // AlgorithmIdentifier
-        writer.WriteObjectIdentifier(OidHmacWithSha256);
-        writer.WriteNull();
-        writer.PopSequence();
-        writer.WriteOctetString(macDigest);
-        writer.PopSequence();
-        writer.WriteOctetString(macSalt);
-        writer.WriteInteger(MacIterations);
-        writer.PopSequence(); // MacData
-
-        writer.PopSequence(); // PFX
-        return writer.Encode();
-    }
-
-    private static void DecodePfx(
-        ReadOnlySpan<byte> source,
-        out byte[] authSafeContent,
-        out byte[]? macDigest,
-        out byte[]? macSalt,
-        out int macIterations,
-        out string? macAlgOid)
-    {
-        var reader = new AsnReader(source.ToArray(), AsnEncodingRules.DER);
-        var pfx = reader.ReadSequence();
-
-        int version = (int)pfx.ReadInteger();
-        if (version != 3)
-            throw new CryptographicException($"Unsupported PKCS#12 version: {version}. Only version 3 is supported.");
-
-        // authSafe ContentInfo
-        var contentInfo = pfx.ReadSequence();
-        string contentType = contentInfo.ReadObjectIdentifier();
-        if (contentType != OidData)
-            throw new CryptographicException("PKCS#12 authSafe content type is not 'data'.");
-
-        var explicit0 = contentInfo.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
-        authSafeContent = explicit0.ReadOctetString();
-        explicit0.ThrowIfNotEmpty();
-
-        macDigest = null;
-        macSalt = null;
-        macIterations = 0;
-        macAlgOid = null;
-
-        // MacData (optional)
-        if (pfx.HasData)
+        public (X509Certificate, byte[], IReadOnlyList<X509Certificate>) ToResult()
         {
-            var macData = pfx.ReadSequence();
+            if (PrivateKey is null) throw new CryptographicException("The PKCS#12 file contains no private key.");
 
-            // DigestInfo
-            var digestInfo = macData.ReadSequence();
-            var algId = digestInfo.ReadSequence();
-            macAlgOid = algId.ReadObjectIdentifier();
-            if (algId.HasData) algId.ReadNull();
-            algId.ThrowIfNotEmpty();
+            int index = FindCertificate();
+            var others = new List<X509Certificate>();
+            for (int i = 0; i < Certificates.Count; i++)
+            {
+                if (i != index) others.Add(Certificates[i].Certificate);
+            }
 
-            macDigest = digestInfo.ReadOctetString();
-            digestInfo.ThrowIfNotEmpty();
-
-            macSalt = macData.ReadOctetString();
-
-            macIterations = macData.HasData ? (int)macData.ReadInteger() : MacIterations;
-            macData.ThrowIfNotEmpty();
+            return (Certificates[index].Certificate, PrivateKey, others);
         }
 
-        pfx.ThrowIfNotEmpty();
-    }
+        private int FindCertificate()
+        {
+            if (LocalKeyId is not null)
+            {
+                int index = Certificates.FindIndex(c => c.LocalKeyId is not null && c.LocalKeyId.AsSpan().SequenceEqual(LocalKeyId));
+                if (index >= 0) return index;
+            }
 
-    private static bool ConstantTimeEqual(byte[] a, byte[] b)
-    {
-        if (a.Length != b.Length) return false;
-        int diff = 0;
-        for (int i = 0; i < a.Length; i++)
-            diff |= a[i] ^ b[i];
-        return diff == 0;
+            if (Certificates.Count == 1) return 0;
+
+            int endEntity = Certificates.FindIndex(IsEndEntity);
+            if (endEntity < 0 || endEntity != Certificates.FindLastIndex(IsEndEntity))
+                throw new CryptographicException("The PKCS#12 file does not tell which certificate belongs to the private key.");
+
+            return endEntity;
+        }
+
+        private static bool IsEndEntity((X509Certificate Certificate, byte[]? LocalKeyId) item) =>
+            item.Certificate.Extensions.Get<X509BasicConstraintsExtension>()?.CertificateAuthority != true;
     }
 }

@@ -226,10 +226,9 @@ Passwords, plaintext private keys, seeds and keys derived from them are secrets.
 - Exception messages and `ToString` never contain a secret.
 - `CertificateKey` has no member that exports the private key. A derived class for an HSM only implements
   `SignDataCore` and never needs the key itself.
-- `Certificates/X509/Pkcs12.cs` is out of scope, but leaves copies of the password and the decrypted private
-  key in memory. Its files are also not compatible with other software: the MAC (RFC 7292 §4 and Appendix B)
-  uses PBKDF2 and the OID of HMAC instead of the hash, and encrypted certificates are skipped. Fix or remove it
-  before the package is published.
+- `Pkcs12` takes the password as characters, because the MAC and the encryption encode it differently (RFC 7292
+  Appendix B.1, RFC 8018). It erases its copies of the password, the derived keys and decrypted content. The
+  caller erases the returned private key.
 
 ## 5. Key and signature behaviour
 
@@ -972,6 +971,13 @@ Each step is one commit, or PR, that builds on its own.
    - Do not keep writers that grew large, for example for a CRL.
    - Encode into the destination where possible, as `Encode()` still allocates the result.
    - Measure allocations before and after. Test nested and parallel use, and reuse after an exception.
+13. **Managed RC2 and TripleDES:** older PFX and encrypted PKCS#8 files use these ciphers, which `EncryptedPkcs8`
+   takes from the platform. RC2 is not available everywhere. Replace both with managed implementations of RFC 2268
+   and NIST SP 800-67.
+   - Internal and decryption only, with CBC. RC2 has effective key sizes of 40 and 128 bits, TripleDES has two or
+     three keys. New files never use either.
+   - Erase the expanded keys.
+   - Test with the vectors of RFC 2268 §5, NIST vectors for TripleDES, and files from BouncyCastle, on every platform.
 
 Tests to have, in `tests/Security/Certificates/X509`, parameterised over key types where possible:
 

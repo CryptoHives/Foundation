@@ -6,14 +6,14 @@ namespace CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using CryptoHives.Foundation.Security.Cryptography.Hash;
 using System;
 using System.Runtime.CompilerServices;
+using OS = System.Security.Cryptography;
 
 /// <summary>
 /// The PKCS#12 v1 key derivation function (RFC 7292 Appendix B.2).
 /// </summary>
 /// <remarks>
 /// <para>
-/// Needed only on the <b>import</b> path, to open <c>EncryptedPrivateKeyInfo</c> structures written
-/// by older OpenSSL and Windows tooling.
+/// Derives the MAC key of PKCS#12 files, and the keys of the older encryption schemes, which are only read.
 /// </para>
 /// <para>
 /// The password is encoded as big-endian UTF-16 with a trailing two-byte NUL terminator.
@@ -33,6 +33,7 @@ internal static class Pkcs12Kdf
     /// <summary>
     /// Derives keying material.
     /// </summary>
+    /// <param name="hashAlgorithm">SHA-1, SHA-256, SHA-384 or SHA-512.</param>
     /// <param name="password">
     /// The password, already encoded per RFC 7292 B.1 - see <see cref="PbePassword.ForPkcs12Kdf"/>,
     /// which owns that encoding so no call site has to repeat it.
@@ -41,17 +42,19 @@ internal static class Pkcs12Kdf
     /// <param name="iterations">The iteration count.</param>
     /// <param name="id">One of <see cref="KeyMaterialId"/>, <see cref="IvMaterialId"/>, <see cref="MacMaterialId"/>.</param>
     /// <param name="output">Receives the derived material.</param>
+    /// <exception cref="OS.CryptographicException">The hash algorithm is not supported.</exception>
     [SkipLocalsInit]
     public static void DeriveKey(
+        OS.HashAlgorithmName hashAlgorithm,
         ReadOnlySpan<byte> password,
         ReadOnlySpan<byte> salt,
         int iterations,
         byte id,
         Span<byte> output)
     {
-        // SHA-1 is the only hash the PKCS#12 schemes in RFC 7292 App. C use.
-        const int u = 20;
-        const int v = 64;
+        using HashAlgorithm hash = CreateHash(hashAlgorithm);
+        int u = hash.HashSize / 8;
+        int v = hash.BlockSize;
 
         Span<byte> diversifier = stackalloc byte[v];
         diversifier.Fill(id);
@@ -70,19 +73,14 @@ internal static class Pkcs12Kdf
             int generated = 0;
             while (generated < output.Length)
             {
-#pragma warning disable CS0618 // RFC 7292 App. B.2 specifies SHA-1; this is a legacy read path.
-                using (var sha1 = SHA1.Create())
-#pragma warning restore CS0618
-                {
-                    sha1.AppendData(diversifier);
-                    sha1.AppendData(i);
-                    sha1.TryGetHashAndReset(a, out _);
+                hash.AppendData(diversifier);
+                hash.AppendData(i);
+                hash.TryGetHashAndReset(a, out _);
 
-                    for (int round = 1; round < iterations; round++)
-                    {
-                        sha1.AppendData(a);
-                        sha1.TryGetHashAndReset(a, out _);
-                    }
+                for (int round = 1; round < iterations; round++)
+                {
+                    hash.AppendData(a);
+                    hash.TryGetHashAndReset(a, out _);
                 }
 
                 int take = Math.Min(u, output.Length - generated);
@@ -123,6 +121,16 @@ internal static class Pkcs12Kdf
             CryptographicOperations.ZeroMemory(s);
         }
     }
+
+    private static HashAlgorithm CreateHash(OS.HashAlgorithmName name) => name.Name switch {
+#pragma warning disable CS0618 // SHA-1 is only used to read older files.
+        "SHA1" => SHA1.Create(),
+#pragma warning restore CS0618
+        "SHA256" => SHA256.Create(),
+        "SHA384" => SHA384.Create(),
+        "SHA512" => SHA512.Create(),
+        _ => throw new OS.CryptographicException($"Unsupported PKCS#12 hash algorithm: {name.Name}."),
+    };
 
     /// <summary>
     /// Repeats <paramref name="source"/> to fill a whole number of <paramref name="blockSize"/>
