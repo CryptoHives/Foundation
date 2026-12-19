@@ -129,6 +129,16 @@ public class X509Extension
 
     internal bool HasOid(ReadOnlySpan<byte> content) => EncodedOid.Content.SequenceEqual(content);
 
+    internal void WriteTo(AsnWriter writer)
+    {
+        using (writer.PushSequence())
+        {
+            EncodedOid.WriteTo(writer);
+            if (Critical) writer.WriteBoolean(true);
+            writer.WriteOctetString(RawDataMemory.Span);
+        }
+    }
+
     /// <summary>
     /// Returns a copy that can be decoded even if it is malformed. The properties of the decoded extension throw then.
     /// </summary>

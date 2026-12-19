@@ -149,7 +149,7 @@ public class ExtensionTests
     [TestCaseSource(nameof(Examples))]
     public void EncodesAndDecodes(X509Extension extension, byte[] expected, bool critical)
     {
-        Func<X509Extension, X509Extension> decode = X509ExtensionType.Get(extension.GetType()).Decode;
+        Func<X509Extension, X509Extension> decode = X509ExtensionType.Get(extension.GetType()).Decoder;
         var received = new X509Extension(extension.OidValue, extension.RawDataMemory.Span, extension.Critical);
         X509Extension decoded = decode(received);
 
@@ -164,7 +164,7 @@ public class ExtensionTests
     [TestCaseSource(nameof(Examples))]
     public void MalformedValueThrowsCryptographicException(X509Extension extension, byte[] expected, bool critical)
     {
-        Func<X509Extension, X509Extension> decode = X509ExtensionType.Get(extension.GetType()).Decode;
+        Func<X509Extension, X509Extension> decode = X509ExtensionType.Get(extension.GetType()).Decoder;
 
         ParserTests.AssertMalformedInputIsHandled(expected, value => decode(new X509Extension(extension.OidValue, value, critical)));
         Assert.Throws<CryptographicException>(() => decode(new X509Extension(extension.OidValue, [.. expected, 5, 0], critical)));

@@ -18,7 +18,7 @@ internal sealed class X509ExtensionType
 
     private X509ExtensionType(Func<X509Extension, X509Extension> decode, ObjectIdentifier[] oids)
     {
-        Decode = decode;
+        Decoder = decode;
         _oids = oids;
     }
 
@@ -30,7 +30,7 @@ internal sealed class X509ExtensionType
     /// <summary>
     /// Gets the function that decodes an extension.
     /// </summary>
-    public Func<X509Extension, X509Extension> Decode { get; }
+    public Func<X509Extension, X509Extension> Decoder { get; }
 
     /// <summary>
     /// Gets the entry of a type.
@@ -48,8 +48,16 @@ internal sealed class X509ExtensionType
     /// <param name="extension">The extension.</param>
     public static X509Extension ToKnownType(X509Extension extension) =>
         extension.GetType() == typeof(X509Extension) && _typesByOid.TryGetValue(extension.EncodedOid, out X509ExtensionType? type)
-            ? type.Decode(extension.KeepMalformed())
+            ? type.Decoder(extension.KeepMalformed())
             : extension;
+
+    /// <summary>
+    /// Converts an extension to the known type for its OID, if there is one, and checks it.
+    /// </summary>
+    /// <param name="extension">The extension.</param>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">The extension is malformed.</exception>
+    public static X509Extension Decode(X509Extension extension) =>
+        _typesByOid.TryGetValue(extension.EncodedOid, out X509ExtensionType? type) ? type.Decoder(extension) : extension;
 
     /// <summary>
     /// Returns whether an extension has one of the OIDs.

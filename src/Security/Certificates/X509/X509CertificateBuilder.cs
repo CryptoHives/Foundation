@@ -51,6 +51,25 @@ using Sys = System.Security.Cryptography;
 /// </remarks>
 public sealed class X509CertificateBuilder
 {
+    /// <summary>
+    /// Starts a certificate for a subject.
+    /// </summary>
+    /// <param name="distinguishedName">The name in the form of RFC 4514, such as <c>CN=Example,O=Company</c>. It can be empty if
+    /// the certificate has another name.</param>
+    /// <returns>The first stage, which sets the validity.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="distinguishedName"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="distinguishedName"/> is not a valid name.</exception>
+    public static ICertificateValidityStage ForSubject(string distinguishedName) => ForSubject(X509Name.FromString(distinguishedName));
+
+    /// <summary>
+    /// Starts a certificate for a subject.
+    /// </summary>
+    /// <param name="name">The name, which can be empty if the certificate has another name.</param>
+    /// <returns>The first stage, which sets the validity.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <c>null</c>.</exception>
+    public static ICertificateValidityStage ForSubject(X509Name name) =>
+        new CertificateValidityStage(name ?? throw new ArgumentNullException(nameof(name)));
+
     private X509Name? _subject;
     private X509Name? _issuer;
     private byte[]? _serialNumber;

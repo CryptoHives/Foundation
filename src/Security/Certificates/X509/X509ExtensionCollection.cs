@@ -150,7 +150,7 @@ public sealed class X509ExtensionCollection : IReadOnlyList<X509Extension>
         X509ExtensionType type = X509ExtensionType.Get(typeof(T));
         for (int i = 0; i < Count; i++)
         {
-            if (type.Matches(this[i])) return (T)type.Decode(this[i]);
+            if (type.Matches(this[i])) return (T)type.Decoder(this[i]);
         }
 
         return null;

@@ -482,7 +482,8 @@ public interface ICertificateOptions<TStage>
     TStage WithExtension(X509Extension extension);
     TStage SignedWith(CertificateSignatureAlgorithm algorithm);
 
-    ICertificateIssueStage WithKey(CertificatePublicKey key);
+    ICertificateIssueStage WithKey(CertificatePublicKey key);               // RSA from 2048 bits
+    [Obsolete] ICertificateIssueStage WithLegacyKey(CertificatePublicKey key);  // RSA from 1024 bits
     CertificateWithKey SelfSign(CertificateKey key);
     Task<CertificateWithKey> SelfSignAsync(CertificateKey key, CancellationToken cancellationToken = default);
 }
@@ -505,6 +506,11 @@ public interface ICertificateIssueStage
 ```
 
 Extensions without a method of their own go through `WithExtension` with a type from section 9.
+
+Names, CRL distribution points and service addresses are added by each call; the URIs of one call of
+`WithCrlDistributionPoint` lead to the same CRL. The key usage, the extended key usages, the serial number and the
+signature algorithm replace those of an earlier call. `AsAuthority` and `WithKey` copy the options, so later changes of
+the earlier stage do not affect the next one. Until step 10, `ForSubject` is a member of the old builder class.
 
 One class can implement all stages. It is mutable and not thread-safe. `SelfSign` and `IssueFrom` do
 not change it, so one builder can issue several certificates, each with its own random serial number
@@ -535,14 +541,16 @@ and, with `ValidFor`, its own start time.
 ### Checks
 
 All checks run before signing and throw `InvalidOperationException` with a message naming the
-problem, unless an argument is wrong on its own (`ArgumentException` at the call).
+problem, unless an argument is wrong on its own (`ArgumentException` at the call). Such arguments include the validity, the serial
+number, a malformed extension, one that is not for certificates, and one whose criticality RFC 5280 or RFC 9608 forbids.
 
-1. `notAfter` is before `notBefore`.
+1. `notAfter` is before `notBefore`, or `notBefore` is before 1950, which UTCTime cannot express.
 2. The subject is empty and there is no subject alternative name, or the subject is empty for a CA.
 3. An extension occurs twice, including one given both through `WithExtension` and a typed method.
    An extension passed through `WithExtension` replaces the matching default, not a typed call.
 4. keyCertSign without `AsAuthority`, or `AsAuthority` with an explicit usage that lacks keyCertSign.
    Exception: `SelfSign` of an end entity allows it, because OPC UA requires it (section 12).
+   Only `AsAuthority` makes a CA; basic constraints with `cA` true in `WithExtension` are rejected.
 5. Key usage does not fit the subject key (section 5).
 6. `AsAuthority` with a key that cannot sign, so an ML-KEM or X25519 CA is impossible.
 7. `SelfSign` with a key that cannot sign.
