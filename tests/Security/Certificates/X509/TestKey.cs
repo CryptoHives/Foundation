@@ -9,6 +9,8 @@ using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using Dsa = CryptoHives.Foundation.Security.Cryptography.Dsa;
+using EC = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
 
 /// <summary>
 /// A key for one test.
@@ -54,6 +56,25 @@ internal sealed class TestKey : IDisposable
     }
 
     public CertificateKey Key { get; }
+
+    public static CertificateKey CreateNonSigning(CertificateKeyAlgorithm algorithm, out IDisposable owned)
+    {
+        switch (algorithm)
+        {
+            case CertificateKeyAlgorithm.X25519:
+                var x25519 = EC.X25519DiffieHellman.GenerateKey();
+                owned = x25519;
+                return CertificateKey.Create(x25519);
+            case CertificateKeyAlgorithm.X448:
+                var x448 = EC.X448DiffieHellman.GenerateKey();
+                owned = x448;
+                return CertificateKey.Create(x448);
+            default:
+                var mlKem = Kem.MLKem.GenerateKey(Kem.MLKemAlgorithm.MLKem512);
+                owned = mlKem;
+                return CertificateKey.Create(mlKem);
+        }
+    }
 
     public void Dispose()
     {

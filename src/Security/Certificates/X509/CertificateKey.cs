@@ -15,6 +15,8 @@ using PbePassword = CryptoHives.Foundation.Security.Cryptography.KeyFormats.PbeP
 using PemFormat = CryptoHives.Foundation.Security.Cryptography.KeyFormats.PemFormat;
 using PemLabels = CryptoHives.Foundation.Security.Cryptography.KeyFormats.PemLabels;
 using SlhDsa = CryptoHives.Foundation.Security.Cryptography.Dsa.SlhDsa;
+using X25519DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC.X25519DiffieHellman;
+using X448DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC.X448DiffieHellman;
 
 /// <summary>
 /// Signs a digest with an RSA or EC private key that this library cannot read.
@@ -73,7 +75,7 @@ public abstract class CertificateKey : IDisposable
     public CertificatePublicKey PublicKey { get; }
 
     /// <summary>
-    /// Gets a value indicating whether the key can sign, which an ML-KEM key cannot.
+    /// Gets a value indicating whether the key can sign, which ML-KEM, X25519 and X448 keys cannot.
     /// </summary>
     public abstract bool CanSign { get; }
 
@@ -183,7 +185,33 @@ public abstract class CertificateKey : IDisposable
     public static CertificateKey Create(MLKem key)
     {
         if (key is null) throw new ArgumentNullException(nameof(key));
-        return new MLKemCertificateKey(key);
+        return new KeyEstablishmentCertificateKey(key.ExportSubjectPublicKeyInfo(), key.ExportPkcs8PrivateKey, ownedKey: null);
+    }
+
+    /// <summary>
+    /// Creates a key for an X25519 key, which can be in a certificate but cannot sign.
+    /// </summary>
+    /// <param name="key">The key with its private part, which stays the caller's to dispose and must live as long as the result.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">The key has no private part.</exception>
+    public static CertificateKey Create(X25519DiffieHellman key)
+    {
+        if (key is null) throw new ArgumentNullException(nameof(key));
+        if (!key.HasPrivateKey) throw new ArgumentException("The key has no private part.", nameof(key));
+        return new KeyEstablishmentCertificateKey(key.ExportSubjectPublicKeyInfo(), key.ExportPkcs8PrivateKey, ownedKey: null);
+    }
+
+    /// <summary>
+    /// Creates a key for an X448 key, which can be in a certificate but cannot sign.
+    /// </summary>
+    /// <param name="key">The key with its private part, which stays the caller's to dispose and must live as long as the result.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">The key has no private part.</exception>
+    public static CertificateKey Create(X448DiffieHellman key)
+    {
+        if (key is null) throw new ArgumentNullException(nameof(key));
+        if (!key.HasPrivateKey) throw new ArgumentException("The key has no private part.", nameof(key));
+        return new KeyEstablishmentCertificateKey(key.ExportSubjectPublicKeyInfo(), key.ExportPkcs8PrivateKey, ownedKey: null);
     }
 
     /// <summary>

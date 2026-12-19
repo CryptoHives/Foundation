@@ -6,7 +6,6 @@ namespace CryptoHives.Foundation.Security.Certificates.X509;
 using CryptoHives.Foundation.Security.Cryptography;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using CryptoHives.Foundation.Security.Cryptography.Dsa;
-using CryptoHives.Foundation.Security.Cryptography.Kem;
 using System;
 
 /// <summary>
@@ -145,22 +144,24 @@ internal sealed class SlhDsaCertificateKey : CertificateKey
 }
 
 /// <summary>
-/// An ML-KEM key, which cannot sign.
+/// An ML-KEM, X25519 or X448 key, which cannot sign.
 /// </summary>
-internal sealed class MLKemCertificateKey : CertificateKey
+internal sealed class KeyEstablishmentCertificateKey : CertificateKey
 {
-    private readonly MLKem _key;
-    private readonly bool _ownsKey;
+    private readonly Func<byte[]> _exportPkcs8;
+    private readonly IDisposable? _ownedKey;
 
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
-    /// <param name="key">The key.</param>
-    /// <param name="ownsKey">Whether to dispose the key.</param>
-    public MLKemCertificateKey(MLKem key, bool ownsKey = false) : base(CertificatePublicKey.Decode(key.ExportSubjectPublicKeyInfo()))
+    /// <param name="subjectPublicKeyInfo">The encoded public key.</param>
+    /// <param name="exportPkcs8">Exports the private key.</param>
+    /// <param name="ownedKey">The key to dispose with this instance, or <c>null</c>.</param>
+    public KeyEstablishmentCertificateKey(byte[] subjectPublicKeyInfo, Func<byte[]> exportPkcs8, IDisposable? ownedKey)
+        : base(CertificatePublicKey.Decode(subjectPublicKeyInfo))
     {
-        _key = key;
-        _ownsKey = ownsKey;
+        _exportPkcs8 = exportPkcs8;
+        _ownedKey = ownedKey;
     }
 
     /// <inheritdoc/>
@@ -171,13 +172,10 @@ internal sealed class MLKemCertificateKey : CertificateKey
 
     /// <inheritdoc/>
     protected override byte[] SignDataCore(ReadOnlySpan<byte> data, CertificateSignatureAlgorithm algorithm) =>
-        throw new InvalidOperationException("An ML-KEM key cannot sign.");
+        throw new InvalidOperationException($"The {PublicKey.Algorithm} key cannot sign.");
 
     /// <inheritdoc/>
-    protected override void Dispose(bool disposing)
-    {
-        if (_ownsKey) _key.Dispose();
-    }
+    protected override void Dispose(bool disposing) => _ownedKey?.Dispose();
 
-    private protected override byte[] EncodePkcs8() => _key.ExportPkcs8PrivateKey();
+    private protected override byte[] EncodePkcs8() => _exportPkcs8();
 }

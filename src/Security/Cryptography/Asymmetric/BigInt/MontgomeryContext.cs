@@ -70,7 +70,7 @@ internal sealed class MontgomeryContext
     /// <summary>
     /// Converts a value into Montgomery form: aR mod m.
     /// </summary>
-    /// <param name="a">Input value (must be less than modulus, little-endian limbs of length <see cref="LimbCount"/>).</param>
+    /// <param name="a">Input value (little-endian limbs of length <see cref="LimbCount"/>), which may exceed the modulus.</param>
     /// <param name="result">Output in Montgomery form (length <see cref="LimbCount"/>).</param>
     public void ToMontgomery(ReadOnlySpan<ulong> a, Span<ulong> result)
     {

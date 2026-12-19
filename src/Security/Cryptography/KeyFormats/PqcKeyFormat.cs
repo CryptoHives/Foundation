@@ -366,7 +366,8 @@ internal static class PqcKeyFormat
     /// </summary>
     /// <typeparam name="T">The key type.</typeparam>
     /// <param name="pem">The PEM document.</param>
-    /// <param name="factory">Builds the instance from the decoded key.</param>
+    /// <param name="publicKeyFactory">Builds an instance from a public key.</param>
+    /// <param name="privateKeyFactory">Builds an instance from a private key.</param>
     /// <returns>The imported key.</returns>
     /// <exception cref="ArgumentException">
     /// The document contains no recognized PEM label, or more than one.
@@ -378,7 +379,8 @@ internal static class PqcKeyFormat
     /// pointing at <c>ImportFromEncryptedPem</c>, because failing with "no key found" when the
     /// document plainly holds one is the more confusing outcome.
     /// </remarks>
-    public static T ImportFromPem<T>(ReadOnlySpan<char> pem, KeyFactory<T> factory)
+    public static T ImportFromPem<T>(
+        ReadOnlySpan<char> pem, KeyFactory<T> publicKeyFactory, KeyFactory<T> privateKeyFactory)
     {
         PemBlock found = default;
         int position = 0;
@@ -419,7 +421,7 @@ internal static class PqcKeyFormat
 
         try
         {
-            return isPublic ? ImportSpki(der, factory) : ImportPkcs8(der, factory);
+            return isPublic ? ImportSpki(der, publicKeyFactory) : ImportPkcs8(der, privateKeyFactory);
         }
         finally
         {

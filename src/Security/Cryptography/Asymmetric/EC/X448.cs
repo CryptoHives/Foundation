@@ -10,15 +10,7 @@ using System;
 /// Implements the X448 Diffie-Hellman function per RFC 7748.
 /// </summary>
 /// <remarks>
-/// <para>
-/// X448 is an elliptic curve Diffie-Hellman (ECDH) function based on Curve448-Goldilocks
-/// (a Montgomery curve over GF(2⁴⁴⁸ − 2²²⁴ − 1)). It computes a shared secret from
-/// a private scalar and a peer's public u-coordinate.
-/// </para>
-/// <para>
-/// All operations use the Montgomery ladder for scalar multiplication
-/// with only the x-coordinate, following RFC 7748 section 5.
-/// </para>
+/// The result is all zero if u has a small order. Code that derives a secret must check this, see RFC 7748 section 6.
 /// </remarks>
 internal static class X448
 {
@@ -63,15 +55,9 @@ internal static class X448
 
         var field = new MontgomeryContext(pLimbs);
 
-        // Reduce u mod p
-        Span<ulong> uReduced = stackalloc ulong[N];
-        uLimbs.CopyTo(uReduced);
-        if (BigUInt.Compare(uReduced, pLimbs) >= 0)
-            BigUInt.Sub(uReduced, pLimbs, uReduced);
-
-        // Convert to Montgomery form
+        // This also reduces u if it is not less than p
         Span<ulong> uMont = stackalloc ulong[N];
-        field.ToMontgomery(uReduced, uMont);
+        field.ToMontgomery(uLimbs, uMont);
 
         Span<ulong> oneMont = stackalloc ulong[N];
         Span<ulong> oneNorm = stackalloc ulong[N];
@@ -79,7 +65,6 @@ internal static class X448
         oneNorm[0] = 1;
         field.ToMontgomery(oneNorm, oneMont);
 
-        // a24 = 39081 in Montgomery form
         Span<ulong> a24Norm = stackalloc ulong[N];
         a24Norm.Clear();
         a24Norm[0] = A24;

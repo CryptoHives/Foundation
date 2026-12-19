@@ -11,15 +11,7 @@ using System.Buffers.Binary;
 /// Implements the X25519 Diffie-Hellman function per RFC 7748.
 /// </summary>
 /// <remarks>
-/// <para>
-/// X25519 is an elliptic curve Diffie-Hellman (ECDH) function based on Curve25519
-/// (a Montgomery curve over GF(2²⁵⁵ − 19)). It computes a shared secret from
-/// a private scalar and a peer's public u-coordinate.
-/// </para>
-/// <para>
-/// All operations use the Montgomery ladder for scalar multiplication
-/// with only the x-coordinate, following RFC 7748 section 5.
-/// </para>
+/// The result is all zero if u has a small order. Code that derives a secret must check this, see RFC 7748 section 6.
 /// </remarks>
 internal static class X25519
 {
@@ -67,7 +59,7 @@ internal static class X25519
 
         var field = new MontgomeryContext(pLimbs);
 
-        // Convert to Montgomery form
+        // This also reduces u if it is not less than p
         Span<ulong> uMont = stackalloc ulong[n];
         field.ToMontgomery(uLimbs, uMont);
 
@@ -77,7 +69,6 @@ internal static class X25519
         oneNorm[0] = 1;
         field.ToMontgomery(oneNorm, oneMont);
 
-        // a24 = (A+2)/4 = 121666 in Montgomery form
         Span<ulong> a24Norm = stackalloc ulong[n];
         a24Norm.Clear();
         a24Norm[0] = A24;
@@ -202,10 +193,7 @@ internal static class X25519
             }
             else
             {
-                ulong val = 0;
-                for (int j = 0; j < remaining; j++)
-                    val |= (ulong)bytes[offset + j] << (j * 8);
-                limbs[i] = val;
+                limbs[i] = BinaryLoad.ReadUInt64LittleEndianPadded(bytes[offset..]);
             }
         }
     }
@@ -224,9 +212,7 @@ internal static class X25519
             }
             else
             {
-                ulong val = limbs[i];
-                for (int j = 0; j < remaining; j++)
-                    bytes[offset + j] = (byte)(val >> (j * 8));
+                BinaryStore.WriteUInt64LittleEndianTruncated(limbs[i], bytes[offset..]);
             }
         }
     }

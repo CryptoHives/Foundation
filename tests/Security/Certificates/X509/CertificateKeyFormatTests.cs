@@ -15,6 +15,7 @@ using System;
 using System.Formats.Asn1;
 using System.Linq;
 using System.Security.Cryptography;
+using EC = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
 using PbeEncryptionAlgorithm = CryptoHives.Foundation.Security.Cryptography.PbeEncryptionAlgorithm;
 
@@ -54,16 +55,41 @@ public class CertificateKeyFormatTests
         Assert.That(fromEncryptedPem.PublicKey, Is.EqualTo(key.Key.PublicKey));
     }
 
-    [Test]
-    public void MLKemRoundTrips()
+    [TestCase(CertificateKeyAlgorithm.MLKem)]
+    [TestCase(CertificateKeyAlgorithm.X25519)]
+    [TestCase(CertificateKeyAlgorithm.X448)]
+    public void KeysThatCannotSignRoundTrip(CertificateKeyAlgorithm algorithm)
     {
-        using Kem.MLKem mlKem = Kem.MLKem.GenerateKey(Kem.MLKemAlgorithm.MLKem512);
-        using CertificateKey key = CertificateKey.Create(mlKem);
+        using CertificateKey key = TestKey.CreateNonSigning(algorithm, out IDisposable owned);
+        using IDisposable source = owned;
+        byte[] encoded = key.ExportPkcs8PrivateKey();
 
-        using CertificateKey imported = CertificateKey.ImportPkcs8PrivateKey(key.ExportPkcs8PrivateKey());
+        using CertificateKey fromDer = CertificateKey.ImportPkcs8PrivateKey(encoded);
+        char[] pem = new char[key.GetPkcs8PrivateKeyPemSize()];
+        Assert.That(key.TryExportPkcs8PrivateKeyPem(pem, out _), Is.True);
+        using CertificateKey fromPem = CertificateKey.ImportFromPem(pem);
+        using CertificateKey fromEncryptedPem = CertificateKey.ImportFromEncryptedPem(
+            key.ExportEncryptedPkcs8PrivateKeyPem(Password, _pbeOptions), Password);
 
-        Assert.That(imported.PublicKey, Is.EqualTo(key.PublicKey));
-        Assert.That(imported.CanSign, Is.False);
+        foreach (CertificateKey imported in new[] { fromDer, fromPem, fromEncryptedPem })
+        {
+            Assert.That(imported.PublicKey.Algorithm, Is.EqualTo(algorithm));
+            Assert.That(imported.PublicKey, Is.EqualTo(key.PublicKey));
+            Assert.That(imported.ExportPkcs8PrivateKey(), Is.EqualTo(encoded));
+            Assert.That(imported.CanSign, Is.False);
+        }
+    }
+
+    [Test]
+    public void KeyAgreementKeyNeedsItsPrivatePart()
+    {
+        using EC.X25519DiffieHellman x25519 = EC.X25519DiffieHellman.ImportPublicKey(new byte[32]);
+        using EC.X448DiffieHellman x448 = EC.X448DiffieHellman.ImportPublicKey(new byte[56]);
+
+        Assert.Throws<ArgumentException>(() => CertificateKey.Create(x25519));
+        Assert.Throws<ArgumentException>(() => CertificateKey.Create(x448));
+        Assert.Throws<ArgumentNullException>(() => CertificateKey.Create((EC.X25519DiffieHellman)null!));
+        Assert.Throws<ArgumentNullException>(() => CertificateKey.Create((EC.X448DiffieHellman)null!));
     }
 
     [TestCase("RSA")]
@@ -190,10 +216,10 @@ public class CertificateKeyFormatTests
     public void UnsupportedKeysAreRejected()
     {
         using RSA shortRsa = TestKey.ImportRsa("RSA 1024");
-        byte[] x25519 = FromHex("302E020100300506032B656E04220420" + ToHex(new byte[32]));
+        byte[] unknown = FromHex("302E020100300506032B656D04220420" + ToHex(new byte[32]));
 
         Assert.Throws<CryptographicException>(() => CertificateKey.ImportPkcs8PrivateKey(WriteRsaKey(shortRsa.ExportParameters(true))));
-        Assert.Throws<CryptographicException>(() => CertificateKey.ImportPkcs8PrivateKey(x25519));
+        Assert.Throws<CryptographicException>(() => CertificateKey.ImportPkcs8PrivateKey(unknown));
     }
 
     [Test]

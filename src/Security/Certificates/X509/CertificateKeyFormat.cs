@@ -12,6 +12,8 @@ using CH = CryptoHives.Foundation.Security.Cryptography;
 using MLDsa = CryptoHives.Foundation.Security.Cryptography.Dsa.MLDsa;
 using MLKem = CryptoHives.Foundation.Security.Cryptography.Kem.MLKem;
 using SlhDsa = CryptoHives.Foundation.Security.Cryptography.Dsa.SlhDsa;
+using X25519DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC.X25519DiffieHellman;
+using X448DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC.X448DiffieHellman;
 
 /// <summary>
 /// Reads and writes the private keys of <see cref="CertificateKey"/> as PKCS#8 (RFC 5958).
@@ -22,6 +24,8 @@ internal static class CertificateKeyFormat
     private const string OidECPublicKey = "1.2.840.10045.2.1";
     private const string OidEd25519 = "1.3.101.112";
     private const string OidEd448 = "1.3.101.113";
+    private const string OidX25519 = "1.3.101.110";
+    private const string OidX448 = "1.3.101.111";
 
     private static readonly Asn1Tag _curveTag = X509DerEncoding.ContextTag(0, isConstructed: true);
     private static readonly Asn1Tag _publicKeyTag = X509DerEncoding.ContextTag(1, isConstructed: true);
@@ -49,6 +53,12 @@ internal static class CertificateKeyFormat
                 case OidEd448:
                     if (parameters.Length != 0) throw InvalidParameters();
                     return CertificateKey.CreateEd448(ReadOctets(content));
+                case OidX25519:
+                    var x25519 = X25519DiffieHellman.ImportPkcs8PrivateKey(source);
+                    return new KeyEstablishmentCertificateKey(x25519.ExportSubjectPublicKeyInfo(), x25519.ExportPkcs8PrivateKey, x25519);
+                case OidX448:
+                    var x448 = X448DiffieHellman.ImportPkcs8PrivateKey(source);
+                    return new KeyEstablishmentCertificateKey(x448.ExportSubjectPublicKeyInfo(), x448.ExportPkcs8PrivateKey, x448);
                 default:
                     return ReadPqc(source, oid);
             }
@@ -236,7 +246,11 @@ internal static class CertificateKeyFormat
         ReadOnlySpan<byte> content = ObjectIdentifier.FromString(oid).Content;
         if (PqcOids.GetMLDsa(content) is not null) return new MLDsaCertificateKey(MLDsa.ImportPkcs8PrivateKey(source), ownsKey: true);
         if (PqcOids.GetSlhDsa(content) is not null) return new SlhDsaCertificateKey(SlhDsa.ImportPkcs8PrivateKey(source), ownsKey: true);
-        if (PqcOids.GetMLKem(content) is not null) return new MLKemCertificateKey(MLKem.ImportPkcs8PrivateKey(source), ownsKey: true);
+        if (PqcOids.GetMLKem(content) is not null)
+        {
+            var mlKem = MLKem.ImportPkcs8PrivateKey(source);
+            return new KeyEstablishmentCertificateKey(mlKem.ExportSubjectPublicKeyInfo(), mlKem.ExportPkcs8PrivateKey, mlKem);
+        }
 
         throw new CryptographicException($"The private key algorithm {oid} is not supported.");
     }

@@ -142,5 +142,49 @@ public class X448Tests
             $"Mismatch!\nOurs: {BitConverter.ToString(ourPub).Replace("-", "")}\n" +
             $"BC:   {BitConverter.ToString(bcPub).Replace("-", "")}");
     }
-}
 
+    [Test]
+    public void IteratedTestThousandIterations()
+    {
+        byte[] k = new byte[56];
+        k[0] = 5;
+        byte[] u = (byte[])k.Clone();
+
+        for (int i = 0; i < 1000; i++)
+        {
+            byte[] result = new byte[56];
+            X448.ScalarMult(k, u, result);
+            u = k;
+            k = result;
+        }
+
+        Assert.That(k, Is.EqualTo(TestHelpers.FromHexString(
+            "aa3b4749d55b9daf1e5b00288826c467274ce3ebbdd5c17b975e09d4" +
+            "af6c67cf10d087202db88286e2b79fceea3ec353ef54faa26e219f38")));
+    }
+
+    [Test]
+    public void CoordinateIsReducedModuloThePrime()
+    {
+        byte[] scalar = new byte[56];
+        new Random(7).NextBytes(scalar);
+
+        // The prime plus 2 to 18, which is still within the encoding
+        for (int offset = 2; offset <= 18; offset++)
+        {
+            byte[] canonical = new byte[56];
+            canonical[0] = (byte)offset;
+            byte[] unreduced = TestHelpers.FromHexString(
+                "00000000000000000000000000000000000000000000000000000000" +
+                "ffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
+            unreduced[0] = (byte)(offset - 1);
+
+            byte[] expected = new byte[56];
+            byte[] result = new byte[56];
+            X448.ScalarMult(scalar, canonical, expected);
+            X448.ScalarMult(scalar, unreduced, result);
+
+            Assert.That(result, Is.EqualTo(expected), $"p + {offset}");
+        }
+    }
+}

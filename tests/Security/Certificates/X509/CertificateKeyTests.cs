@@ -19,7 +19,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using BcPublicKeyFactory = Org.BouncyCastle.Security.PublicKeyFactory;
 using Dsa = CryptoHives.Foundation.Security.Cryptography.Dsa;
-using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
 using X509Certificate = CryptoHives.Foundation.Security.Certificates.X509.X509Certificate;
 
 [TestFixture]
@@ -446,11 +445,13 @@ public class CertificateKeyTests
         Assert.That(async () => await bad.SignDataAsync(_data).ConfigureAwait(false), Throws.InstanceOf<CryptographicException>());
     }
 
-    [Test]
-    public void MLKemKeyCannotSign()
+    [TestCase(CertificateKeyAlgorithm.MLKem)]
+    [TestCase(CertificateKeyAlgorithm.X25519)]
+    [TestCase(CertificateKeyAlgorithm.X448)]
+    public void KeyEstablishmentKeyCannotSign(CertificateKeyAlgorithm algorithm)
     {
-        using Kem.MLKem mlKem = Kem.MLKem.GenerateKey(Kem.MLKemAlgorithm.MLKem512);
-        using CertificateKey key = CertificateKey.Create(mlKem);
+        using CertificateKey key = TestKey.CreateNonSigning(algorithm, out IDisposable owned);
+        using IDisposable source = owned;
 
         Assert.That(key.CanSign, Is.False);
         Assert.That(key.DefaultSignatureAlgorithm, Is.Null);

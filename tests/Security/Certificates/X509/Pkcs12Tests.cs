@@ -50,6 +50,27 @@ public class Pkcs12Tests
         Assert.Throws<ObjectDisposedException>(() => imported.Key.SignData(_seed));
     }
 
+    [TestCase(CertificateKeyAlgorithm.MLKem)]
+    [TestCase(CertificateKeyAlgorithm.X25519)]
+    [TestCase(CertificateKeyAlgorithm.X448)]
+    public void KeyThatCannotSignRoundTrips(CertificateKeyAlgorithm algorithm)
+    {
+        using var issuer = new TestKey("Ed448");
+        using CertificateKey key = TestKey.CreateNonSigning(algorithm, out IDisposable owned);
+        using IDisposable source = owned;
+        CertificateWithKey root = X509CertificateBuilder.ForSubject("CN=root").ValidFor(days: 2).AsAuthority().SelfSign(issuer.Key);
+        X509Certificate leaf = X509CertificateBuilder.ForSubject("CN=host").ValidFor(days: 1).WithKey(key.PublicKey).IssueFrom(root);
+
+        (CertificateWithKey imported, _) = Pkcs12.ImportWithKey(
+            Pkcs12.Export(leaf.WithKey(key), Password, [root.Certificate], Iterations), Password);
+
+        using (imported)
+        {
+            Assert.That(imported.Certificate.ExportDer(), Is.EqualTo(leaf.ExportDer()));
+            Assert.That(imported.Key.ExportPkcs8PrivateKey(), Is.EqualTo(key.ExportPkcs8PrivateKey()));
+        }
+    }
+
     [Test]
     public void KeyOfOtherCertificateIsRejected()
     {

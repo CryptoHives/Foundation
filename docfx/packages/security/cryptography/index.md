@@ -17,6 +17,7 @@ Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, and pos
 - **Broad coverage** — SHA-1/2/3, BLAKE2/3, KMAC, AES-GCM/CCM, ChaCha20-Poly1305, Ascon-AEAD128, and more
 - **AEAD support** — AES-GCM, AES-CCM, AES-GCM-SIV, ChaCha20-Poly1305, XChaCha20-Poly1305, Ascon-AEAD128, GCM/CCM over the regional block ciphers (SM4, ARIA, Camellia, SEED, Kuznyechik), and Kuznyechik-MGM and Magma-MGM
 - **Key management** — AES Key Wrap (RFC 3394) and AES Key Wrap with Padding (RFC 5649), with the key wrap API of the in-box `Aes` type
+- **Key agreement** — X25519 and X448 (RFC 7748) on every target framework, with the API of `X25519DiffieHellman` in .NET 11
 - **Post-quantum KEM** — ML-KEM-512/768/1024 (FIPS 203) on every target framework, mirroring the .NET 10 `MLKem` API
 - **Post-quantum signatures** — ML-DSA-44/65/87 (FIPS 204) and SLH-DSA (FIPS 205, all 12 parameter sets) on every target framework, mirroring the .NET 10 `MLDsa`/`SlhDsa` APIs — the complete NIST PQC trio
 - **Key formats** — PKCS#8, SubjectPublicKeyInfo and PEM import/export for ML-KEM, ML-DSA and SLH-DSA keys, including PBES2-encrypted PKCS#8, matching .NET 10 byte for byte
@@ -60,6 +61,12 @@ using CryptoHives.Foundation.Security.Cryptography.Cipher;
 using CryptoHives.Foundation.Security.Cryptography.Kdf;
 ```
 
+### Key Agreement
+
+```csharp
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+```
+
 ### Key Encapsulation Mechanisms
 
 ```csharp
@@ -74,7 +81,7 @@ using CryptoHives.Foundation.Security.Cryptography.Dsa;
 
 ### Key Formats, Password-Based Encryption and Helpers
 
-`PbeOptions`, `PbeEncryptionAlgorithm`, `Pbkdf2Prf` and `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) live in the root namespace. The key-format members themselves are on `MLKem`, `MLDsa` and `SlhDsa`.
+`PbeOptions`, `PbeEncryptionAlgorithm`, `Pbkdf2Prf` and `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) live in the root namespace. The key-format members themselves are on `MLKem`, `MLDsa`, `SlhDsa`, `X25519DiffieHellman` and `X448DiffieHellman`.
 
 ```csharp
 using CryptoHives.Foundation.Security.Cryptography;
@@ -139,6 +146,15 @@ using CryptoHives.Foundation.Security.Cryptography.Rng;
 | Concat KDF | NIST SP 800-56A/56C | [Details](kdf-algorithms.md#concat-kdf--one-step-sp-800-56a--sp-800-56c) |
 | PBKDF2 | RFC 8018 | [Details](kdf-algorithms.md#pbkdf2-password-based-kdf) |
 | BLAKE3 DeriveKey | BLAKE3 Spec | [Details](hash-algorithms.md#blake3) |
+
+### Key Agreement
+
+| Algorithm | Standard | Type |
+|-----------|----------|------|
+| X25519 | RFC 7748, RFC 8410 | `X25519DiffieHellman` |
+| X448 | RFC 7748, RFC 8410 | `X448DiffieHellman` |
+
+`DeriveRawSecretAgreement` throws `CryptographicException` if the shared secret is all zero, which an invalid public key causes. Use the shared secret only as input of a key derivation function such as [HKDF](kdf-algorithms.md#hkdf-hmac-based-extract-and-expand-kdf).
 
 ### Key Encapsulation Mechanisms (KEM)
 
@@ -431,6 +447,7 @@ Every implementation is verified against its official test vectors:
 - **NIST FIPS 204**: ML-DSA-44/65/87 (NIST ACVP vectors, BouncyCastle and .NET 10 interop)
 - **NIST FIPS 205**: SLH-DSA, all 12 parameter sets (NIST ACVP vectors, BouncyCastle and .NET 10 interop)
 - **NIST SP 800-38B**: AES-CMAC
+- **RFC 7748**: X25519 and X448 (RFC vectors, BouncyCastle and .NET 11 interop)
 - **NIST SP 800-38D**: AES-GCM
 - **NIST SP 800-108r1**: KBKDF Counter Mode
 - **NIST SP 800-56A/56C**: Concat KDF (One-Step)
@@ -496,6 +513,8 @@ Every implementation uses fixed-size internal buffers sized to its block size �
 | AES Key Wrap (KW/KWP) | Yes (all TFMs, managed + AES-NI) | KWP .NET 10+, KW .NET 11+ (OS-dependent) |
 | ChaCha20 stream cipher | Yes (managed + SSSE3/AVX2) | No |
 | HKDF | Yes (all TFMs, pluggable HMAC) | .NET Core 3.0+ only |
+| X25519 | Yes (all TFMs, fully managed) | .NET 11+ only (OS-dependent) |
+| X448 | Yes (all TFMs, fully managed) | No |
 | ML-KEM (FIPS 203) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
 | ML-DSA (FIPS 204) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
 | SLH-DSA (FIPS 205) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |

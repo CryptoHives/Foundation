@@ -158,6 +158,8 @@ public abstract class CertificateKey : IDisposable
     public static CertificateKey Create(MLDsa key);
     public static CertificateKey Create(SlhDsa key);
     public static CertificateKey Create(MLKem key);
+    public static CertificateKey Create(X25519DiffieHellman key);
+    public static CertificateKey Create(X448DiffieHellman key);
     public static CertificateKey CreateEd25519(ReadOnlySpan<byte> seed);
     public static CertificateKey CreateEd448(ReadOnlySpan<byte> seed);
     public static CertificateKey ImportPkcs8PrivateKey(ReadOnlySpan<byte> source);      // any algorithm above
@@ -279,6 +281,10 @@ Before managed private-key operations may be used, fix the following under `Cryp
 Review every other branch and table index that depends on a secret, in the X25519 and X448 code as well,
 and report the result. The JIT gives no guarantee of constant time, so the package documentation must say
 that the code is written to avoid secret-dependent branches and memory access, not that it is proven to.
+
+Result for X25519 and X448: no branch or table index depends on the private key or the shared secret. The ladder has a fixed
+length and swaps with masks, and the final inversion uses a public exponent. Scalars and ladder values are erased. The
+temporary values within `MontgomeryContext` stay on the stack for all curves and RSA.
 
 ### Signing
 
@@ -1281,8 +1287,9 @@ The last steps add what is still missing. They do not depend on each other, exce
 18. **Older PEM private keys:** read `RSA PRIVATE KEY` (RFC 8017 Appendix A.1.2) and `EC PRIVATE KEY` (RFC 5915 §4). Encrypted
     files with a `DEK-Info` header are rejected, as their key derivation is weak. New files always use PKCS#8.
 19. **X25519 and X448 keys:** the managed code exists, but is internal, and private keys cannot be stored.
-    - Public types in the Cryptography package generate a key, import and export it, and derive the shared secret. They follow
-      the shape of `MLKem`, with spans and without returning a secret as a `string`.
+    - Public types in the Cryptography package generate a key, import and export it, and derive the shared secret.
+      `X25519DiffieHellman` has the members of the .NET 11 type of this name, and `X448DiffieHellman` the same ones.
+      No secret is returned as a `string`.
     - Before the code is public, review it: constant time, rejecting an all-zero shared secret (RFC 7748 §6), erasing
       secrets, and the vectors of RFC 7748 §5.2 and §6.
     - `CertificateKey.Create` accepts them, with PKCS#8 (RFC 8410 §7), PEM and PFX. `CanSign` is false, as for ML-KEM.
