@@ -88,7 +88,7 @@ internal static class RsaPkcs1
         {
             actual = RsaCore.PublicOp(signature, key);
         }
-        catch
+        catch (ArgumentException)
         {
             return false;
         }

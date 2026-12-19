@@ -17,15 +17,16 @@ using CH = CryptoHives.Foundation.Security.Cryptography;
 /// </para>
 /// <para>
 /// The raw DER bytes and TBS certificate bytes are retained for
-/// signature verification via <see cref="X509CertificateValidator"/>.
+/// signature verification.
 /// </para>
 /// </remarks>
 public sealed class X509Certificate
 {
-    private readonly ObjectIdentifier _signatureAlgorithm;
+    private readonly SignedData _signedData;
     private readonly ObjectIdentifier _subjectPublicKeyAlgorithm;
     private string? _signatureAlgorithmOid;
     private string? _subjectPublicKeyAlgorithmOid;
+    private CertificatePublicKey? _publicKey;
 
     /// <summary>
     /// Gets the certificate version (1, 2, or 3).
@@ -40,7 +41,7 @@ public sealed class X509Certificate
     /// <summary>
     /// Gets the signature algorithm OID.
     /// </summary>
-    public string SignatureAlgorithmOid => _signatureAlgorithmOid ??= _signatureAlgorithm.ToString();
+    public string SignatureAlgorithmOid => _signatureAlgorithmOid ??= _signedData.Algorithm.ToString();
 
     /// <summary>
     /// Gets the certificate issuer name.
@@ -66,6 +67,13 @@ public sealed class X509Certificate
     /// Gets the raw DER-encoded SubjectPublicKeyInfo structure.
     /// </summary>
     public ReadOnlyMemory<byte> SubjectPublicKeyInfoDer { get; }
+
+    /// <summary>
+    /// Gets the public key.
+    /// </summary>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">The key is malformed.</exception>
+    /// <exception cref="NotSupportedException">The key algorithm, curve or size is not supported.</exception>
+    public CertificatePublicKey PublicKey => _publicKey ??= CertificatePublicKey.Decode(SubjectPublicKeyInfoDer);
 
     /// <summary>
     /// Gets the certificate extensions collection.
@@ -149,7 +157,7 @@ public sealed class X509Certificate
         SignatureValue = signedData.Signature;
         TbsCertificateDer = signedData.Content;
         RawDer = rawDer;
-        _signatureAlgorithm = signedData.Algorithm;
+        _signedData = signedData;
         _subjectPublicKeyAlgorithm = subjectPublicKeyAlgorithm;
     }
 
@@ -185,6 +193,49 @@ public sealed class X509Certificate
             string name => name,
         };
     }
+
+    /// <summary>
+    /// Pairs the certificate with its private key, which stays the caller's to dispose.
+    /// </summary>
+    /// <param name="key">The private key.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">The key does not belong to the certificate.</exception>
+    public CertificateWithKey WithKey(CertificateKey key) => new(this, key);
+
+    /// <summary>
+    /// Verifies the signature only, with the public key of another certificate.
+    /// </summary>
+    /// <param name="issuer">The certificate of the issuer.</param>
+    /// <returns><c>true</c> if the signature is valid. It does not mean that the certificate can be trusted.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="issuer"/> is <c>null</c>.</exception>
+    public bool VerifySignature(X509Certificate issuer)
+    {
+        if (issuer is null) throw new ArgumentNullException(nameof(issuer));
+        return _signedData.Verify(issuer.TryGetPublicKey());
+    }
+
+    /// <summary>
+    /// Verifies the signature only, with a public key.
+    /// </summary>
+    /// <param name="key">The public key of the issuer.</param>
+    /// <returns><c>true</c> if the signature is valid. It does not mean that the certificate can be trusted.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <c>null</c>.</exception>
+    public bool VerifySignature(CertificatePublicKey key)
+    {
+        if (key is null) throw new ArgumentNullException(nameof(key));
+        return _signedData.Verify(key);
+    }
+
+    /// <summary>
+    /// Verifies the signature only, with the public key of the certificate itself.
+    /// </summary>
+    /// <returns><c>true</c> if the signature is valid. It does not mean that the certificate can be trusted.</returns>
+    public bool VerifySelfSigned() => VerifySignature(this);
+
+    /// <summary>
+    /// Gets the public key, or <c>null</c> if it is malformed or not supported.
+    /// </summary>
+    internal CertificatePublicKey? TryGetPublicKey() => _publicKey ??= CertificatePublicKey.TryDecode(SubjectPublicKeyInfoDer);
 
     private static string MapSpkiOidToKeyType(string oid) => oid switch {
         "1.2.840.113549.1.1.1" => "RSA",

@@ -28,14 +28,61 @@ internal static class X509DerDecoding
     /// <param name="encoded">Receives the encoding of the whole structure.</param>
     /// <returns>The algorithm.</returns>
     /// <exception cref="AsnContentException">The data is malformed.</exception>
-    internal static ObjectIdentifier ReadAlgorithmIdentifier(this AsnReader reader, out ReadOnlyMemory<byte> encoded)
+    internal static ObjectIdentifier ReadAlgorithmIdentifier(this AsnReader reader, out ReadOnlyMemory<byte> encoded) =>
+        reader.ReadAlgorithmIdentifier(out encoded, out _);
+
+    /// <summary>
+    /// Reads an <c>AlgorithmIdentifier</c> with its parameters.
+    /// </summary>
+    /// <param name="reader">The reader.</param>
+    /// <param name="encoded">Receives the encoding of the whole structure.</param>
+    /// <param name="parameters">Receives the encoded parameters, or is empty if they are absent.</param>
+    /// <returns>The algorithm.</returns>
+    /// <exception cref="AsnContentException">The data is malformed.</exception>
+    internal static ObjectIdentifier ReadAlgorithmIdentifier(
+        this AsnReader reader, out ReadOnlyMemory<byte> encoded, out ReadOnlyMemory<byte> parameters)
     {
         encoded = reader.PeekEncodedValue();
         AsnReader sequence = reader.ReadSequence();
         ObjectIdentifier algorithm = ObjectIdentifier.Read(sequence);
-        if (sequence.HasData) sequence.ReadEncodedValue();
+        parameters = sequence.HasData ? sequence.ReadEncodedValue() : default;
         sequence.ThrowIfNotEmpty();
         return algorithm;
+    }
+
+    /// <summary>
+    /// Reads a DER-encoded ECDSA signature.
+    /// </summary>
+    /// <param name="signature">The signature.</param>
+    /// <param name="r">Receives r, padded to the length of the span.</param>
+    /// <param name="s">Receives s, padded to the length of the span.</param>
+    /// <returns><c>false</c> if the signature is malformed, or a value is negative or too long.</returns>
+    internal static bool TryReadECDsaSignature(ReadOnlySpan<byte> signature, Span<byte> r, Span<byte> s)
+    {
+        try
+        {
+            var reader = new AsnReader(signature.ToArray(), AsnEncodingRules.DER);
+            AsnReader sequence = reader.ReadSequence();
+            reader.ThrowIfNotEmpty();
+            ReadOnlySpan<byte> rValue = sequence.ReadUnsignedInteger().Span;
+            ReadOnlySpan<byte> sValue = sequence.ReadUnsignedInteger().Span;
+            sequence.ThrowIfNotEmpty();
+            return TryCopyPadded(rValue, r) && TryCopyPadded(sValue, s);
+        }
+        catch (AsnContentException)
+        {
+            return false;
+        }
+
+        static bool TryCopyPadded(ReadOnlySpan<byte> value, Span<byte> destination)
+        {
+            int padding = destination.Length - value.Length;
+            if (padding < 0) return false;
+
+            destination.Slice(0, padding).Fill(0);
+            value.CopyTo(destination.Slice(padding));
+            return true;
+        }
     }
 
     /// <summary>

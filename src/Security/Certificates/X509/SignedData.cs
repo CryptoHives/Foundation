@@ -5,6 +5,8 @@ namespace CryptoHives.Foundation.Security.Certificates.X509;
 
 using System;
 using System.Formats.Asn1;
+using System.Threading;
+using System.Threading.Tasks;
 
 /// <summary>
 /// The outer shape that certificates, CRLs and OCSP responses share: signed content, algorithm and signature.
@@ -53,5 +55,51 @@ internal readonly struct SignedData
     {
         if (!reader.ReadEncodedValue().Span.SequenceEqual(EncodedAlgorithm.Span))
             throw new AsnContentException("The signature algorithm differs from the one that is signed.");
+    }
+
+    /// <summary>
+    /// Verifies the signature.
+    /// </summary>
+    /// <param name="key">The public key of the signer, or <c>null</c> if it could not be read.</param>
+    /// <returns><c>false</c> also if the algorithm is not supported or does not fit the key.</returns>
+    public bool Verify(CertificatePublicKey? key) =>
+        key is { CanVerify: true }
+        && CertificateSignatureAlgorithm.TryDecode(EncodedAlgorithm) is { } algorithm
+        && key.VerifyData(Content.Span, Signature.Span, algorithm);
+
+    /// <summary>
+    /// Signs content and encodes the three fields as a SEQUENCE.
+    /// </summary>
+    /// <param name="content">The encoded content.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="algorithm">The algorithm, which the content may name as well.</param>
+    public static byte[] Sign(ReadOnlyMemory<byte> content, CertificateKey key, CertificateSignatureAlgorithm algorithm) =>
+        Encode(content, algorithm, key.SignData(content.Span, algorithm));
+
+    /// <summary>
+    /// Signs content asynchronously and encodes the three fields as a SEQUENCE.
+    /// </summary>
+    /// <param name="content">The encoded content.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="algorithm">The algorithm, which the content may name as well.</param>
+    /// <param name="cancellationToken">The token passed to the signer.</param>
+    public static async Task<byte[]> SignAsync(
+        ReadOnlyMemory<byte> content, CertificateKey key, CertificateSignatureAlgorithm algorithm, CancellationToken cancellationToken)
+    {
+        byte[] signature = await key.SignDataAsync(content, algorithm, cancellationToken).ConfigureAwait(false);
+        return Encode(content, algorithm, signature);
+    }
+
+    private static byte[] Encode(ReadOnlyMemory<byte> content, CertificateSignatureAlgorithm algorithm, byte[] signature)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            writer.WriteEncodedValue(content.Span);
+            writer.WriteEncodedValue(algorithm.EncodedAlgorithmIdentifier.Span);
+            writer.WriteBitString(signature);
+        }
+
+        return writer.Encode();
     }
 }

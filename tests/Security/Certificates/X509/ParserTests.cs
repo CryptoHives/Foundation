@@ -85,7 +85,7 @@ public class ParserTests
 
         Assert.That(certificate.SignatureAlgorithmOid, Is.EqualTo(OidUnknown));
         Assert.That(certificate.SubjectPublicKeyAlgorithmOid, Is.EqualTo(OidUnknown));
-        Assert.That(X509CertificateValidator.VerifySignature(certificate, certificate), Is.False);
+        Assert.That(certificate.VerifySignature(certificate), Is.False);
     }
 
     [Test]
@@ -131,7 +131,7 @@ public class ParserTests
             writer.PopSequence();
 
             X509Certificate changed = X509CertificateParser.ParseDer(writer.Encode());
-            return X509CertificateValidator.VerifySignature(changed, changed);
+            return changed.VerifySignature(changed);
         }
     }
 

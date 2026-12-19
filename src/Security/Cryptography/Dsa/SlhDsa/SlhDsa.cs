@@ -71,6 +71,8 @@ public sealed partial class SlhDsa : IDisposable
     /// </summary>
     public SlhDsaAlgorithm Algorithm { get; }
 
+    internal bool HasPrivateKey => _privateKey is not null;
+
     /// <summary>
     /// Generates a new SLH-DSA key pair.
     /// </summary>

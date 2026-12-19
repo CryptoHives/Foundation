@@ -46,11 +46,9 @@ public static class CsrParser
         var csrSeq = reader.ReadSequence();
         reader.ThrowIfNotEmpty();
 
-        // Capture raw CertificationRequestInfo bytes before parsing
-        ReadOnlyMemory<byte> criRaw = csrSeq.PeekEncodedValue();
-        byte[] certificationRequestInfoDer = criRaw.ToArray();
-
-        var criReader = csrSeq.ReadSequence();
+        SignedData signedData = SignedData.Read(csrSeq);
+        csrSeq.ThrowIfNotEmpty();
+        AsnReader criReader = new AsnReader(signedData.Content, AsnEncodingRules.DER).ReadSequence();
 
         // Version INTEGER
         int version = criReader.ReadVersion(maximum: 0);
@@ -103,24 +101,13 @@ public static class CsrParser
 
         criReader.ThrowIfNotEmpty();
 
-        // Outer: signatureAlgorithm
-        var sigAlgSeq = csrSeq.ReadSequence();
-        string sigAlgOid = sigAlgSeq.ReadObjectIdentifier();
-        while (sigAlgSeq.HasData) sigAlgSeq.ReadEncodedValue();
-
-        // Outer: signature BIT STRING
-        byte[] signatureValue = csrSeq.ReadBitString(out _);
-        csrSeq.ThrowIfNotEmpty();
-
         return new X509CertificateSigningRequest(
             version,
             subject,
             spkiDer,
             spkiAlgOid,
             extensions,
-            sigAlgOid,
-            signatureValue,
-            certificationRequestInfoDer,
+            signedData,
             rawDer);
     }
 

@@ -96,12 +96,12 @@ public sealed class RevokedCertificate
 /// </para>
 /// <para>
 /// The raw DER bytes and TBS CertList bytes are retained for
-/// signature verification via <see cref="X509CrlValidator"/>.
+/// signature verification.
 /// </para>
 /// </remarks>
 public sealed class X509Crl
 {
-    private readonly ObjectIdentifier _signatureAlgorithm;
+    private readonly SignedData _signedData;
     private string? _signatureAlgorithmOid;
 
     /// <summary>
@@ -137,7 +137,7 @@ public sealed class X509Crl
     /// <summary>
     /// Gets the signature algorithm OID.
     /// </summary>
-    public string SignatureAlgorithmOid => _signatureAlgorithmOid ??= _signatureAlgorithm.ToString();
+    public string SignatureAlgorithmOid => _signatureAlgorithmOid ??= _signedData.Algorithm.ToString();
 
     /// <summary>
     /// Gets the raw signature value bytes.
@@ -172,7 +172,7 @@ public sealed class X509Crl
         Extensions = extensions;
         SignatureValue = signedData.Signature;
         TbsCertListDer = signedData.Content;
-        _signatureAlgorithm = signedData.Algorithm;
+        _signedData = signedData;
         RawDer = rawDer;
     }
 
@@ -238,6 +238,30 @@ public sealed class X509Crl
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// Verifies the signature only, with the public key of another certificate.
+    /// </summary>
+    /// <param name="issuer">The certificate of the issuer.</param>
+    /// <returns><c>true</c> if the signature is valid. It does not mean that the CRL can be trusted.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="issuer"/> is <c>null</c>.</exception>
+    public bool VerifySignature(X509Certificate issuer)
+    {
+        if (issuer is null) throw new ArgumentNullException(nameof(issuer));
+        return _signedData.Verify(issuer.TryGetPublicKey());
+    }
+
+    /// <summary>
+    /// Verifies the signature only, with a public key.
+    /// </summary>
+    /// <param name="key">The public key of the issuer.</param>
+    /// <returns><c>true</c> if the signature is valid. It does not mean that the CRL can be trusted.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <c>null</c>.</exception>
+    public bool VerifySignature(CertificatePublicKey key)
+    {
+        if (key is null) throw new ArgumentNullException(nameof(key));
+        return _signedData.Verify(key);
     }
 
     private static bool SerialNumbersEqual(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)

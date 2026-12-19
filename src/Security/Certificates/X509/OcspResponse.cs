@@ -115,6 +115,9 @@ public sealed class OcspSingleResponse
 /// </remarks>
 public sealed class OcspResponse
 {
+    private readonly SignedData? _signedData;
+    private string? _signatureAlgorithmOid;
+
     private const string OidBasicOcspResponse = "1.3.6.1.5.5.7.48.1.1";
 
     /// <summary>
@@ -135,17 +138,17 @@ public sealed class OcspResponse
     /// <summary>
     /// Gets the signature algorithm OID, or <c>null</c> if the response is not successful.
     /// </summary>
-    public string? SignatureAlgorithmOid { get; }
+    public string? SignatureAlgorithmOid => _signatureAlgorithmOid ??= _signedData?.Algorithm.ToString();
 
     /// <summary>
     /// Gets the raw signature value bytes, or <c>null</c> if the response is not successful.
     /// </summary>
-    public ReadOnlyMemory<byte>? SignatureValue { get; }
+    public ReadOnlyMemory<byte>? SignatureValue => _signedData?.Signature;
 
     /// <summary>
     /// Gets the raw DER-encoded ResponseData for signature verification, or <c>null</c> if the response is not successful.
     /// </summary>
-    public ReadOnlyMemory<byte>? TbsResponseDataDer { get; }
+    public ReadOnlyMemory<byte>? TbsResponseDataDer => _signedData?.Content;
 
     /// <summary>
     /// Gets the optional certificates included in the response, or <c>null</c> if none are present.
@@ -156,17 +159,13 @@ public sealed class OcspResponse
         OcspResponseStatus responseStatus,
         IReadOnlyList<OcspSingleResponse>? responses,
         DateTimeOffset? producedAt,
-        string? signatureAlgorithmOid,
-        ReadOnlyMemory<byte>? signatureValue,
-        ReadOnlyMemory<byte>? tbsResponseDataDer,
+        SignedData? signedData,
         IReadOnlyList<X509Certificate>? responderCerts)
     {
         ResponseStatus = responseStatus;
         Responses = responses;
         ProducedAt = producedAt;
-        SignatureAlgorithmOid = signatureAlgorithmOid;
-        SignatureValue = signatureValue;
-        TbsResponseDataDer = tbsResponseDataDer;
+        _signedData = signedData;
         ResponderCerts = responderCerts;
     }
 
@@ -207,7 +206,7 @@ public sealed class OcspResponse
 
             outerSeq.ThrowIfNotEmpty();
 
-            return new OcspResponse(statusValue, null, null, null, null, null, null);
+            return new OcspResponse(statusValue, null, null, null, null);
         }
 
         // responseBytes [0] EXPLICIT ResponseBytes
@@ -272,12 +271,12 @@ public sealed class OcspResponse
     public bool VerifySignature(X509Certificate issuerCert, DateTimeOffset? time = null)
     {
         if (issuerCert is null) throw new ArgumentNullException(nameof(issuerCert));
-        if (TbsResponseDataDer is null || SignatureValue is null || SignatureAlgorithmOid is null)
+        if (_signedData is not { } signedData)
         {
             return false;
         }
 
-        if (VerifyWithPublicKey(issuerCert.SubjectPublicKeyInfoDer))
+        if (signedData.Verify(issuerCert.TryGetPublicKey()))
         {
             return true;
         }
@@ -288,7 +287,7 @@ public sealed class OcspResponse
             foreach (var cert in ResponderCerts)
             {
                 if (IsAuthorizedResponder(cert, issuerCert, checkTime) &&
-                    VerifyWithPublicKey(cert.SubjectPublicKeyInfoDer))
+                    signedData.Verify(cert.TryGetPublicKey()))
                 {
                     return true;
                 }
@@ -304,7 +303,7 @@ public sealed class OcspResponse
             && time <= cert.NotAfter
             && cert.Issuer.Equals(issuerCert.Subject)
             && HasResponderExtensions(cert.Extensions)
-            && X509CertificateValidator.VerifySignature(cert, issuerCert);
+            && cert.VerifySignature(issuerCert);
     }
 
     private static bool HasResponderExtensions(X509ExtensionCollection extensions)
@@ -375,9 +374,7 @@ public sealed class OcspResponse
             status,
             responses,
             producedAt,
-            signedData.Algorithm.ToString(),
-            signedData.Signature,
-            signedData.Content,
+            signedData,
             responderCerts);
     }
 
@@ -491,7 +488,4 @@ public sealed class OcspResponse
 
         return new OcspSingleResponse(certId, status, thisUpdate, nextUpdate, revocationTime, revocationReason);
     }
-
-    private bool VerifyWithPublicKey(ReadOnlyMemory<byte> spkiDer) =>
-        SignatureVerifier.Verify(TbsResponseDataDer!.Value.Span, SignatureValue!.Value.Span, SignatureAlgorithmOid!, spkiDer.Span);
 }

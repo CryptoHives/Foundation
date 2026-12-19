@@ -42,13 +42,13 @@ public class CrlTests
         Assert.That(crl.NextUpdate, Is.Not.Null);
         Assert.That(crl.RevokedCertificates, Has.Count.EqualTo(1));
         Assert.That(crl.RevokedCertificates[0].Reason, Is.EqualTo(CrlReason.KeyCompromise));
-        Assert.That(X509CrlValidator.VerifySignature(crl, caCert), Is.True);
+        Assert.That(crl.VerifySignature(caCert), Is.True);
 
         // DER round-trip
         var parsed = X509CrlParser.ParseDer(crl.ExportDer());
         Assert.That(parsed.Version, Is.EqualTo(2));
         Assert.That(parsed.RevokedCertificates, Has.Count.EqualTo(1));
-        Assert.That(X509CrlValidator.VerifySignature(parsed, caCert), Is.True);
+        Assert.That(parsed.VerifySignature(caCert), Is.True);
     }
 
     // ========================================================================
@@ -88,7 +88,7 @@ public class CrlTests
 
         Assert.That(crl.Version, Is.EqualTo(2));
         Assert.That(crl.RevokedCertificates, Has.Count.EqualTo(1));
-        Assert.That(X509CrlValidator.VerifySignature(crl, caCert), Is.True);
+        Assert.That(crl.VerifySignature(caCert), Is.True);
     }
 
     // ========================================================================
@@ -125,7 +125,7 @@ public class CrlTests
         Assert.That(crl.Version, Is.EqualTo(2));
         Assert.That(crl.NextUpdate, Is.Null);
         Assert.That(crl.RevokedCertificates, Has.Count.EqualTo(1));
-        Assert.That(X509CrlValidator.VerifySignature(crl, caCert), Is.True);
+        Assert.That(crl.VerifySignature(caCert), Is.True);
     }
 
     // ========================================================================
@@ -220,7 +220,7 @@ public class CrlTests
         var parsed = X509CrlParser.ParsePem(pem);
         Assert.That(parsed.Version, Is.EqualTo(2));
         Assert.That(parsed.RevokedCertificates, Has.Count.EqualTo(1));
-        Assert.That(X509CrlValidator.VerifySignature(parsed, caCert), Is.True);
+        Assert.That(parsed.VerifySignature(caCert), Is.True);
     }
 
     // ========================================================================
@@ -245,7 +245,7 @@ public class CrlTests
         Assert.That(crl.Version, Is.EqualTo(2));
         Assert.That(crl.RevokedCertificates, Has.Count.EqualTo(0));
         Assert.That(crl.IsRevoked([0x01]), Is.False);
-        Assert.That(X509CrlValidator.VerifySignature(crl, caCert), Is.True);
+        Assert.That(crl.VerifySignature(caCert), Is.True);
     }
 
     // ========================================================================

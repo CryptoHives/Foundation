@@ -39,24 +39,6 @@ internal static class SignatureAlgorithm
     };
 
     /// <summary>
-    /// Gets the hash algorithm name for a signature algorithm OID.
-    /// </summary>
-    /// <param name="oid">The algorithm OID.</param>
-    /// <returns>The hash algorithm name, or <c>null</c> for algorithms that don't use a separate hash (Ed25519/Ed448).</returns>
-    internal static string? GetHashAlgorithm(string oid) => oid switch {
-        OidSha1WithRsa => "SHA1",
-        OidSha256WithRsa => "SHA256",
-        OidSha384WithRsa => "SHA384",
-        OidSha512WithRsa => "SHA512",
-        OidRsaPss => "SHA256",
-        OidEcdsaWithSha256 => "SHA256",
-        OidEcdsaWithSha384 => "SHA384",
-        OidEcdsaWithSha512 => "SHA512",
-        OidEd25519 or OidEd448 => null,
-        _ => null,
-    };
-
-    /// <summary>
     /// Gets the key algorithm type for a signature algorithm OID.
     /// </summary>
     /// <param name="oid">The algorithm OID.</param>

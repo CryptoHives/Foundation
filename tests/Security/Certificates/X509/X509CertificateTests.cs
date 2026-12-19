@@ -99,7 +99,7 @@ public class X509CertificateTests
             .AddKeyUsage(KeyUsage.KeyCertSign | KeyUsage.CrlSign)
             .BuildSelfSigned(rsaKey, "SHA256");
 
-        bool valid = X509CertificateValidator.VerifySelfSigned(cert);
+        bool valid = cert.VerifySelfSigned();
         Assert.That(valid, Is.True);
     }
 
@@ -120,7 +120,7 @@ public class X509CertificateTests
             .AddBasicConstraints(false)
             .BuildSelfSigned(ecPriv, "nistP256", "SHA256");
 
-        bool valid = X509CertificateValidator.VerifySelfSigned(cert);
+        bool valid = cert.VerifySelfSigned();
         Assert.That(valid, Is.True);
     }
 
@@ -271,7 +271,7 @@ public class X509CertificateTests
         Assert.That(cert.IsSelfSigned, Is.True);
         Assert.That(cert.IsValid, Is.True);
         Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("RSA"));
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     // ========================================================================
@@ -298,7 +298,7 @@ public class X509CertificateTests
         Assert.That(cert.IsSelfSigned, Is.True);
         Assert.That(cert.IsValid, Is.True);
         Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("ECDSA"));
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     // ========================================================================
@@ -322,7 +322,7 @@ public class X509CertificateTests
         Assert.That(cert.IsSelfSigned, Is.True);
         Assert.That(cert.IsValid, Is.True);
         Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("Ed25519"));
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     // ========================================================================
@@ -346,7 +346,7 @@ public class X509CertificateTests
         Assert.That(cert.IsSelfSigned, Is.True);
         Assert.That(cert.IsValid, Is.True);
         Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("Ed448"));
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     // ========================================================================
@@ -375,7 +375,7 @@ public class X509CertificateTests
             .BuildSelfSignedEd25519(seed);
 
         Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("Ed25519"));
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     [Test]
@@ -400,7 +400,7 @@ public class X509CertificateTests
             .BuildSelfSignedEd448(seed);
 
         Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("Ed448"));
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     // ========================================================================
@@ -487,7 +487,7 @@ public class X509CertificateTests
         var (isCA, _) = ExtensionParsers.BasicConstraints.Parse(bcExt!.Value);
         Assert.That(isCA, Is.True);
 
-        bool sigValid = X509CertificateValidator.VerifySelfSigned(cert);
+        bool sigValid = cert.VerifySelfSigned();
         Assert.That(sigValid, Is.True);
     }
 
@@ -634,7 +634,7 @@ public class X509CertificateTests
             caCertManual.Extensions.GetExtension(X509ExtensionCollection.OidSubjectKeyIdentifier)!.Value);
 
         Assert.That(caCertManual.IsSelfSigned, Is.True);
-        Assert.That(X509CertificateValidator.VerifySelfSigned(caCertManual), Is.True);
+        Assert.That(caCertManual.VerifySelfSigned(), Is.True);
 
         // Build leaf — fresh key export to avoid zeroed arrays
         var p2 = rsa.ExportParameters(true);
@@ -662,7 +662,7 @@ public class X509CertificateTests
         Assert.That(leafCert.Subject.ToString(), Does.Contain("CN=leaf.example.com"));
         Assert.That(leafCert.Issuer.ToString(), Does.Contain("CN=Test CA"));
 
-        Assert.That(X509CertificateValidator.VerifySignature(leafCert, caCertManual), Is.True);
+        Assert.That(leafCert.VerifySignature(caCertManual), Is.True);
 
         var leafAki = ExtensionParsers.AuthorityKeyIdentifier.Parse(
             leafCert.Extensions.GetExtension(X509ExtensionCollection.OidAuthorityKeyIdentifier)!.Value);
@@ -715,7 +715,7 @@ public class X509CertificateTests
             .BuildSignedEcDsa(caD, "nistP256", caName);
 
         Assert.That(leafCert.IsSelfSigned, Is.False);
-        Assert.That(X509CertificateValidator.VerifySignature(leafCert, caCert), Is.True);
+        Assert.That(leafCert.VerifySignature(caCert), Is.True);
     }
 
     // ========================================================================

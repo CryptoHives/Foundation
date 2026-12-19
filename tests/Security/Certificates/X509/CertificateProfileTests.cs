@@ -50,7 +50,7 @@ public class CertificateProfileTests
         Assert.That(flags.HasFlag(KeyUsage.DigitalSignature), Is.True);
         Assert.That(flags.HasFlag(KeyUsage.KeyEncipherment), Is.True);
 
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     [Test]
@@ -62,7 +62,7 @@ public class CertificateProfileTests
             .BuildSelfSigned();
 
         Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("ECDSA"));
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
 
         var eku = cert.Extensions.GetExtension(X509ExtensionCollection.OidExtendedKeyUsage);
         var ekuOids = ExtensionParsers.ExtendedKeyUsage.Parse(eku!.Value);
@@ -91,7 +91,7 @@ public class CertificateProfileTests
         Assert.That(flags.HasFlag(KeyUsage.DigitalSignature), Is.True);
         Assert.That(flags.HasFlag(KeyUsage.KeyEncipherment), Is.False);
 
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     [Test]
@@ -101,7 +101,7 @@ public class CertificateProfileTests
             .BuildSelfSigned();
 
         Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("ECDSA"));
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     // ========================================================================
@@ -128,7 +128,7 @@ public class CertificateProfileTests
         var ski = cert.Extensions.GetExtension(X509ExtensionCollection.OidSubjectKeyIdentifier);
         Assert.That(ski, Is.Not.Null);
 
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     [Test]
@@ -142,7 +142,7 @@ public class CertificateProfileTests
         var bc = cert.Extensions.GetExtension(X509ExtensionCollection.OidBasicConstraints);
         var (isCA, _) = ExtensionParsers.BasicConstraints.Parse(bc!.Value);
         Assert.That(isCA, Is.True);
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     // ========================================================================
@@ -179,7 +179,7 @@ public class CertificateProfileTests
         Assert.That(flags.HasFlag(KeyUsage.NonRepudiation), Is.True);
         Assert.That(flags.HasFlag(KeyUsage.DataEncipherment), Is.True);
 
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     [Test]
@@ -192,7 +192,7 @@ public class CertificateProfileTests
             .BuildSelfSigned();
 
         Assert.That(cert.GetPublicKeyAlgorithm(), Is.EqualTo("ECDSA"));
-        Assert.That(X509CertificateValidator.VerifySelfSigned(cert), Is.True);
+        Assert.That(cert.VerifySelfSigned(), Is.True);
     }
 
     // ========================================================================

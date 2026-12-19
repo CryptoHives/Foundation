@@ -30,10 +30,7 @@ internal static class RsaPss
         RsaKeyParameters key,
         int saltLength = -1)
     {
-        int k = key.Modulus.Length;
-        int emBits = (k * 8) - 1; // modBits - 1
-        int emLen = (emBits + 7) / 8;
-
+        int emBits = GetBitLength(key.Modulus) - 1;
         int hLen = GetHashLength(hashAlgorithm);
         if (saltLength < 0) saltLength = hLen;
 
@@ -60,7 +57,7 @@ internal static class RsaPss
         int k = key.Modulus.Length;
         if (signature.Length != k) return false;
 
-        int emBits = (k * 8) - 1;
+        int emBits = GetBitLength(key.Modulus) - 1;
         int hLen = GetHashLength(hashAlgorithm);
         if (saltLength < 0) saltLength = hLen;
 
@@ -69,9 +66,16 @@ internal static class RsaPss
         {
             em = RsaCore.PublicOp(signature, key);
         }
-        catch
+        catch (ArgumentException)
         {
             return false;
+        }
+
+        // The encoded message is one byte shorter than the modulus if the modulus has 8m + 1 bits.
+        if (emBits % 8 == 0)
+        {
+            if (em[0] != 0) return false;
+            em = em.AsSpan(1).ToArray();
         }
 
         return PssVerify(hash, em, emBits, hashAlgorithm, saltLength);
@@ -80,6 +84,21 @@ internal static class RsaPss
     /// <summary>
     /// EMSA-PSS-ENCODE (RFC 8017 §9.1.1).
     /// </summary>
+    /// <summary>
+    /// Returns the number of bits of a big-endian value.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    internal static int GetBitLength(ReadOnlySpan<byte> value)
+    {
+        int i = 0;
+        while (i < value.Length && value[i] == 0) i++;
+        if (i == value.Length) return 0;
+
+        int bits = (value.Length - i) * 8;
+        for (int mask = 0x80; (value[i] & mask) == 0; mask >>= 1) bits--;
+        return bits;
+    }
+
     private static byte[] PssEncode(
         ReadOnlySpan<byte> mHash,
         int emBits,

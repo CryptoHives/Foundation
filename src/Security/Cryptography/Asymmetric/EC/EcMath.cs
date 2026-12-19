@@ -384,6 +384,30 @@ internal sealed class EcMath
     }
 
     /// <summary>
+    /// Computes the public key Q = d·G.
+    /// </summary>
+    /// <param name="curve">The elliptic curve.</param>
+    /// <param name="privateKey">The private key d (big-endian), padded to the field size.</param>
+    /// <param name="publicKeyX">Receives the X coordinate, padded to the field size.</param>
+    /// <param name="publicKeyY">Receives the Y coordinate, padded to the field size.</param>
+    /// <returns><c>false</c> if the private key is not in [1, n-1].</returns>
+    public static bool TryDerivePublicKey(
+        WeierstrassCurve curve, ReadOnlySpan<byte> privateKey, Span<byte> publicKeyX, Span<byte> publicKeyY)
+    {
+        int n = curve.LimbCount;
+        Span<ulong> order = stackalloc ulong[n];
+        BigUInt.FromBigEndianBytes(curve.N, order);
+
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[n]);
+        Span<ulong> scalar = secrets.Take(n);
+        BigUInt.FromBigEndianBytes(privateKey, scalar);
+        if (BigUInt.IsZero(scalar) || BigUInt.Compare(scalar, order) >= 0) return false;
+
+        new EcMath(curve).ScalarMulBase(scalar, publicKeyX, publicKeyY);
+        return true;
+    }
+
+    /// <summary>
     /// Derives the ECDH shared secret, the X coordinate of d·Q.
     /// </summary>
     /// <param name="curve">The elliptic curve.</param>

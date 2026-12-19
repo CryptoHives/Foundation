@@ -254,6 +254,6 @@ public class CsrTests
         Assert.That(leafCert.IsSelfSigned, Is.False);
         Assert.That(leafCert.Subject.ToString(), Does.Contain("CN=issued.example.com"));
         Assert.That(leafCert.Issuer.ToString(), Does.Contain("CN=Test CA"));
-        Assert.That(X509CertificateValidator.VerifySignature(leafCert, caCert), Is.True);
+        Assert.That(leafCert.VerifySignature(caCert), Is.True);
     }
 }

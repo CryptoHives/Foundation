@@ -99,6 +99,7 @@ public enum CertificateKeyAlgorithm { Rsa, ECDsa, Ed25519, Ed448, X25519, X448, 
 public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignatureAlgorithm>
 {
     public static CertificateSignatureAlgorithm RsaPkcs1Sha256 { get; }   // also Sha384, Sha512
+    public static CertificateSignatureAlgorithm RsaPkcs1Sha1 { get; }     // only with CreateLegacy
     public static CertificateSignatureAlgorithm RsaPssSha256 { get; }     // also Sha384, Sha512
     public static CertificateSignatureAlgorithm ECDsaSha256 { get; }      // also Sha384, Sha512
     public static CertificateSignatureAlgorithm Ed25519 { get; }
@@ -142,6 +143,7 @@ public abstract class CertificateKey : IDisposable
     protected CertificateKey(CertificatePublicKey publicKey);
 
     public static CertificateKey Create(RSA key);
+    [Obsolete] public static CertificateKey CreateLegacy(RSA key);      // from 1024 bits, SHA-1 possible
     public static CertificateKey Create(ECDsa key);
     public static CertificateKey CreateECDsa(string curveName, ReadOnlySpan<byte> privateKey);
     public static CertificateKey Create(MLDsa key);
@@ -271,8 +273,12 @@ that the code is written to avoid secret-dependent branches and memory access, n
 
 - An algorithm that does not fit the key throws `ArgumentException` before signing. A key that
   cannot sign throws `InvalidOperationException`.
-- RSA keys below 2048 bits are rejected for signing. SHA-1 is never used for signing; verifying it
-  works, and whether it is acceptable is a policy for chain validation.
+- RSA keys below 2048 bits are rejected for signing, and SHA-1 is not used for it. The one exception is
+  `CertificateKey.CreateLegacy(RSA)`, for old devices such as those that only support the OPC UA policies
+  Basic128Rsa15 and Basic256. It accepts keys from 1024 bits, and `RsaPkcs1Sha1` only signs with such a key.
+  It is marked `[Obsolete]`, so each use gives a compiler warning, and SHA-256 stays its default. There is no
+  legacy option for ECDSA, PSS or external keys.
+- Verifying SHA-1 works; whether it is acceptable is a policy for chain validation.
 - Managed ECDSA returns `r || s`; convert it to DER. The ML-DSA and SLH-DSA signature is the raw
   signature as the BIT STRING content.
 - `ECDsa.ExportParameters` does not exist on net462. There `Create(ECDsa)` throws
@@ -368,8 +374,8 @@ synchronous callback.
 RSASSA-PSS: write the hash, MGF1 with the same hash, and a salt length equal to the hash length;
 omit the trailer. Verification uses the hash and salt length **from the parameters**, requires MGF1
 with the same hash, and rejects a trailer other than 1. RFC 4055 §2.1 lets readers see either NULL
-or absent parameters in the nested hash identifiers, so accept both. Which form to write is an open
-question (section 14).
+or absent parameters in the nested hash identifiers, so accept both. Write
+them without parameters, as §2.1 prefers and the platform does.
 
 ### Verification
 
@@ -958,9 +964,6 @@ For the user to decide. Work can start with the proposed answer.
 To check in the source documents, as they were not verified while writing this spec:
 
 - RFC 5480 for the EC key parameters, and RFC 7093 for the key identifier method.
-- NULL or absent parameters in the hash identifiers inside RSASSA-PSS parameters when **writing**.
-  RFC 4055 §2.1 says the correct form is to omit them; its ASN.1 module and other implementations may
-  differ. Compare with the bytes the platform writes.
 - RFC 3280 for the private key usage period.
 - The TLS Baseline Requirements: the definition of a short-lived certificate (reported as at most 7 days
   since 2026-03-15), how validity is counted, the serial number rule and the extension table in §7.1.2.

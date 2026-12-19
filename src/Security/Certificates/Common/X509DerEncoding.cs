@@ -13,6 +13,31 @@ using System.Security.Cryptography;
 /// </summary>
 internal static class X509DerEncoding
 {
+    /// <summary>The encoding of NULL.</summary>
+    internal static ReadOnlySpan<byte> Null => [0x05, 0x00];
+
+    /// <summary>
+    /// Encodes an <c>AlgorithmIdentifier</c>.
+    /// </summary>
+    /// <param name="oid">The DER content bytes of the OID.</param>
+    /// <param name="parameters">The encoded parameters, or empty to omit them.</param>
+    internal static byte[] EncodeAlgorithmIdentifier(ReadOnlySpan<byte> oid, ReadOnlySpan<byte> parameters)
+    {
+        byte[] encodedOid = new byte[2 + oid.Length];
+        encodedOid[0] = (byte)UniversalTagNumber.ObjectIdentifier;
+        encodedOid[1] = (byte)oid.Length;
+        oid.CopyTo(encodedOid.AsSpan(2));
+
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            writer.WriteEncodedValue(encodedOid);
+            if (!parameters.IsEmpty) writer.WriteEncodedValue(parameters);
+        }
+
+        return writer.Encode();
+    }
+
     /// <summary>
     /// Writes an X.509 time value as UTCTime (&lt;2050) or GeneralizedTime (&gt;=2050).
     /// </summary>

@@ -100,7 +100,7 @@ public static class X509ChainValidator
             // Signature verification.
             if (i < chain.Count - 1)
             {
-                if (!X509CertificateValidator.VerifySignature(chain[i], chain[i + 1]))
+                if (!chain[i].VerifySignature(chain[i + 1]))
                 {
                     status |= ChainValidationStatus.InvalidSignature;
                     errors.Add($"Certificate '{cert.Subject}' has an invalid signature.");
@@ -108,7 +108,7 @@ public static class X509ChainValidator
             }
             else if (cert.IsSelfSigned)
             {
-                if (!X509CertificateValidator.VerifySelfSigned(cert))
+                if (!cert.VerifySelfSigned())
                 {
                     status |= ChainValidationStatus.InvalidSignature;
                     errors.Add($"Self-signed certificate '{cert.Subject}' has an invalid signature.");
