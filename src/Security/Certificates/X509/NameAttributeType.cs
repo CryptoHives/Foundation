@@ -24,6 +24,14 @@ internal sealed class NameAttributeType
         new("UID", X509Name.OidUid, KnownOids.UserId),
         new("E", X509Name.OidE, KnownOids.EmailAddress, UniversalTagNumber.IA5String),
         new("SERIALNUMBER", X509Name.OidSerialNumber, KnownOids.SerialNumber, UniversalTagNumber.PrintableString),
+        new("SN", X509Name.OidSurname, KnownOids.Surname),
+        new("businessCategory", X509Name.OidBusinessCategory, KnownOids.BusinessCategory),
+        new("givenName", X509Name.OidGivenName, KnownOids.GivenName),
+        new("pseudonym", X509Name.OidPseudonym, KnownOids.Pseudonym),
+        new("organizationIdentifier", X509Name.OidOrganizationIdentifier, KnownOids.OrganizationIdentifier),
+        new("jurisdictionL", X509Name.OidJurisdictionLocality, KnownOids.JurisdictionLocality),
+        new("jurisdictionST", X509Name.OidJurisdictionStateOrProvince, KnownOids.JurisdictionStateOrProvince),
+        new("jurisdictionC", X509Name.OidJurisdictionCountry, KnownOids.JurisdictionCountry, UniversalTagNumber.PrintableString),
     ];
 
     private readonly byte[] _content;

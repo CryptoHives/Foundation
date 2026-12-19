@@ -15,6 +15,51 @@ public sealed class X509PolicyInformation
     /// <summary>OID of the policy that stands for any policy.</summary>
     public const string OidAnyPolicy = "2.5.29.32.0";
 
+    /// <summary>OID of the CA/Browser Forum for a TLS certificate with a validated domain.</summary>
+    public const string OidDomainValidated = "2.23.140.1.2.1";
+
+    /// <summary>OID of the CA/Browser Forum for a TLS certificate with a validated organization.</summary>
+    public const string OidOrganizationValidated = "2.23.140.1.2.2";
+
+    /// <summary>OID of the CA/Browser Forum for a TLS certificate with a validated person.</summary>
+    public const string OidIndividualValidated = "2.23.140.1.2.3";
+
+    /// <summary>OID of the CA/Browser Forum for a TLS certificate with extended validation.</summary>
+    public const string OidExtendedValidation = "2.23.140.1.1";
+
+    /// <summary>OID of the CA/Browser Forum for a code signing certificate.</summary>
+    public const string OidCodeSigning = "2.23.140.1.4.1";
+
+    /// <summary>OID of the CA/Browser Forum for a code signing certificate with extended validation.</summary>
+    public const string OidExtendedValidationCodeSigning = "2.23.140.1.3";
+
+    /// <summary>OID of the CA/Browser Forum for the certificate of a time stamping authority.</summary>
+    public const string OidTimeStamping = "2.23.140.1.4.2";
+
+    /// <summary>OID of the CA/Browser Forum for an e-mail certificate with a validated mailbox, multipurpose profile.</summary>
+    public const string OidEmailMailboxValidatedMultipurpose = "2.23.140.1.5.1.2";
+
+    /// <summary>OID of the CA/Browser Forum for an e-mail certificate with a validated mailbox, strict profile.</summary>
+    public const string OidEmailMailboxValidatedStrict = "2.23.140.1.5.1.3";
+
+    /// <summary>OID of the CA/Browser Forum for an e-mail certificate with a validated organization, multipurpose profile.</summary>
+    public const string OidEmailOrganizationValidatedMultipurpose = "2.23.140.1.5.2.2";
+
+    /// <summary>OID of the CA/Browser Forum for an e-mail certificate with a validated organization, strict profile.</summary>
+    public const string OidEmailOrganizationValidatedStrict = "2.23.140.1.5.2.3";
+
+    /// <summary>OID of the CA/Browser Forum for an e-mail certificate with a validated person in a validated organization, multipurpose profile.</summary>
+    public const string OidEmailSponsorValidatedMultipurpose = "2.23.140.1.5.3.2";
+
+    /// <summary>OID of the CA/Browser Forum for an e-mail certificate with a validated person in a validated organization, strict profile.</summary>
+    public const string OidEmailSponsorValidatedStrict = "2.23.140.1.5.3.3";
+
+    /// <summary>OID of the CA/Browser Forum for an e-mail certificate with a validated person, multipurpose profile.</summary>
+    public const string OidEmailIndividualValidatedMultipurpose = "2.23.140.1.5.4.2";
+
+    /// <summary>OID of the CA/Browser Forum for an e-mail certificate with a validated person, strict profile.</summary>
+    public const string OidEmailIndividualValidatedStrict = "2.23.140.1.5.4.3";
+
     /// <summary>
     /// Creates a policy.
     /// </summary>

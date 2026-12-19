@@ -124,6 +124,87 @@ public class CertificateProfileTests
     }
 
     [Test]
+    public void CodeSigner()
+    {
+        using var key = new TestKey("P-256");
+        X509Certificate certificate = Subject("CN=Publisher").AsCodeSigner()
+            .WithExtension(new X509CertificatePoliciesExtension([new X509PolicyInformation(X509PolicyInformation.OidCodeSigning)]))
+            .SelfSign(key.Key).Certificate;
+
+        AssertUsage(certificate, X509KeyUsageFlags.DigitalSignature, X509EnhancedKeyUsageExtension.OidCodeSigning);
+        Assert.That(certificate.Extensions.Get<X509CertificatePoliciesExtension>()!.Policies[0].Oid, Is.EqualTo("2.23.140.1.4.1"));
+    }
+
+    [Test]
+    public void TimestampAuthority()
+    {
+        using var key = new TestKey("RSA");
+        X509Certificate certificate = Subject("CN=TSA").AsTimestampAuthority().SelfSign(key.Key).Certificate;
+
+        AssertUsage(certificate, X509KeyUsageFlags.DigitalSignature, X509EnhancedKeyUsageExtension.OidTimeStamping);
+        Assert.That(certificate.Extensions.Get<X509EnhancedKeyUsageExtension>()!.Critical, Is.True);
+        Assert.DoesNotThrow(() => Org.BouncyCastle.Tsp.TspUtil.ValidateCertificate(
+            new Org.BouncyCastle.X509.X509CertificateParser().ReadCertificate(certificate.ExportDer())));
+    }
+
+    [TestCase("RSA", X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment)]
+    [TestCase("P-256", X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyAgreement)]
+    [TestCase("Ed25519", X509KeyUsageFlags.DigitalSignature)]
+    [TestCase("ML-DSA", X509KeyUsageFlags.DigitalSignature)]
+    public void Email(string keyName, X509KeyUsageFlags usage)
+    {
+        using var key = new TestKey(keyName);
+        X509Certificate certificate = Subject("").AsEmail("a@example.com", "b@example.com").SelfSign(key.Key).Certificate;
+
+        AssertUsage(certificate, usage, X509EnhancedKeyUsageExtension.OidEmailProtection);
+        Assert.That(
+            certificate.Extensions.Get<X509SubjectAlternativeNameExtension>()!.Names,
+            Is.EqualTo(new[] { X509GeneralName.FromEmail("a@example.com"), X509GeneralName.FromEmail("b@example.com") }));
+    }
+
+    [Test]
+    public void SpiffeWorkload()
+    {
+        const string id = "spiffe://example.com/ns/Prod/api_1";
+        using var key = new TestKey("P-256");
+        X509Certificate certificate = Subject("").AsSpiffeWorkload(id).WithDnsName("api.example.com").SelfSign(key.Key).Certificate;
+
+        AssertUsage(
+            certificate,
+            X509KeyUsageFlags.DigitalSignature,
+            X509EnhancedKeyUsageExtension.OidServerAuthentication,
+            X509EnhancedKeyUsageExtension.OidClientAuthentication);
+        X509SubjectAlternativeNameExtension names = certificate.Extensions.Get<X509SubjectAlternativeNameExtension>()!;
+        Assert.That(names.Critical, Is.True);
+        Assert.That(names.Names[0], Is.EqualTo(X509GeneralName.FromUri(id)));
+        Assert.That(() => Subject("").AsSpiffeWorkload(id).WithUri("urn:a").SelfSign(key.Key), Throws.InvalidOperationException);
+    }
+
+    [TestCase("spiffe://example.com")]
+    [TestCase("spiffe://example.com/")]
+    [TestCase("spiffe://example.com/a/")]
+    [TestCase("spiffe://example.com/a//b")]
+    [TestCase("spiffe://example.com/../a")]
+    [TestCase("spiffe://example.com/a%20b")]
+    [TestCase("spiffe://example.com:8080/a")]
+    [TestCase("spiffe://Example.com/a")]
+    [TestCase("spiffe:///a")]
+    [TestCase("https://example.com/a")]
+    public void MalformedSpiffeIdIsRejected(string id) => Assert.Throws<ArgumentException>(() => Subject("").AsSpiffeWorkload(id));
+
+    [Test]
+    public void DeviceIdentity()
+    {
+        using var key = new TestKey("P-256");
+        X509Certificate certificate = X509CertificateBuilder.ForSubject("SERIALNUMBER=1234,O=Company").ValidBetween(_start, DateTimeOffset.MaxValue)
+            .AsDeviceIdentity().SelfSign(key.Key).Certificate;
+
+        AssertUsage(certificate, X509KeyUsageFlags.DigitalSignature);
+        Assert.That(certificate.NotAfter, Is.EqualTo(new DateTimeOffset(9999, 12, 31, 23, 59, 59, TimeSpan.Zero)));
+        Assert.That(() => Subject("CN=1234").AsDeviceIdentity().SelfSign(key.Key), Throws.InvalidOperationException);
+    }
+
+    [Test]
     public void OptionsCanBeChanged()
     {
         using var key = new TestKey("RSA");
@@ -151,6 +232,9 @@ public class CertificateProfileTests
         Assert.Throws<ArgumentException>(() => Subject("CN=a,O=b").AsOpcUaApplication(ApplicationUri));
         Assert.Throws<ArgumentException>(() => Subject("CN=a,O=b").AsOpcUaApplication("app", "host"));
         Assert.Throws<ArgumentOutOfRangeException>(() => Subject("CN=a").AsOpcUaAuthority(-1));
+        Assert.Throws<ArgumentException>(() => Subject("CN=a").AsEmail());
+        Assert.Throws<ArgumentNullException>(() => Subject("CN=a").AsEmail(null!));
+        Assert.Throws<ArgumentNullException>(() => Subject("CN=a").AsSpiffeWorkload(null!));
 
         Rejected(() => Subject("O=b").AsOpcUaApplication(ApplicationUri, "host").SelfSign(key), "common name");
         Rejected(() => Subject("CN=a").AsOpcUaApplication(ApplicationUri, "host").SelfSign(key), "organization");

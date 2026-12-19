@@ -902,7 +902,8 @@ For chain validation, when it is reworked:
 ### Profiles
 
 `CertificateProfiles` has extension methods for the role stage, next to `AsAuthority`: `AsTlsServer`,
-`AsShortLivedTlsServer`, `AsTlsClient`, `AsOpcUaApplication`, `AsOpcUaAuthority` and `AsOcspResponder`. Each returns a
+`AsShortLivedTlsServer`, `AsTlsClient`, `AsOpcUaApplication`, `AsOpcUaAuthority`, `AsOcspResponder`, `AsCodeSigner`,
+`AsTimestampAuthority`, `AsEmail`, `AsSpiffeWorkload` and `AsDeviceIdentity`. Each returns a
 stage with the right options set, so a caller can still change them. The key usage of an OPC UA application follows from
 the key and from whether it signs itself, so one method covers RSA, ECC and self-signed certificates. The names in the
 subject and the single URI are checked before signing.
@@ -917,6 +918,14 @@ subject and the single URI are checked before signing.
 | OPC UA application, self-signed | Also keyCertSign and an authority key identifier | §6.2.2 |
 | OPC UA CA and its CRL | CN; authority key identifier in both, also for a self-signed CA | §6.2.4, §6.2.5 |
 | OCSP responder | OCSP signing; digitalSignature; OCSP no check | RFC 6960 §4.2.2.2 |
+| Code signer | codeSigning; digitalSignature | CA/Browser Forum code signing requirements §7.1.2.3 |
+| Time stamping authority | Only timeStamping, critical; digitalSignature | RFC 3161 §2.3 |
+| E-mail | Addresses; emailProtection; RSA digitalSignature and keyEncipherment, EC digitalSignature and keyAgreement, others by algorithm | CA/Browser Forum S/MIME requirements §7.1.2.3 |
+| SPIFFE workload | Exactly one URI, the SPIFFE ID with a path; serverAuth and clientAuth; digitalSignature | X509-SVID §2 to §4 |
+| Device identity (IDevID) | Device serial number in the subject; digitalSignature; no extended key usage; usually no expiry | IEEE 802.1AR, RFC 8995 §2.3.1 |
+
+The limits of public CAs on validity, key sizes and policies are not enforced, as private CAs do not need them and they
+change often. The policy OIDs of the CA/Browser Forum are constants of `X509PolicyInformation`.
 
 The self-signed OPC UA certificate needs keyCertSign with `cA` false, which RFC 5280 §4.2.1.3 forbids. The
 exception in section 7, check 4, exists only for this.

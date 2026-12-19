@@ -46,6 +46,30 @@ internal static class KnownOids
     /// <summary>1.2.840.113549.1.9.1</summary>
     public static ReadOnlySpan<byte> EmailAddress => [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x09, 0x01];
 
+    /// <summary>2.5.4.4</summary>
+    public static ReadOnlySpan<byte> Surname => [0x55, 0x04, 0x04];
+
+    /// <summary>2.5.4.15</summary>
+    public static ReadOnlySpan<byte> BusinessCategory => [0x55, 0x04, 0x0F];
+
+    /// <summary>2.5.4.42</summary>
+    public static ReadOnlySpan<byte> GivenName => [0x55, 0x04, 0x2A];
+
+    /// <summary>2.5.4.65</summary>
+    public static ReadOnlySpan<byte> Pseudonym => [0x55, 0x04, 0x41];
+
+    /// <summary>2.5.4.97</summary>
+    public static ReadOnlySpan<byte> OrganizationIdentifier => [0x55, 0x04, 0x61];
+
+    /// <summary>1.3.6.1.4.1.311.60.2.1.1</summary>
+    public static ReadOnlySpan<byte> JurisdictionLocality => [0x2B, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x3C, 0x02, 0x01, 0x01];
+
+    /// <summary>1.3.6.1.4.1.311.60.2.1.2</summary>
+    public static ReadOnlySpan<byte> JurisdictionStateOrProvince => [0x2B, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x3C, 0x02, 0x01, 0x02];
+
+    /// <summary>1.3.6.1.4.1.311.60.2.1.3</summary>
+    public static ReadOnlySpan<byte> JurisdictionCountry => [0x2B, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x3C, 0x02, 0x01, 0x03];
+
     // Other names in a GeneralName
 
     /// <summary>1.3.6.1.4.1.311.20.2.3</summary>

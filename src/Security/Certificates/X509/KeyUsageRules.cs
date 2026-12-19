@@ -34,6 +34,16 @@ internal static class KeyUsageRules
     }
 
     /// <summary>
+    /// Gets the key usage for signing and encrypting e-mail with one key, as far as the key can do both.
+    /// </summary>
+    /// <param name="algorithm">The algorithm of the key.</param>
+    public static X509KeyUsageFlags GetEmailDefault(CertificateKeyAlgorithm algorithm) => algorithm switch {
+        CertificateKeyAlgorithm.Rsa => X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment,
+        CertificateKeyAlgorithm.ECDsa => X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyAgreement,
+        _ => GetDefault(algorithm, isAuthority: false)
+    };
+
+    /// <summary>
     /// Returns whether a key usage is allowed.
     /// </summary>
     /// <param name="algorithm">The algorithm of the key.</param>

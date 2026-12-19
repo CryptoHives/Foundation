@@ -107,21 +107,42 @@ internal static class CertificateExtensionRules
     }
 
     /// <summary>
-    /// Checks the names in a certificate for OPC UA (OPC 10000-6 sections 6.2.2 and 6.2.4).
+    /// Checks the names that a kind of certificate needs.
     /// </summary>
+    /// <param name="profile">The kind of certificate.</param>
     /// <param name="subject">The subject of the certificate.</param>
     /// <param name="names">The alternative names.</param>
-    /// <param name="isAuthority">Whether the certificate is for a CA.</param>
     /// <exception cref="InvalidOperationException">A rule is violated.</exception>
-    public static void CheckOpcUa(X509Name subject, IReadOnlyList<X509GeneralName> names, bool isAuthority)
+    public static void CheckProfile(CertificateProfile profile, X509Name subject, IReadOnlyList<X509GeneralName> names)
     {
-        Require(HasAttribute(X509Name.OidCN), "The subject needs a common name for OPC UA.");
-        if (isAuthority) return;
+        switch (profile)
+        {
+            case CertificateProfile.OpcUaApplication:
+                RequireAttribute(X509Name.OidCN, "a common name");
+                RequireAttribute(X509Name.OidO, "an organization");
+                RequireSingleUri();
+                break;
 
-        Require(HasAttribute(X509Name.OidO), "The subject needs an organization for OPC UA.");
-        Require(names.Count(name => name.Type == X509GeneralNameType.Uri) == 1, "The only URI must be the one of the OPC UA application.");
+            case CertificateProfile.OpcUaAuthority:
+                RequireAttribute(X509Name.OidCN, "a common name");
+                break;
 
-        bool HasAttribute(string oid) => subject.RelativeNames.Any(attributes => attributes.Any(attribute => attribute.Oid == oid));
+            case CertificateProfile.SpiffeWorkload:
+                RequireSingleUri();
+                break;
+
+            case CertificateProfile.DeviceIdentity:
+                RequireAttribute(X509Name.OidSerialNumber, "the serial number of the device");
+                break;
+        }
+
+        void RequireAttribute(string oid, string name) => Require(
+            subject.RelativeNames.Any(attributes => attributes.Any(attribute => attribute.Oid == oid)),
+            $"The subject needs {name} for this kind of certificate.");
+
+        void RequireSingleUri() => Require(
+            names.Count(name => name.Type == X509GeneralNameType.Uri) == 1,
+            "The URI that identifies the application must be the only URI.");
     }
 
     /// <summary>

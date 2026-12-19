@@ -33,9 +33,11 @@ public class X509NameTests
     [TestCase("CN=#0c0161", "CN=a")]
     [TestCase("CN=#0402abcd", "CN=#0402abcd")]
     [TestCase("2.5.4.3=a", "CN=a")]
-    [TestCase("2.5.4.4=Smith", "2.5.4.4=#0c05536d697468")]
+    [TestCase("2.5.4.12=Smith", "2.5.4.12=#0c05536d697468")]
     [TestCase("CN=", null)]
     [TestCase("STREET=1 Main St,L=X,ST=Y,E=a@b.c,SERIALNUMBER=12", null)]
+    [TestCase("jurisdictionC=US,jurisdictionST=Delaware,jurisdictionL=Dover,businessCategory=Private Organization", null)]
+    [TestCase("SN=Doe,givenName=Jo,pseudonym=jd,organizationIdentifier=VATDE-123", null)]
     public void StringFormRoundTrips(string text, string? expected)
     {
         X509Name name = X509Name.FromString(text);
@@ -78,7 +80,7 @@ public class X509NameTests
     [Test]
     public void NewValuesUseExpectedStringTypes()
     {
-        X509Name name = X509Name.FromString("CN=a,DC=b,E=c,C=US,SERIALNUMBER=1");
+        X509Name name = X509Name.FromString("CN=a,DC=b,E=c,C=US,SERIALNUMBER=1,jurisdictionC=US");
 
         var tags = name.RelativeNames.Select(r => r[0]).ToDictionary(a => a.Oid, a => (UniversalTagNumber)a.EncodedValue.Span[0]);
 
@@ -87,6 +89,7 @@ public class X509NameTests
         Assert.That(tags[X509Name.OidE], Is.EqualTo(UniversalTagNumber.IA5String));
         Assert.That(tags[X509Name.OidC], Is.EqualTo(UniversalTagNumber.PrintableString));
         Assert.That(tags[X509Name.OidSerialNumber], Is.EqualTo(UniversalTagNumber.PrintableString));
+        Assert.That(tags[X509Name.OidJurisdictionCountry], Is.EqualTo(UniversalTagNumber.PrintableString));
     }
 
     [Test]

@@ -34,6 +34,18 @@ public sealed class X509EnhancedKeyUsageExtension : X509Extension
     /// <summary>OID for signing OCSP responses.</summary>
     public const string OidOcspSigning = "1.3.6.1.5.5.7.3.9";
 
+    /// <summary>OID for signing documents (RFC 9336).</summary>
+    public const string OidDocumentSigning = "1.3.6.1.5.5.7.3.36";
+
+    /// <summary>OID for logging on to Windows with a smart card.</summary>
+    public const string OidSmartCardLogon = "1.3.6.1.4.1.311.20.2.2";
+
+    /// <summary>OID for Kerberos clients (RFC 4556).</summary>
+    public const string OidKerberosClient = "1.3.6.1.5.2.3.4";
+
+    /// <summary>OID for Kerberos key distribution centers (RFC 4556).</summary>
+    public const string OidKerberosKdc = "1.3.6.1.5.2.3.5";
+
     /// <summary>OID for any purpose.</summary>
     public const string OidAnyExtendedKeyUsage = "2.5.29.37.0";
 

@@ -50,6 +50,30 @@ public sealed class X509Name : IEquatable<X509Name>
     /// <summary>OID for Serial Number.</summary>
     public const string OidSerialNumber = "2.5.4.5";
 
+    /// <summary>OID for the surname (SN).</summary>
+    public const string OidSurname = "2.5.4.4";
+
+    /// <summary>OID for the kind of organization, for extended validation (businessCategory).</summary>
+    public const string OidBusinessCategory = "2.5.4.15";
+
+    /// <summary>OID for the given name (givenName).</summary>
+    public const string OidGivenName = "2.5.4.42";
+
+    /// <summary>OID for a pseudonym (pseudonym).</summary>
+    public const string OidPseudonym = "2.5.4.65";
+
+    /// <summary>OID for the registration number of an organization (organizationIdentifier).</summary>
+    public const string OidOrganizationIdentifier = "2.5.4.97";
+
+    /// <summary>OID for the locality in which an organization is registered, for extended validation (jurisdictionL).</summary>
+    public const string OidJurisdictionLocality = "1.3.6.1.4.1.311.60.2.1.1";
+
+    /// <summary>OID for the state or province in which an organization is registered, for extended validation (jurisdictionST).</summary>
+    public const string OidJurisdictionStateOrProvince = "1.3.6.1.4.1.311.60.2.1.2";
+
+    /// <summary>OID for the country in which an organization is registered, for extended validation (jurisdictionC).</summary>
+    public const string OidJurisdictionCountry = "1.3.6.1.4.1.311.60.2.1.3";
+
     private X509Name(IReadOnlyList<IReadOnlyList<X509NameAttribute>> relativeNames, ReadOnlyMemory<byte> encoded)
     {
         RelativeNames = relativeNames;

@@ -29,6 +29,14 @@ public class ObjectIdentifierTests
             AssertMatches("0.9.2342.19200300.100.1.1", KnownOids.UserId);
             AssertMatches("0.9.2342.19200300.100.1.25", KnownOids.DomainComponent);
             AssertMatches("1.2.840.113549.1.9.1", KnownOids.EmailAddress);
+            AssertMatches("2.5.4.4", KnownOids.Surname);
+            AssertMatches("2.5.4.15", KnownOids.BusinessCategory);
+            AssertMatches("2.5.4.42", KnownOids.GivenName);
+            AssertMatches("2.5.4.65", KnownOids.Pseudonym);
+            AssertMatches("2.5.4.97", KnownOids.OrganizationIdentifier);
+            AssertMatches("1.3.6.1.4.1.311.60.2.1.1", KnownOids.JurisdictionLocality);
+            AssertMatches("1.3.6.1.4.1.311.60.2.1.2", KnownOids.JurisdictionStateOrProvince);
+            AssertMatches("1.3.6.1.4.1.311.60.2.1.3", KnownOids.JurisdictionCountry);
             AssertMatches("1.3.6.1.4.1.311.20.2.3", KnownOids.UserPrincipalName);
             AssertMatches("2.5.29.21", KnownOids.CrlReason);
             AssertMatches("1.2.840.113549.1.1.1", KnownOids.RsaEncryption);

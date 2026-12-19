@@ -73,7 +73,7 @@ public static class CertificateProfiles
     public static IEndEntityStage AsOpcUaApplication(this ICertificateRoleStage stage, string applicationUri, params string[] hosts)
     {
         CertificateContent content = CopyContent(stage);
-        content.IsOpcUa = true;
+        content.Profile = CertificateProfile.OpcUaApplication;
         content.Names.Add(X509GeneralName.FromUri(applicationUri));
         AddHosts(content, hosts);
         content.ExtendedKeyUsage = new X509EnhancedKeyUsageExtension(
@@ -94,7 +94,7 @@ public static class CertificateProfiles
     public static IAuthorityStage AsOpcUaAuthority(this ICertificateRoleStage stage, int? maxIntermediates = null)
     {
         CertificateContent content = CopyContent(stage);
-        content.IsOpcUa = true;
+        content.Profile = CertificateProfile.OpcUaAuthority;
         content.BasicConstraints = X509BasicConstraintsExtension.CreateForCertificateAuthority(maxIntermediates);
         return new AuthorityStage(content);
     }
@@ -113,17 +113,124 @@ public static class CertificateProfiles
         return Create(content, X509EnhancedKeyUsageExtension.OidOcspSigning);
     }
 
+    /// <summary>
+    /// Makes the certificate one for signing code.
+    /// </summary>
+    /// <param name="stage">The stage of the builder.</param>
+    /// <returns>The next stage.</returns>
+    /// <remarks>Public CAs need an RSA key with at least 3072 bits or an EC key, which is not checked here.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="stage"/> is <c>null</c>.</exception>
+    public static IEndEntityStage AsCodeSigner(this ICertificateRoleStage stage) =>
+        Create(CopyContent(stage), X509EnhancedKeyUsageExtension.OidCodeSigning);
+
+    /// <summary>
+    /// Makes the certificate one of a time stamping authority (RFC 3161 section 2.3). The key must have no other purpose.
+    /// </summary>
+    /// <param name="stage">The stage of the builder.</param>
+    /// <returns>The next stage.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="stage"/> is <c>null</c>.</exception>
+    public static IEndEntityStage AsTimestampAuthority(this ICertificateRoleStage stage) =>
+        Create(CopyContent(stage), X509EnhancedKeyUsageExtension.OidTimeStamping, isCritical: true);
+
+    /// <summary>
+    /// Makes the certificate one for signing and encrypting e-mail (S/MIME).
+    /// </summary>
+    /// <param name="stage">The stage of the builder. The subject can be empty.</param>
+    /// <param name="addresses">The e-mail addresses, which must be ASCII.</param>
+    /// <returns>The next stage.</returns>
+    /// <remarks>
+    /// RSA and EC keys sign and encrypt, unless <see cref="ICertificateOptions{TStage}.WithKeyUsage"/> limits them. Other keys do what
+    /// their algorithm is for.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">An argument is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">There is no address, or one is empty or not ASCII.</exception>
+    public static IEndEntityStage AsEmail(this ICertificateRoleStage stage, params string[] addresses)
+    {
+        CertificateContent content = CopyContent(stage);
+        if (addresses is null) throw new ArgumentNullException(nameof(addresses));
+        if (addresses.Length == 0) throw new ArgumentException("There is no address.", nameof(addresses));
+
+        content.Profile = CertificateProfile.Email;
+        content.Names.AddRange(Array.ConvertAll(addresses, X509GeneralName.FromEmail));
+        content.ExtendedKeyUsage = new X509EnhancedKeyUsageExtension([X509EnhancedKeyUsageExtension.OidEmailProtection]);
+        return new EndEntityStage(content);
+    }
+
+    /// <summary>
+    /// Makes the certificate one of a workload in SPIFFE (X.509-SVID), which is a TLS server and client.
+    /// </summary>
+    /// <param name="stage">The stage of the builder. The subject can be empty.</param>
+    /// <param name="spiffeId">The identity with a path, such as <c>spiffe://example.com/service</c>.</param>
+    /// <returns>The next stage.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="spiffeId"/> is not the identity of a workload.</exception>
+    public static IEndEntityStage AsSpiffeWorkload(this ICertificateRoleStage stage, string spiffeId)
+    {
+        CertificateContent content = CopyContent(stage);
+        if (spiffeId is null) throw new ArgumentNullException(nameof(spiffeId));
+        if (!IsSpiffeWorkload(spiffeId)) throw new ArgumentException("The SPIFFE ID is malformed or has no path.", nameof(spiffeId));
+
+        content.Profile = CertificateProfile.SpiffeWorkload;
+        content.Names.Add(X509GeneralName.FromUri(spiffeId));
+        return Create(content, X509EnhancedKeyUsageExtension.OidServerAuthentication, X509EnhancedKeyUsageExtension.OidClientAuthentication);
+    }
+
+    /// <summary>
+    /// Makes the certificate the identity that a device gets from its manufacturer (IDevID of IEEE 802.1AR).
+    /// </summary>
+    /// <param name="stage">The stage of the builder. The subject needs the serial number of the device, such as
+    /// <c>SERIALNUMBER=1234</c>. Use <see cref="DateTimeOffset.MaxValue"/> as the end of the validity if the identity does not
+    /// expire.</param>
+    /// <returns>The next stage.</returns>
+    /// <remarks>The certificate has no purposes, so that it is not limited to some protocols.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="stage"/> is <c>null</c>.</exception>
+    public static IEndEntityStage AsDeviceIdentity(this ICertificateRoleStage stage)
+    {
+        CertificateContent content = CopyContent(stage);
+        content.Profile = CertificateProfile.DeviceIdentity;
+        return Create(content);
+    }
+
     private static CertificateContent CopyContent(ICertificateRoleStage stage)
     {
         if (stage is null) throw new ArgumentNullException(nameof(stage));
         return (stage as EndEntityStage ?? throw new ArgumentException("The stage is not one of the certificate builder.", nameof(stage))).CopyContent();
     }
 
-    private static EndEntityStage Create(CertificateContent content, string purpose)
+    private static EndEntityStage Create(CertificateContent content, params string[] purposes) => Create(content, purposes, isCritical: false);
+
+    private static EndEntityStage Create(CertificateContent content, string purpose, bool isCritical) => Create(content, [purpose], isCritical);
+
+    private static EndEntityStage Create(CertificateContent content, string[] purposes, bool isCritical)
     {
         content.KeyUsage = new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature);
-        content.ExtendedKeyUsage = new X509EnhancedKeyUsageExtension([purpose]);
+        if (purposes.Length > 0) content.ExtendedKeyUsage = new X509EnhancedKeyUsageExtension(purposes, isCritical);
         return new EndEntityStage(content);
+    }
+
+    // SPIFFE ID sections 2.1 to 2.3
+    private static bool IsSpiffeWorkload(string id)
+    {
+        const string scheme = "spiffe://";
+        const int maxLength = 2048;
+        const int maxDomainLength = 255;
+
+        if (id.Length > maxLength || !id.StartsWith(scheme, StringComparison.Ordinal)) return false;
+
+        string[] parts = id.Substring(scheme.Length).Split('/');
+        if (parts.Length < 2 || parts[0].Length > maxDomainLength) return false;
+
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (parts[i].Length == 0 || (i > 0 && parts[i] is "." or "..")) return false;
+            foreach (char c in parts[i])
+            {
+                bool isAllowed = c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '.' or '-' or '_' || (i > 0 && c is >= 'A' and <= 'Z');
+                if (!isAllowed) return false;
+            }
+        }
+
+        return true;
     }
 
     private static void AddHosts(CertificateContent content, string[] hosts)
