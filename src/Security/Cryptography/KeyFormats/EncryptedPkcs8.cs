@@ -177,11 +177,8 @@ internal static class EncryptedPkcs8
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Read-only, and deliberately delegated to the platform's <see cref="OS.TripleDES"/> and
-    /// <see cref="OS.RC2"/>. This library implements no deprecated ciphers of its own, and a
-    /// compatibility path for opening twenty-year-old files is not the place to start: the point
-    /// here is to read what older OpenSSL and Windows tooling wrote, not to offer these schemes
-    /// as a choice. Exports are always PBES2.
+    /// Read-only: RC2 and TripleDES are implemented for decryption alone, to open what older OpenSSL
+    /// and Windows tooling wrote. Exports are always PBES2.
     /// </para>
     /// <para>
     /// <code>
@@ -232,9 +229,7 @@ internal static class EncryptedPkcs8
             Pkcs12Kdf.DeriveKey(OS.HashAlgorithmName.SHA1, passwordBytes, salt, iterations, Pkcs12Kdf.KeyMaterialId, key);
             Pkcs12Kdf.DeriveKey(OS.HashAlgorithmName.SHA1, passwordBytes, salt, iterations, Pkcs12Kdf.IvMaterialId, iv);
 
-            return tripleDes
-                ? TripleDesCbcDecrypt(key, iv, ciphertext)
-                : Rc2CbcDecrypt(key, iv, ciphertext);
+            return DecryptLegacyCbc(tripleDes, key, iv, ciphertext);
         }
         finally
         {
@@ -244,28 +239,28 @@ internal static class EncryptedPkcs8
         }
     }
 
-    private static byte[] TripleDesCbcDecrypt(byte[] key, byte[] iv, byte[] ciphertext)
+    private static byte[] DecryptLegacyCbc(bool tripleDes, byte[] key, byte[] iv, byte[] ciphertext)
     {
-        // The two-key variant is K1 ‖ K2; TripleDES wants the three-key form K1 ‖ K2 ‖ K1.
-        byte[] fullKey = key.Length == 16 ? new byte[24] : key;
-        if (key.Length == 16)
+        int blockLength = iv.Length;
+        if (ciphertext.Length == 0 || ciphertext.Length % blockLength != 0)
         {
-            Buffer.BlockCopy(key, 0, fullKey, 0, 16);
-            Buffer.BlockCopy(key, 0, fullKey, 16, 8);
+            throw new OS.CryptographicException("The length of the encrypted data is invalid.");
         }
 
+        byte[] padded = new byte[ciphertext.Length];
         try
         {
-#pragma warning disable CA5350 // TripleDES is read-only legacy compatibility, never written.
-            using OS.TripleDES cipher = OS.TripleDES.Create();
-            cipher.Mode = OS.CipherMode.CBC;
-            cipher.Padding = OS.PaddingMode.PKCS7;
-            cipher.Key = fullKey;
-            cipher.IV = iv;
-#pragma warning restore CA5350
+            if (tripleDes)
+            {
+                TripleDesCore.DecryptCbc(key, iv, ciphertext, padded);
+            }
+            else
+            {
+                Rc2Core.DecryptCbc(key, key.Length * 8, iv, ciphertext, padded);
+            }
 
-            using OS.ICryptoTransform transform = cipher.CreateDecryptor();
-            return transform.TransformFinalBlock(ciphertext, 0, ciphertext.Length);
+            int paddingLength = BlockPadding.GetPaddingLength(padded.AsSpan(padded.Length - blockLength), PaddingMode.PKCS7);
+            return padded.AsSpan(0, padded.Length - paddingLength).ToArray();
         }
         catch (OS.CryptographicException e)
         {
@@ -274,45 +269,7 @@ internal static class EncryptedPkcs8
         }
         finally
         {
-            if (!ReferenceEquals(fullKey, key))
-            {
-                CryptographicOperations.ZeroMemory(fullKey);
-            }
-        }
-    }
-
-    private static byte[] Rc2CbcDecrypt(byte[] key, byte[] iv, byte[] ciphertext)
-    {
-        try
-        {
-#pragma warning disable SYSLIB0022, CA5351 // RC2 is read-only legacy compatibility, never written.
-            using OS.RC2 cipher = OS.RC2.Create();
-            cipher.Mode = OS.CipherMode.CBC;
-            cipher.Padding = OS.PaddingMode.PKCS7;
-
-            // RFC 7292 App. C pairs the 40-bit key with an effective key length of 40 bits; the
-            // 128-bit variant uses 128. KeySize must be set before EffectiveKeySize.
-            cipher.KeySize = key.Length * 8;
-            cipher.EffectiveKeySize = key.Length * 8;
-            cipher.Key = key;
-            cipher.IV = iv;
-#pragma warning restore SYSLIB0022, CA5351
-
-            using OS.ICryptoTransform transform = cipher.CreateDecryptor();
-            return transform.TransformFinalBlock(ciphertext, 0, ciphertext.Length);
-        }
-        catch (PlatformNotSupportedException e)
-        {
-            // RC2 is Windows-only on modern .NET. Say so plainly rather than surfacing a bare
-            // platform exception from inside a key import.
-            throw new OS.CryptographicException(
-                "This key uses the legacy RC2-based PKCS#12 encryption scheme, which the current "
-                + "platform does not provide.", e);
-        }
-        catch (OS.CryptographicException e)
-        {
-            throw new OS.CryptographicException(
-                "The password is incorrect, or the encrypted key is corrupt.", e);
+            CryptographicOperations.ZeroMemory(padded);
         }
     }
 

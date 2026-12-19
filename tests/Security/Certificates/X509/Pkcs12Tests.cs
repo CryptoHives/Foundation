@@ -125,18 +125,18 @@ public class Pkcs12Tests
     public void BouncyCastleExportIsRead(bool useDer, string password) =>
         AssertBouncyCastleExportIsRead(PkcsObjectIdentifiers.PbeWithShaAnd3KeyTripleDesCbc, useDer, password);
 
+    [TestCase("1.2.840.113549.1.12.1.4")]
     [TestCase("1.2.840.113549.1.12.1.5")]
     [TestCase("1.2.840.113549.1.12.1.6")]
-    [Platform(Include = "Win", Reason = "RC2 is not available on every platform.")]
-    public void Rc2EncryptedCertificatesAreRead(string algorithm) =>
+    public void OlderEncryptionIsRead(string algorithm) =>
         AssertBouncyCastleExportIsRead(new DerObjectIdentifier(algorithm), useDer: true, Password);
 
-    private static void AssertBouncyCastleExportIsRead(DerObjectIdentifier certificateAlgorithm, bool useDer, string password)
+    private static void AssertBouncyCastleExportIsRead(DerObjectIdentifier algorithm, bool useDer, string password)
     {
         Pkcs12Store store = new Pkcs12StoreBuilder()
             .SetUseDerEncoding(useDer)
-            .SetKeyAlgorithm(PkcsObjectIdentifiers.PbeWithShaAnd3KeyTripleDesCbc)
-            .SetCertAlgorithm(certificateAlgorithm)
+            .SetKeyAlgorithm(algorithm)
+            .SetCertAlgorithm(algorithm)
             .Build();
         store.SetKeyEntry("key", new AsymmetricKeyEntry(_data.BouncyCastleKey), [Convert(_data.Leaf), Convert(_data.Root)]);
         using var stream = new MemoryStream();

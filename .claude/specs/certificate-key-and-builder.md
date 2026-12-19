@@ -985,13 +985,13 @@ Each step is one commit, or PR, that builds on its own.
      checks on every target framework.
    - Writers with more than 1 KB of content are erased but not kept. The pool keeps at most 128 writers.
    - A private key is written directly into its `PrivateKeyInfo`, without a copy in between.
-13. **Managed RC2 and TripleDES:** older PFX and encrypted PKCS#8 files use these ciphers, which `EncryptedPkcs8`
-   takes from the platform. RC2 is not available everywhere. Replace both with managed implementations of RFC 2268
-   and NIST SP 800-67.
-   - Internal and decryption only, with CBC. RC2 has effective key sizes of 40 and 128 bits, TripleDES has two or
-     three keys. New files never use either.
-   - Erase the expanded keys.
-   - Test with the vectors of RFC 2268 §5, NIST vectors for TripleDES, and files from BouncyCastle, on every platform.
+13. **Managed RC2 and TripleDES:** older PFX and encrypted PKCS#8 files use these ciphers. `Rc2Core` (RFC 2268)
+   and `TripleDesCore` (NIST SP 800-67) decrypt them on every platform, also where the platform has no RC2.
+   - Internal and decryption only, with CBC. RC2 has effective key sizes of 40 and 128 bits in these files,
+     TripleDES has two or three keys. New files never use either.
+   - The expanded keys are erased.
+   - Tested with the vectors of RFC 2268 §5, the NIST example values for TripleDES, and files from BouncyCastle, on
+     every platform.
 
 Tests to have, in `tests/Security/Certificates/X509`, parameterised over key types where possible:
 
