@@ -221,6 +221,22 @@ public sealed class X509Certificate
     public bool VerifySelfSigned() => VerifySignature(this);
 
     /// <summary>
+    /// Checks whether the certificate is for a host, with its DNS names and IP addresses (RFC 9525).
+    /// </summary>
+    /// <param name="hostname">The DNS name, also an international one, or the IP address.</param>
+    /// <param name="allowWildcards">Whether a wildcard in the certificate matches. It stands for exactly one label.</param>
+    /// <returns><c>true</c> if a subject alternative name matches. It does not mean that the certificate can be trusted.</returns>
+    /// <remarks>Unlike the method of .NET with the same name, this one never uses the common name.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="hostname"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="hostname"/> is neither a DNS name nor an IP address.</exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">The subject alternative names are malformed.</exception>
+    public bool MatchesHostname(string hostname, bool allowWildcards = true)
+    {
+        if (hostname is null) throw new ArgumentNullException(nameof(hostname));
+        return HostName.IsMatch(Extensions.Get<X509SubjectAlternativeNameExtension>()?.Names ?? [], hostname, allowWildcards);
+    }
+
+    /// <summary>
     /// Gets the public key, or <c>null</c> if it is malformed or not supported.
     /// </summary>
     internal CertificatePublicKey? TryGetPublicKey() => _publicKey ??= CertificatePublicKey.TryDecode(SubjectPublicKeyInfoDer);

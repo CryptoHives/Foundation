@@ -1196,7 +1196,9 @@ As in RFC 9525 §6:
 - A wildcard must be the whole first label and matches exactly one label.
 - An IP address must be equal byte by byte, and never matches a DNS name with the same text.
 
-The same check is public as `X509Certificate.MatchesHost(string hostOrAddress)`.
+The same check is public as `X509Certificate.MatchesHostname(string hostname, bool allowWildcards = true)`, named as in .NET,
+but without the option to use the common name. It throws for a value that is neither a DNS name nor an IP address, such as
+`127.1`, which software reads in different ways.
 
 ### Name constraints
 
@@ -1206,7 +1208,7 @@ not to a self-issued one, unless it is the leaf.
 | Name | Matches a constraint if |
 | --- | --- |
 | Directory name | The relative names of the constraint are the first ones of the name. Compared like `X509Name.Equals` |
-| DNS | It is equal, or has more labels on the left. A constraint with a leading dot needs at least one more label |
+| DNS | It is equal, or has more labels on the left. An empty constraint matches all. A constraint with a leading dot needs at least one more label |
 | E-mail | The whole address, the host, or with a leading dot any host below. The part before the `@` is case-sensitive |
 | URI | The host is equal, or with a leading dot is below. A URI without a host name is rejected |
 | IP address | It has the same family and is in the network |
@@ -1215,6 +1217,7 @@ not to a self-issued one, unless it is the leaf.
 - Constraints of each CA for a name type must all be met. Not building the intersection avoids mistakes.
 - A DNS name with a wildcard is permitted only if all names it covers are, and excluded if one of them is.
 - The e-mail address in the subject counts if there is no subject alternative name.
+- A name or constraint that cannot be compared, such as a host with invalid characters, is rejected.
 - If a constraint has another name type, a certificate with a name of this type is rejected. This includes
   internationalized mailboxes (RFC 9598) when there are e-mail constraints.
 
@@ -1250,7 +1253,7 @@ Section 12 has the rules for certificates without revocation information. They s
 
 These steps follow those of section 13:
 
-14. **Name matching:** host names and name constraints, internal except `MatchesHost`. No change of the validator.
+14. **Name matching:** host names and name constraints, internal except `MatchesHostname`. No change of the validator.
 15. **Path validation:** the options, the new result, path building and all checks except policies and revocation.
     Replaces the old overload. Until step 16, `Validate` reports `RevocationStatusUnknown` unless `Revocation` is `None`,
     so no version accepts more than it has checked.

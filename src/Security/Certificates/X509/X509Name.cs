@@ -208,14 +208,7 @@ public sealed class X509Name : IEquatable<X509Name>
     {
         if (other is null) return false;
         if (ReferenceEquals(this, other) || Encoded.Span.SequenceEqual(other.Encoded.Span)) return true;
-        if (RelativeNames.Count != other.RelativeNames.Count) return false;
-
-        for (int i = 0; i < RelativeNames.Count; i++)
-        {
-            if (!AreEqual(RelativeNames[i], other.RelativeNames[i])) return false;
-        }
-
-        return true;
+        return RelativeNames.Count == other.RelativeNames.Count && StartsWith(other);
     }
 
     /// <inheritdoc />
@@ -230,6 +223,22 @@ public sealed class X509Name : IEquatable<X509Name>
         }
 
         return hash.ToHashCode();
+    }
+
+    /// <summary>
+    /// Checks whether the first relative names are those of another name.
+    /// </summary>
+    /// <param name="start">The other name.</param>
+    internal bool StartsWith(X509Name start)
+    {
+        if (RelativeNames.Count < start.RelativeNames.Count) return false;
+
+        for (int i = 0; i < start.RelativeNames.Count; i++)
+        {
+            if (!AreEqual(RelativeNames[i], start.RelativeNames[i])) return false;
+        }
+
+        return true;
     }
 
     // The order in a SET OF depends on the string types, so it does not tell whether two sets are equal.
