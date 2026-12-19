@@ -33,7 +33,7 @@ internal sealed class RevocationChecker
         _certificates = certificates;
         _limits = limits;
         _time = time;
-        _signerValidator = new PathValidator(options, limits, time, checksPurpose: false);
+        _signerValidator = new PathValidator(options, limits, time, isForCaller: false);
         _ocspOptions = new OcspVerificationOptions {
             Time = time,
             ClockTolerance = options.ClockTolerance,

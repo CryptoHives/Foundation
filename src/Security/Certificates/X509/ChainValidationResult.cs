@@ -10,11 +10,12 @@ using System.Collections.Generic;
 /// </summary>
 public sealed class ChainValidationResult
 {
-    internal ChainValidationResult(IReadOnlyList<ChainElement> elements, X509Certificate? trustAnchor)
+    internal ChainValidationResult(IReadOnlyList<ChainElement> elements, X509Certificate? trustAnchor, IReadOnlyList<string> policies)
     {
         Elements = elements;
         TrustAnchor = trustAnchor;
         foreach (ChainElement element in elements) Status |= element.Status;
+        Policies = IsValid ? policies : [];
     }
 
     /// <summary>
@@ -38,4 +39,14 @@ public sealed class ChainValidationResult
     /// </summary>
     /// <remarks>It may not have issued the certificates below it unless <see cref="IsValid"/> is <c>true</c>.</remarks>
     public X509Certificate? TrustAnchor { get; }
+
+    /// <summary>
+    /// Gets the dotted-decimal OIDs of the certificate policies that are valid for the whole path, in any order. It is empty unless
+    /// <see cref="IsValid"/> is <c>true</c>.
+    /// </summary>
+    /// <remarks>
+    /// If a CA has mapped its policies, these are the ones of the highest CA. <see cref="X509PolicyInformation.OidAnyPolicy"/> stands
+    /// for any policy.
+    /// </remarks>
+    public IReadOnlyList<string> Policies { get; }
 }

@@ -19,6 +19,7 @@ internal sealed class PathValidator
     private readonly DateTimeOffset _time;
     private readonly string? _purpose;
     private readonly string? _hostname;
+    private readonly bool _isForCaller;
 
     /// <summary>
     /// Creates a validator.
@@ -26,25 +27,30 @@ internal sealed class PathValidator
     /// <param name="options">The options.</param>
     /// <param name="limits">The limits of the validation.</param>
     /// <param name="time">The time at which the certificates are used.</param>
-    /// <param name="checksPurpose">Whether the purpose and the host name of the options apply.</param>
-    public PathValidator(ChainValidationOptions options, ValidationLimits limits, DateTimeOffset time, bool checksPurpose = true)
+    /// <param name="isForCaller">Whether the purpose, the host name and the policies of the options apply. They do not for the
+    /// signer of a CRL.</param>
+    public PathValidator(ChainValidationOptions options, ValidationLimits limits, DateTimeOffset time, bool isForCaller = true)
     {
         _options = options;
         _limits = limits;
         _time = time;
-        _purpose = checksPurpose ? options.Purpose : null;
-        _hostname = checksPurpose ? options.Hostname : null;
+        _purpose = isForCaller ? options.Purpose : null;
+        _hostname = isForCaller ? options.Hostname : null;
+        _isForCaller = isForCaller;
     }
 
     /// <summary>
     /// Checks a path. The last certificate is taken as trusted.
     /// </summary>
     /// <param name="path">The certificates, each issued by the next one according to the names.</param>
+    /// <param name="policies">The certificate policies that are valid for the path, if it has no problem.</param>
     /// <returns>The problems of each certificate. They are not complete if a limit is exceeded.</returns>
-    public ChainValidationStatus[] Validate(IReadOnlyList<PathCertificate> path)
+    public ChainValidationStatus[] Validate(IReadOnlyList<PathCertificate> path, out IReadOnlyList<string> policies)
     {
         var status = new ChainValidationStatus[path.Count];
         var nameConstraints = new NameConstraintChecker(_limits);
+        var policyChecker = new PolicyChecker(_isForCaller ? _options : null, _limits);
+        policies = [];
         int last = path.Count - 1;
         int remainingAuthorities = int.MaxValue;
 
@@ -66,11 +72,15 @@ internal sealed class PathValidator
 
             if (i == 0)
             {
-                status[i] |= GetLeafStatus(certificate);
+                status[i] |= GetLeafStatus(certificate) | policyChecker.CheckLeaf(certificate);
+                policies = policyChecker.Policies;
                 break;
             }
 
             status[i] |= GetAuthorityStatus(certificate);
+            if (i == last) policyChecker.AddAnchor(certificate);
+            else status[i] |= policyChecker.CheckAuthority(certificate, isSelfIssued);
+
             if (i < last && !isSelfIssued)
             {
                 if (remainingAuthorities == 0) status[i] |= ChainValidationStatus.PathLengthExceeded;

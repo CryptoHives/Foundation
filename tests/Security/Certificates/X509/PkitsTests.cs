@@ -112,6 +112,9 @@ public class PkitsTests
         .. Cases(
             ChainValidationStatus.RevocationStatusUnknown, "InvalidkeyUsageCriticalcRLSignFalseTest4", "InvalidkeyUsageNotCriticalcRLSignFalseTest5"),
 
+        // 4.10 Policy mappings from and to any policy, which are not allowed
+        .. Cases(ChainValidationStatus.MalformedExtension, "InvalidMappingFromanyPolicyTest7", "InvalidMappingToanyPolicyTest8"),
+
         // 4.13 Name constraints
         .. Cases(
             ChainValidationStatus.Valid,
@@ -163,22 +166,130 @@ public class PkitsTests
         .. Cases(ChainValidationStatus.UnknownCriticalExtension, "InvalidUnknownCriticalCertificateExtensionTest2")
     ];
 
+    /// <summary>
+    /// Gets the tests for policies with the numbers of the accepted and of the valid policies, where 0 is any policy. Without valid
+    /// policies, the path must be rejected.
+    /// </summary>
+    public static IEnumerable<TestCaseData> PolicyPaths() => [
+        // 4.8 Certificate policies
+        Policy("ValidCertificatePathTest1", null, [1]),
+        Policy("ValidCertificatePathTest1", [0], [1]),
+        Policy("ValidCertificatePathTest1", [1], [1]),
+        Policy("ValidCertificatePathTest1", [2], null),
+        Policy("ValidCertificatePathTest1", [1, 2], [1]),
+        Policy("AllCertificatesNoPoliciesTest2", null, []),
+        Policy("AllCertificatesNoPoliciesTest2", [0], null),
+        Policy("DifferentPoliciesTest3", null, []),
+        Policy("DifferentPoliciesTest3", [0], null),
+        Policy("DifferentPoliciesTest3", [1, 2], null),
+        Policy("DifferentPoliciesTest4", null, null),
+        Policy("DifferentPoliciesTest5", null, null),
+        Policy("DifferentPoliciesTest7", null, null),
+        Policy("DifferentPoliciesTest8", null, null),
+        Policy("DifferentPoliciesTest9", null, null),
+        Policy("DifferentPoliciesTest12", null, null),
+        Policy("OverlappingPoliciesTest6", null, [1]),
+        Policy("OverlappingPoliciesTest6", [1], [1]),
+        Policy("OverlappingPoliciesTest6", [2], null),
+        Policy("AllCertificatesSamePoliciesTest10", null, [1, 2]),
+        Policy("AllCertificatesSamePoliciesTest10", [1], [1]),
+        Policy("AllCertificatesSamePoliciesTest10", [2], [2]),
+        Policy("AllCertificatesanyPolicyTest11", null, [0]),
+        Policy("AllCertificatesanyPolicyTest11", [1], [1]),
+        Policy("AllCertificatesSamePoliciesTest13", null, [1, 2, 3]),
+        Policy("AllCertificatesSamePoliciesTest13", [1], [1]),
+        Policy("AllCertificatesSamePoliciesTest13", [2], [2]),
+        Policy("AllCertificatesSamePoliciesTest13", [3], [3]),
+        Policy("AnyPolicyTest14", null, [1]),
+        Policy("AnyPolicyTest14", [1], [1]),
+        Policy("AnyPolicyTest14", [2], null),
+        Policy("UserNoticeQualifierTest15", [0], [1]),
+        Policy("UserNoticeQualifierTest16", [0], [1]),
+        Policy("UserNoticeQualifierTest17", [0], [1]),
+        Policy("UserNoticeQualifierTest18", [1], [1]),
+        Policy("UserNoticeQualifierTest18", [2], [2]),
+        Policy("UserNoticeQualifierTest19", [0], [1]),
+        Policy("CPSPointerQualifierTest20", [0], [1]),
+
+        // 4.9 Require explicit policy
+        Policy("ValidrequireExplicitPolicyTest1", null, []),
+        Policy("ValidrequireExplicitPolicyTest2", null, []),
+        Policy("InvalidrequireExplicitPolicyTest3", null, null),
+        Policy("ValidrequireExplicitPolicyTest4", null, [1]),
+        Policy("InvalidrequireExplicitPolicyTest5", null, null),
+        Policy("ValidSelfIssuedrequireExplicitPolicyTest6", null, []),
+        Policy("InvalidSelfIssuedrequireExplicitPolicyTest7", null, null),
+        Policy("InvalidSelfIssuedrequireExplicitPolicyTest8", null, null),
+
+        // 4.10 Policy mappings
+        Policy("ValidPolicyMappingTest1", null, [1]),
+        Policy("ValidPolicyMappingTest1", [1], [1]),
+        Policy("ValidPolicyMappingTest1", [2], null),
+        Policy("ValidPolicyMappingTest1", null, null, inhibitsMapping: true),
+        Policy("InvalidPolicyMappingTest2", null, null),
+        Policy("InvalidPolicyMappingTest2", null, null, inhibitsMapping: true),
+        Policy("ValidPolicyMappingTest3", [1], null),
+        Policy("ValidPolicyMappingTest3", [2], [2]),
+        Policy("InvalidPolicyMappingTest4", null, null),
+        Policy("ValidPolicyMappingTest5", [1], [1]),
+        Policy("ValidPolicyMappingTest5", [6], null),
+        Policy("ValidPolicyMappingTest6", [1], [1]),
+        Policy("ValidPolicyMappingTest6", [6], null),
+        Policy("ValidPolicyMappingTest9", null, [1]),
+        Policy("InvalidPolicyMappingTest10", null, null),
+        Policy("ValidPolicyMappingTest11", null, [1]),
+        Policy("ValidPolicyMappingTest12", null, [1, 2]),
+        Policy("ValidPolicyMappingTest12", [1], [1]),
+        Policy("ValidPolicyMappingTest12", [2], [2]),
+        Policy("ValidPolicyMappingTest13", null, [1]),
+        Policy("ValidPolicyMappingTest14", null, [1]),
+
+        // 4.11 Inhibit policy mapping
+        Policy("InvalidinhibitPolicyMappingTest1", null, null),
+        Policy("ValidinhibitPolicyMappingTest2", null, [1]),
+        Policy("InvalidinhibitPolicyMappingTest3", null, null),
+        Policy("ValidinhibitPolicyMappingTest4", null, [2]),
+        Policy("InvalidinhibitPolicyMappingTest5", null, null),
+        Policy("InvalidinhibitPolicyMappingTest6", null, null),
+        Policy("ValidSelfIssuedinhibitPolicyMappingTest7", null, [1]),
+        Policy("InvalidSelfIssuedinhibitPolicyMappingTest8", null, null),
+        Policy("InvalidSelfIssuedinhibitPolicyMappingTest9", null, null),
+        Policy("InvalidSelfIssuedinhibitPolicyMappingTest10", null, null),
+        Policy("InvalidSelfIssuedinhibitPolicyMappingTest11", null, null),
+
+        // 4.12 Inhibit any policy
+        Policy("InvalidinhibitAnyPolicyTest1", null, null),
+        Policy("ValidinhibitAnyPolicyTest2", null, [1]),
+        Policy("inhibitAnyPolicyTest3", null, [1]),
+        Policy("inhibitAnyPolicyTest3", null, null, inhibitsAnyPolicy: true),
+        Policy("InvalidinhibitAnyPolicyTest4", null, null),
+        Policy("InvalidinhibitAnyPolicyTest5", null, null),
+        Policy("InvalidinhibitAnyPolicyTest6", null, null),
+        Policy("ValidSelfIssuedinhibitAnyPolicyTest7", null, [1]),
+        Policy("InvalidSelfIssuedinhibitAnyPolicyTest8", null, null),
+        Policy("ValidSelfIssuedinhibitAnyPolicyTest9", null, [1]),
+        Policy("InvalidSelfIssuedinhibitAnyPolicyTest10", null, null)
+    ];
+
     [TestCaseSource(nameof(Paths))]
     public async Task PathValidation(string name, ChainValidationStatus expected)
     {
-        PkitsFiles files = await PkitsFiles.Get().ConfigureAwait(false);
-        Dictionary<string, X509Certificate> certificates = files.Certificates
-            .Where(file => !_malformedCertificates.Contains(file.Key))
-            .ToDictionary(file => file.Key, file => X509CertificateParser.ParseDer(file.Value));
-        ChainValidationOptions options = ChainValidationOptions.WithoutPurpose();
-        options.TrustAnchors = [certificates["TrustAnchorRootCertificate"]];
-        options.Intermediates = [.. certificates.Values];
-        options.Time = _time;
-        options.Crls = [.. files.Crls.Where(file => file.Key != MalformedCrl).Select(file => X509CrlParser.ParseDer(file.Value))];
+        ChainValidationResult result = await Validate(name, _ => { }).ConfigureAwait(false);
 
-        ChainValidationResult result = X509ChainValidator.Validate(certificates[name + "EE"], options);
+        Assert.That(result.Status, Is.EqualTo(expected), () => Describe(result));
+    }
 
-        Assert.That(result.Status, Is.EqualTo(expected), () => string.Join(", ", result.Elements.Select(e => $"{e.Certificate.Subject}: {e.Status}")));
+    [TestCaseSource(nameof(PolicyPaths))]
+    public async Task PolicyValidation(string name, int[]? accepted, int[]? expected, bool inhibitsMapping, bool inhibitsAnyPolicy)
+    {
+        ChainValidationResult result = await Validate(name, options => {
+            options.AcceptedPolicies = accepted?.Select(GetPolicy).ToArray();
+            options.InhibitPolicyMapping = inhibitsMapping;
+            options.InhibitAnyPolicy = inhibitsAnyPolicy;
+        }).ConfigureAwait(false);
+
+        Assert.That(result.Status, Is.EqualTo(expected is null ? ChainValidationStatus.PolicyViolation : ChainValidationStatus.Valid), () => Describe(result));
+        Assert.That(result.Policies, Is.EquivalentTo((expected ?? []).Select(GetPolicy)));
     }
 
     [TestCaseSource(nameof(_malformedCertificates))]
@@ -196,6 +307,33 @@ public class PkitsTests
 
         Assert.Throws<CryptographicException>(() => X509CrlParser.ParseDer(files.Crls[MalformedCrl]));
     }
+
+    private static async Task<ChainValidationResult> Validate(string name, Action<ChainValidationOptions> configure)
+    {
+        PkitsFiles files = await PkitsFiles.Get().ConfigureAwait(false);
+        Dictionary<string, X509Certificate> certificates = files.Certificates
+            .Where(file => !_malformedCertificates.Contains(file.Key))
+            .ToDictionary(file => file.Key, file => X509CertificateParser.ParseDer(file.Value));
+        ChainValidationOptions options = ChainValidationOptions.WithoutPurpose();
+        options.TrustAnchors = [certificates["TrustAnchorRootCertificate"]];
+        options.Intermediates = [.. certificates.Values];
+        options.Time = _time;
+        options.Crls = [.. files.Crls.Where(file => file.Key != MalformedCrl).Select(file => X509CrlParser.ParseDer(file.Value))];
+
+        configure(options);
+        return X509ChainValidator.Validate(certificates[name + "EE"], options);
+    }
+
+    private static string Describe(ChainValidationResult result) =>
+        string.Join(", ", result.Elements.Select(e => $"{e.Certificate.Subject}: {e.Status}"));
+
+    private static string GetPolicy(int number) =>
+        number == 0 ? X509PolicyInformation.OidAnyPolicy : "2.16.840.1.101.3.2.1.48." + number;
+
+    private static TestCaseData Policy(
+        string name, int[]? accepted, int[]? expected, bool inhibitsMapping = false, bool inhibitsAnyPolicy = false) =>
+        new TestCaseData(name, accepted, expected, inhibitsMapping, inhibitsAnyPolicy).SetArgDisplayNames(
+            name, accepted is null ? "default" : string.Join("+", accepted), inhibitsMapping || inhibitsAnyPolicy ? "inhibited" : "");
 
     private static IEnumerable<TestCaseData> Cases(ChainValidationStatus expected, params string[] names) =>
         names.Select(name => new TestCaseData(name, expected).SetArgDisplayNames(name));

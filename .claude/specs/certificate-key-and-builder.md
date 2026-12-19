@@ -1114,7 +1114,7 @@ The options can only be created with a purpose, so that forgetting the purpose o
 | `MaxLifetimeWithoutRevocation` | `null` | An unknown status is no error for an end entity with at most this lifetime (section 12). A known revocation is |
 | `AllowLegacyAlgorithms` | `false` | Accepts signatures with SHA-1 and RSA keys from 1024 to 2047 bits, for older devices |
 | `MaxPathLength` | 10 | The number of certificates, with the anchor |
-| `AcceptedPolicies` | `null` | The policies of which one must be valid, or `null` for any. `null` does not require a policy |
+| `AcceptedPolicies` | `null` | The policies of which one must be valid. `null` does not require a policy, and `anyPolicy` requires one, whichever it is. An empty list is rejected |
 | `InhibitPolicyMapping`, `InhibitAnyPolicy` | `false` | The inputs of RFC 5280 §6.1.1 |
 
 `ChainValidationResult`:
@@ -1123,7 +1123,7 @@ The options can only be created with a purpose, so that forgetting the purpose o
 - `Elements` has the path from the leaf to the anchor. Each element has the certificate, its own status flags, its
   revocation state and, if it is revoked, the reason and the date.
 - `TrustAnchor` is `null` if there was none.
-- `Policies` are the valid policies, without qualifiers (RFC 9618 §4.2).
+- `Policies` are the valid policies, without qualifiers (RFC 9618 §4.2). They are empty if the path is not valid.
 
 `ChainValidationStatus` keeps its flags except `NameMismatch`, as the path is built by the names, and gets: `WrongPurpose`, `HostNameMismatch`, `NameConstraintViolation`,
 `PolicyViolation`, `UnknownCriticalExtension`, `MalformedExtension`, `RevocationStatusUnknown`,
@@ -1229,6 +1229,11 @@ not to a self-issued one, unless it is the leaf.
 - The graph of RFC 9618 is used, not the tree of RFC 5280, which an attacker can let grow exponentially.
 - A path can require a policy itself, through policy constraints, also if the caller did not set `AcceptedPolicies`.
 - A policy mapping from or to `anyPolicy` makes the path invalid.
+- The anchor is processed as in RFC 5937 §3.2: its policies limit the accepted ones, and its constraints apply from the next
+  certificate on, whatever their number is. If the leaf itself is the anchor, it is processed like any other leaf.
+- `PolicyViolation` is set on the first certificate where a policy is required and none is valid, so only once.
+- The options for policies do not apply to the signer of a CRL, only what the CAs ask for.
+- The check counts towards the limit for comparisons, as one certificate can have many policies.
 
 ### Revocation
 
@@ -1269,7 +1274,7 @@ These steps follow those of section 13:
     Replaces the old overload. Options without effect are added by the later steps, also `WhenKnown`. Until step 16, `Validate` reports `RevocationStatusUnknown` unless `Revocation` is `None`,
     so no version accepts more than it has checked.
 16. **Revocation:** CRLs and OCSP.
-17. **Policies:** RFC 9618. Until then, a certificate with a critical policy extension that is not processed is rejected.
+17. **Policies:** RFC 9618, with trust anchors as in RFC 5937.
 
 The last steps add what is still missing. They do not depend on each other, except that step 24 comes last:
 

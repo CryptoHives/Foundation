@@ -18,6 +18,10 @@ internal sealed class PathCertificate
         X509EnhancedKeyUsageExtension.ExtensionOid,
         X509SubjectAlternativeNameExtension.ExtensionOid,
         X509NameConstraintsExtension.ExtensionOid,
+        X509CertificatePoliciesExtension.ExtensionOid,
+        X509PolicyMappingsExtension.ExtensionOid,
+        X509PolicyConstraintsExtension.ExtensionOid,
+        X509InhibitAnyPolicyExtension.ExtensionOid,
         X509SubjectKeyIdentifierExtension.ExtensionOid,
         X509AuthorityKeyIdentifierExtension.ExtensionOid,
         X509CrlDistributionPointsExtension.ExtensionOid
@@ -48,6 +52,14 @@ internal sealed class PathCertificate
 
     public X509NameConstraintsExtension? NameConstraints => _extensions.Value.NameConstraints;
 
+    public X509CertificatePoliciesExtension? Policies => _extensions.Value.Policies;
+
+    public X509PolicyMappingsExtension? PolicyMappings => _extensions.Value.PolicyMappings;
+
+    public X509PolicyConstraintsExtension? PolicyConstraints => _extensions.Value.PolicyConstraints;
+
+    public X509InhibitAnyPolicyExtension? InhibitAnyPolicy => _extensions.Value.InhibitAnyPolicy;
+
     /// <summary>Gets the problems of the extensions. A malformed extension is <c>null</c>.</summary>
     public ChainValidationStatus ExtensionStatus => _extensions.Value.Status;
 
@@ -74,6 +86,10 @@ internal sealed class PathCertificate
             Purposes = Get<X509EnhancedKeyUsageExtension>(extensions);
             AlternativeNames = Get<X509SubjectAlternativeNameExtension>(extensions);
             NameConstraints = Get<X509NameConstraintsExtension>(extensions);
+            Policies = Get<X509CertificatePoliciesExtension>(extensions);
+            PolicyMappings = Get<X509PolicyMappingsExtension>(extensions);
+            PolicyConstraints = Get<X509PolicyConstraintsExtension>(extensions);
+            InhibitAnyPolicy = Get<X509InhibitAnyPolicyExtension>(extensions);
 
             foreach (X509Extension extension in extensions)
             {
@@ -91,6 +107,14 @@ internal sealed class PathCertificate
         public X509SubjectAlternativeNameExtension? AlternativeNames { get; }
 
         public X509NameConstraintsExtension? NameConstraints { get; }
+
+        public X509CertificatePoliciesExtension? Policies { get; }
+
+        public X509PolicyMappingsExtension? PolicyMappings { get; }
+
+        public X509PolicyConstraintsExtension? PolicyConstraints { get; }
+
+        public X509InhibitAnyPolicyExtension? InhibitAnyPolicy { get; }
 
         public ChainValidationStatus Status { get; private set; }
 

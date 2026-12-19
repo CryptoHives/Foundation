@@ -63,5 +63,8 @@ public enum ChainValidationStatus
     LimitExceeded = 1 << 15,
 
     /// <summary>The certificate says that there is no revocation information, but is a CA or has an address for it.</summary>
-    InvalidRevocationInformation = 1 << 16
+    InvalidRevocationInformation = 1 << 16,
+
+    /// <summary>The caller or a CA requires a certificate policy, but none is valid for the path from here on.</summary>
+    PolicyViolation = 1 << 17
 }

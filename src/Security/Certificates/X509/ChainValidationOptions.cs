@@ -130,6 +130,31 @@ public sealed class ChainValidationOptions
     public bool AllowLegacyAlgorithms { get; set; }
 
     /// <summary>
+    /// Gets or sets the dotted-decimal OIDs of certificate policies, of which one must be valid for the whole path, or <c>null</c>
+    /// if the caller requires none.
+    /// </summary>
+    /// <remarks>
+    /// With <see cref="X509PolicyInformation.OidAnyPolicy"/>, the path needs a policy, but it does not matter which one. A CA can
+    /// require a policy too.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value is empty, or an element is <c>null</c> or not an object identifier.</exception>
+    public IReadOnlyList<string>? AcceptedPolicies
+    {
+        get;
+        set => field = value is null ? null : GetPolicies(value);
+    }
+
+    /// <summary>
+    /// Gets or sets whether the policies of one CA cannot be mapped to those of another one.
+    /// </summary>
+    public bool InhibitPolicyMapping { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether <see cref="X509PolicyInformation.OidAnyPolicy"/> in a certificate does not stand for any policy.
+    /// </summary>
+    public bool InhibitAnyPolicy { get; set; }
+
+    /// <summary>
     /// Gets or sets the highest number of certificates in a path, with the trust anchor. The default is 10. A longer path is
     /// not found.
     /// </summary>
@@ -183,4 +208,18 @@ public sealed class ChainValidationOptions
     /// </summary>
     /// <returns>The options.</returns>
     public static ChainValidationOptions WithoutPurpose() => new(purpose: null);
+
+    private static IReadOnlyList<string> GetPolicies(IReadOnlyList<string> oids)
+    {
+        if (oids.Count == 0) throw new ArgumentException("There must be at least one policy.", nameof(oids));
+
+        var policies = new string[oids.Count];
+        for (int i = 0; i < policies.Length; i++)
+        {
+            if (oids[i] is null) throw new ArgumentException("A policy is null.", nameof(oids));
+            policies[i] = ObjectIdentifier.FromString(oids[i]).ToString();
+        }
+
+        return Array.AsReadOnly(policies);
+    }
 }

@@ -9,7 +9,7 @@ using System;
 /// Decides whether a certificate can be trusted (RFC 5280 §6).
 /// </summary>
 /// <remarks>
-/// Nothing is downloaded. Certificate policies are not processed yet. A certificate with a critical policy extension is rejected.
+/// Nothing is downloaded. Certificate policies are processed as in RFC 9618.
 /// </remarks>
 public static class X509ChainValidator
 {

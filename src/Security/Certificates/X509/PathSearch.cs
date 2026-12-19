@@ -64,7 +64,7 @@ internal sealed class PathSearch
         if (_limits.IsExceeded) best.Status[0] |= ChainValidationStatus.LimitExceeded;
 
         ChainElement[] elements = [.. best.Path.Select((element, i) => new ChainElement(element.Certificate, best.Status[i], best.Revocation[i]))];
-        return new ChainValidationResult(Array.AsReadOnly(elements), last.IsAnchor ? last.Certificate : null);
+        return new ChainValidationResult(Array.AsReadOnly(elements), last.IsAnchor ? last.Certificate : null, best.Policies);
     }
 
     /// <summary>
@@ -115,17 +115,20 @@ internal sealed class PathSearch
 
     private Candidate Check(PathCertificate[] path)
     {
-        ChainValidationStatus[] status = _validator.Validate(path);
-        return new Candidate(path, status, _revocation.CheckPath(path, status, isForCaller: _anchor is null));
+        ChainValidationStatus[] status = _validator.Validate(path, out IReadOnlyList<string> policies);
+        return new Candidate(path, status, _revocation.CheckPath(path, status, isForCaller: _anchor is null), policies);
     }
 
-    private sealed class Candidate(PathCertificate[] path, ChainValidationStatus[] status, RevocationInformation[] revocation)
+    private sealed class Candidate(
+        PathCertificate[] path, ChainValidationStatus[] status, RevocationInformation[] revocation, IReadOnlyList<string> policies)
     {
         public PathCertificate[] Path => path;
 
         public ChainValidationStatus[] Status => status;
 
         public RevocationInformation[] Revocation => revocation;
+
+        public IReadOnlyList<string> Policies => policies;
 
         public bool IsValid => Array.TrueForAll(status, static s => s == ChainValidationStatus.Valid);
 

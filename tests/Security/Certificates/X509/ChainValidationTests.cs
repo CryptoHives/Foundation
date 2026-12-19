@@ -103,7 +103,11 @@ public sealed class ChainValidationTests : IDisposable
         yield return new() { Name = "Unknown critical extension", Leaf = [_unknownCritical], Expected = [ChainValidationStatus.UnknownCriticalExtension, 0, 0] };
         yield return new() { Name = "CA with unknown critical extension", Ca = [_ca, _unknownCritical], Expected = [0, ChainValidationStatus.UnknownCriticalExtension, 0] };
         yield return new() { Name = "Root with unknown critical extension", Root = [_ca, _unknownCritical], Expected = [0, 0, ChainValidationStatus.UnknownCriticalExtension], IsDifferentFromBouncyCastle = true };
-        yield return new() { Name = "Policies that are not processed", Ca = [_ca, _policyConstraints], Expected = [0, ChainValidationStatus.UnknownCriticalExtension, 0] };
+        yield return new() { Name = "Missing policies", Ca = [_ca, _policyConstraints], Expected = [ChainValidationStatus.PolicyViolation, 0, 0] };
+        yield return new() { Name = "Required policy", Ca = [_ca, _policyConstraints, Policies("1.2.3")], Leaf = [Policies("1.2.3")] };
+        yield return new() { Name = "Other policy", Ca = [_ca, _policyConstraints, Policies("1.2.3")], Leaf = [Policies("1.2.4")], Expected = [ChainValidationStatus.PolicyViolation, 0, 0] };
+        yield return new() { Name = "Required policy for the root", Root = [_ca, _policyConstraints], Expected = [0, ChainValidationStatus.PolicyViolation, 0], IsDifferentFromBouncyCastle = true };
+        yield return new() { Name = "Malformed policies", Leaf = [Malformed(X509CertificatePoliciesExtension.ExtensionOid)], Expected = [ChainValidationStatus.MalformedExtension, 0, 0], IsDifferentFromPlatform = true };
         yield return new() { Name = "Precertificate", Leaf = [_poison], Expected = [ChainValidationStatus.Precertificate, 0, 0] };
         yield return new() { Name = "Malformed names", Leaf = [Malformed(X509SubjectAlternativeNameExtension.ExtensionOid)], Expected = [ChainValidationStatus.MalformedExtension, 0, 0], IsDifferentFromPlatform = true };
         yield return new() { Name = "Malformed key usage", Leaf = [Malformed(X509KeyUsageExtension.ExtensionOid)], Expected = [ChainValidationStatus.MalformedExtension, 0, 0], IsDifferentFromPlatform = true, IsDifferentFromBouncyCastle = true };
@@ -495,6 +499,9 @@ public sealed class ChainValidationTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => options.ClockTolerance = TimeSpan.FromTicks(-1));
         Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxPathLength = 0);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.Revocation = (RevocationRequirement)5);
+        Assert.Throws<ArgumentException>(() => options.AcceptedPolicies = []);
+        Assert.Throws<ArgumentException>(() => options.AcceptedPolicies = [null!]);
+        Assert.Throws<ArgumentException>(() => options.AcceptedPolicies = ["policy"]);
         Assert.Throws<ArgumentNullException>(() => ChainValidationOptions.ForTlsServer(null!));
         Assert.Throws<ArgumentException>(() => ChainValidationOptions.ForTlsServer("https://example.com"));
         Assert.Throws<ArgumentNullException>(() => ChainValidationOptions.ForPurpose(null!));
@@ -524,6 +531,8 @@ public sealed class ChainValidationTests : IDisposable
     private static X509Extension Usage(X509KeyUsageFlags usage) => new X509KeyUsageExtension(usage);
 
     private static X509Extension Purposes(params string[] purposes) => new X509EnhancedKeyUsageExtension(purposes);
+
+    private static X509Extension Policies(string oid) => new X509CertificatePoliciesExtension([new X509PolicyInformation(oid)]);
 
     private static X509Extension Malformed(string oid) => new(oid, [0x30, 0x05], critical: false);
 
