@@ -269,7 +269,7 @@ public static class X509ChainValidator
             for (int j = 0; j < crls.Count; j++)
             {
                 X509Crl crl = crls[j];
-                if (crl.Issuer.Equals(issuer.Subject) && crl.IsRevoked(cert))
+                if (crl.Issuer.Equals(issuer.Subject) && crl.GetStatus(cert).State == CertificateRevocationState.Revoked)
                 {
                     status |= ChainValidationStatus.Revoked;
                     errors.Add($"Certificate '{cert.Subject}' has been revoked.");

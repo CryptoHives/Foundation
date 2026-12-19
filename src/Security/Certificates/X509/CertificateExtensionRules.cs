@@ -14,6 +14,26 @@ using System.Security.Cryptography;
 internal static class CertificateExtensionRules
 {
     /// <summary>
+    /// Converts an extension to the type for its OID.
+    /// </summary>
+    /// <param name="extension">The extension.</param>
+    /// <exception cref="ArgumentNullException">The extension is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">The extension is malformed.</exception>
+    public static X509Extension DecodeArgument(X509Extension extension)
+    {
+        if (extension is null) throw new ArgumentNullException(nameof(extension));
+
+        try
+        {
+            return X509ExtensionType.Decode(extension);
+        }
+        catch (CryptographicException e)
+        {
+            throw new ArgumentException(e.Message, nameof(extension), e);
+        }
+    }
+
+    /// <summary>
     /// Checks an extension on its own.
     /// </summary>
     /// <param name="extension">The extension, with its own type if it is known.</param>
@@ -37,8 +57,33 @@ internal static class CertificateExtensionRules
                 or X509AuthorityInformationAccessExtension or X509SubjectInformationAccessExtension or X509NoRevocationAvailableExtension => false,
             _ => null
         };
+        CheckCritical(extension, critical);
+    }
+
+    /// <summary>
+    /// Checks whether an extension is critical as required.
+    /// </summary>
+    /// <param name="extension">The extension.</param>
+    /// <param name="critical">Whether it must be critical, or <c>null</c> if both are allowed.</param>
+    /// <exception cref="ArgumentException">The criticality is wrong.</exception>
+    public static void CheckCritical(X509Extension extension, bool? critical)
+    {
         if (critical is not null && critical != extension.Critical)
             throw new ArgumentException($"The extension {extension.OidValue} must {(critical.Value ? "" : "not ")}be critical.", nameof(extension));
+    }
+
+    /// <summary>
+    /// Checks that no extension occurs twice.
+    /// </summary>
+    /// <param name="extensions">The extensions.</param>
+    /// <exception cref="InvalidOperationException">An extension occurs twice.</exception>
+    public static void CheckUnique(IReadOnlyList<X509Extension> extensions)
+    {
+        var oids = new HashSet<ObjectIdentifier>();
+        foreach (X509Extension extension in extensions)
+        {
+            Require(oids.Add(extension.EncodedOid), $"The extension {extension.OidValue} is set twice.");
+        }
     }
 
     /// <summary>
@@ -52,12 +97,7 @@ internal static class CertificateExtensionRules
     /// <exception cref="InvalidOperationException">A rule is violated.</exception>
     public static void Check(List<X509Extension> extensions, X509Name subject, CertificatePublicKey key, bool isAuthority, X509Certificate? issuer)
     {
-        var oids = new HashSet<ObjectIdentifier>();
-        foreach (X509Extension extension in extensions)
-        {
-            Require(oids.Add(extension.EncodedOid), $"The extension {extension.OidValue} is set twice.");
-        }
-
+        CheckUnique(extensions);
         CheckRole(extensions, isAuthority);
         CheckSubject(extensions, subject, isAuthority);
         CheckKey(Find<X509KeyUsageExtension>(extensions)!.KeyUsages, key, isAuthority, isSelfSigned: issuer is null);
@@ -81,6 +121,46 @@ internal static class CertificateExtensionRules
         {
             throw new InvalidOperationException($"The certificate of the issuer cannot be used. {e.Message}", e);
         }
+    }
+
+    /// <summary>
+    /// Creates the authority key identifier for what an issuer signs.
+    /// </summary>
+    /// <param name="issuer">The certificate of the issuer.</param>
+    /// <exception cref="InvalidOperationException">The subject key identifier of the issuer is malformed.</exception>
+    public static X509AuthorityKeyIdentifierExtension CreateAuthorityKeyIdentifier(X509Certificate issuer) =>
+        X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier(
+            Get<X509SubjectKeyIdentifierExtension>(issuer) ?? new X509SubjectKeyIdentifierExtension(issuer.PublicKey));
+
+    /// <summary>
+    /// Checks that an issuer has a name and its key usage allows signing.
+    /// </summary>
+    /// <param name="issuer">The certificate of the issuer.</param>
+    /// <param name="usage">The required key usage.</param>
+    /// <exception cref="InvalidOperationException">The issuer cannot sign.</exception>
+    public static void CheckIssuerUsage(X509Certificate issuer, X509KeyUsageFlags usage)
+    {
+        Require(issuer.Subject.RelativeNames.Count > 0, "The issuer has no subject.");
+        Require(
+            Get<X509KeyUsageExtension>(issuer) is not { } extension || (extension.KeyUsages & usage) != 0,
+            $"The key usage of the issuer does not have {usage}.");
+    }
+
+    /// <summary>
+    /// Finds an extension by its type.
+    /// </summary>
+    /// <param name="extensions">The extensions.</param>
+    public static T? Find<T>(IReadOnlyList<X509Extension> extensions) where T : X509Extension => extensions.OfType<T>().FirstOrDefault();
+
+    /// <summary>
+    /// Throws if a rule is violated.
+    /// </summary>
+    /// <param name="condition">Whether the rule is met.</param>
+    /// <param name="message">The message.</param>
+    /// <exception cref="InvalidOperationException">The rule is violated.</exception>
+    public static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
     }
 
     private static void CheckSubject(List<X509Extension> extensions, X509Name subject, bool isAuthority)
@@ -152,12 +232,9 @@ internal static class CertificateExtensionRules
 
     private static void CheckIssuer(List<X509Extension> extensions, X509Certificate issuer)
     {
-        Require(issuer.Subject.RelativeNames.Count > 0, "The issuer has no subject.");
         X509BasicConstraintsExtension? issuerConstraints = Get<X509BasicConstraintsExtension>(issuer);
         Require(issuerConstraints is { CertificateAuthority: true }, "The issuer is not a CA.");
-        Require(
-            Get<X509KeyUsageExtension>(issuer) is not { } usage || (usage.KeyUsages & X509KeyUsageFlags.KeyCertSign) != 0,
-            "The key usage of the issuer does not allow signing certificates.");
+        CheckIssuerUsage(issuer, X509KeyUsageFlags.KeyCertSign);
 
         if (Find<X509BasicConstraintsExtension>(extensions) is { CertificateAuthority: true } constraints && issuerConstraints!.HasPathLengthConstraint)
         {
@@ -172,12 +249,5 @@ internal static class CertificateExtensionRules
             IReadOnlyList<int> features = Find<X509TlsFeatureExtension>(extensions)?.Features ?? [];
             Require(issuerFeatures.Features.All(features.Contains), "The certificate needs all TLS features of the issuer.");
         }
-    }
-
-    private static T? Find<T>(List<X509Extension> extensions) where T : X509Extension => extensions.OfType<T>().FirstOrDefault();
-
-    private static void Require(bool condition, string message)
-    {
-        if (!condition) throw new InvalidOperationException(message);
     }
 }

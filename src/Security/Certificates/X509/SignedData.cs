@@ -90,6 +90,27 @@ internal readonly struct SignedData
         return Encode(content, algorithm, signature);
     }
 
+    /// <summary>
+    /// Gets the algorithm for a signature.
+    /// </summary>
+    /// <param name="signer">The key that signs.</param>
+    /// <param name="requested">The algorithm that was asked for, or <c>null</c> for the default of the key.</param>
+    /// <exception cref="InvalidOperationException">The key cannot sign.</exception>
+    public static CertificateSignatureAlgorithm GetAlgorithm(CertificateKey signer, CertificateSignatureAlgorithm? requested) =>
+        (signer.CanSign ? requested ?? signer.DefaultSignatureAlgorithm : null)
+            ?? throw new InvalidOperationException($"The {signer.PublicKey.Algorithm} key cannot sign.");
+
+    /// <summary>
+    /// Checks that a key can be used by a synchronous method.
+    /// </summary>
+    /// <param name="signer">The key that signs.</param>
+    /// <param name="asyncMethod">The name of the asynchronous method.</param>
+    /// <exception cref="InvalidOperationException">The key only signs asynchronously.</exception>
+    public static void CheckSynchronous(CertificateKey signer, string asyncMethod)
+    {
+        if (signer.RequiresAsync) throw new InvalidOperationException($"The key can only sign with {asyncMethod}.");
+    }
+
     private static byte[] Encode(ReadOnlyMemory<byte> content, CertificateSignatureAlgorithm algorithm, byte[] signature)
     {
         var writer = new AsnWriter(AsnEncodingRules.DER);

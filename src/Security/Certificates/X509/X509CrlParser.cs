@@ -18,11 +18,6 @@ using System.Security.Cryptography;
 /// </remarks>
 public static class X509CrlParser
 {
-    /// <summary>
-    /// OID for the CRLReason entry extension.
-    /// </summary>
-    internal const string OidCrlReason = "2.5.29.21";
-
     private static readonly Asn1Tag _extensionsTag = new(TagClass.ContextSpecific, 0, isConstructed: true);
 
     /// <summary>
@@ -57,7 +52,13 @@ public static class X509CrlParser
         return ParseDer(PemHelper.Decode(pem.AsSpan(), "X509 CRL"));
     }
 
-    private static X509Crl Parse(byte[] rawDer)
+    /// <summary>
+    /// Parses an X.509 CRL without copying it.
+    /// </summary>
+    /// <param name="rawDer">The complete DER-encoded CRL, which must not change afterwards.</param>
+    /// <exception cref="AsnContentException">The CRL is malformed.</exception>
+    /// <exception cref="CryptographicException">An extension is malformed.</exception>
+    internal static X509Crl Parse(ReadOnlyMemory<byte> rawDer)
     {
         var reader = new AsnReader(rawDer, AsnEncodingRules.DER);
         AsnReader crl = reader.ReadSequence();
@@ -74,11 +75,19 @@ public static class X509CrlParser
         DateTimeOffset? nextUpdate = null;
         if (tbs.IsNext(Asn1Tag.UtcTime) || tbs.IsNext(Asn1Tag.GeneralizedTime)) nextUpdate = tbs.ReadTime();
 
-        var revokedCertificates = new List<RevokedCertificate>();
+        var revokedCertificates = new List<X509CrlEntry>();
+        IReadOnlyList<X509GeneralName> crlIssuer = [X509GeneralName.FromDirectoryName(issuer)];
+        IReadOnlyList<X509GeneralName> certificateIssuer = crlIssuer;
+        bool hasOtherIssuers = false;
+        bool hasUnknownCriticalExtension = false;
         if (tbs.IsNext(Asn1Tag.Sequence))
         {
             AsnReader entries = tbs.ReadSequence();
-            while (entries.HasData) revokedCertificates.Add(ReadEntry(entries));
+            while (entries.HasData)
+            {
+                revokedCertificates.Add(X509CrlEntry.Read(entries, ref certificateIssuer, ref hasUnknownCriticalExtension));
+                hasOtherIssuers |= !ReferenceEquals(certificateIssuer, crlIssuer);
+            }
         }
 
         X509ExtensionCollection extensions = X509ExtensionCollection.Empty;
@@ -90,6 +99,8 @@ public static class X509CrlParser
         }
 
         tbs.ThrowIfNotEmpty();
+        if (hasOtherIssuers && extensions.Get<X509IssuingDistributionPointExtension>() is not { IsIndirect: true })
+            throw new AsnContentException("The CRL has certificates of other issuers but is not indirect.");
 
         return new X509Crl(
             version,
@@ -97,26 +108,9 @@ public static class X509CrlParser
             thisUpdate,
             nextUpdate,
             revokedCertificates.AsReadOnly(),
+            hasUnknownCriticalExtension,
             extensions,
             signedData,
             rawDer);
-    }
-
-    private static RevokedCertificate ReadEntry(AsnReader reader)
-    {
-        AsnReader entry = reader.ReadSequence();
-        ReadOnlyMemory<byte> serialNumber = entry.ReadIntegerBytes();
-        DateTimeOffset revocationDate = entry.ReadTime();
-
-        var reason = CrlReason.Unspecified;
-        if (entry.HasData && entry.ReadExtensions().Find(KnownOids.CrlReason) is { } extension)
-        {
-            var reasonReader = new AsnReader(extension.RawDataMemory, AsnEncodingRules.DER);
-            reason = reasonReader.ReadEnumeratedValue<CrlReason>();
-            reasonReader.ThrowIfNotEmpty();
-        }
-
-        entry.ThrowIfNotEmpty();
-        return new RevokedCertificate(serialNumber, revocationDate, reason);
     }
 }

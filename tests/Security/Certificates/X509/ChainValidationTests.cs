@@ -226,13 +226,11 @@ public class ChainValidationTests
         var leaf = CreateLeafCert(rootRsa, rootName, "CN=revoked.example.com");
 
         var now = DateTimeOffset.UtcNow;
-        using var crlKey = ExportKey(rootRsa);
-        var crl = new X509CrlBuilder()
-            .SetIssuer(rootName)
-            .SetThisUpdate(now.AddDays(-1))
-            .SetNextUpdate(now.AddDays(30))
-            .AddRevokedCertificate(leaf, now.AddHours(-1), CrlReason.KeyCompromise)
-            .BuildSignedRsa(crlKey);
+        using CertificateKey key = CertificateKey.Create(rootRsa);
+        X509Crl crl = X509CrlBuilder.WithNumber(1)
+            .ValidBetween(now.AddDays(-1), now.AddDays(30))
+            .Revoke(leaf, now.AddHours(-1), X509RevocationReason.KeyCompromise)
+            .IssueFrom(root.WithKey(key));
 
         var result = X509ChainValidator.Validate(
             leaf, Array.Empty<X509Certificate>(), [root], [crl]);

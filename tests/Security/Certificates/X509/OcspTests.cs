@@ -199,14 +199,14 @@ public class OcspTests
         using var sigKey = ExportKey(caRsa);
         byte[] responseDer = BuildMockOcspResponse(
             sigKey, certId, OcspCertStatus.Revoked, now, now.AddDays(7),
-            revocationTime, (int)CrlReason.KeyCompromise);
+            revocationTime, (int)X509RevocationReason.KeyCompromise);
 
         var response = OcspResponse.Decode(responseDer);
 
         Assert.That(response.ResponseStatus, Is.EqualTo(OcspResponseStatus.Successful));
         Assert.That(response.Responses![0].Status, Is.EqualTo(OcspCertStatus.Revoked));
         Assert.That(response.Responses[0].RevocationTime, Is.Not.Null);
-        Assert.That(response.Responses[0].RevocationReason, Is.EqualTo((int)CrlReason.KeyCompromise));
+        Assert.That(response.Responses[0].RevocationReason, Is.EqualTo((int)X509RevocationReason.KeyCompromise));
     }
 
     // ========================================================================
@@ -648,7 +648,7 @@ public class OcspTests
                 {
                     var reasonTag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
                     writer.PushSequence(reasonTag);
-                    writer.WriteEnumeratedValue((CrlReason)revocationReason.Value);
+                    writer.WriteEnumeratedValue((X509RevocationReason)revocationReason.Value);
                     writer.PopSequence(reasonTag);
                 }
                 writer.PopSequence(revokedTag);

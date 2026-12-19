@@ -28,7 +28,7 @@ X509Certificate leaf = X509CertificateBuilder.ForSubject("CN=host")
 
 X509Crl crl = X509CrlBuilder.WithNumber(42)
     .ValidFor(days: 7)
-    .Revoke(leaf, DateTimeOffset.UtcNow, CrlReason.Superseded)
+    .Revoke(leaf, DateTimeOffset.UtcNow, X509RevocationReason.Superseded)
     .IssueFrom(root);
 ```
 
@@ -715,7 +715,7 @@ public sealed class X509ExtensionCollection
 
 | Extension | OID | Critical | Now | Rules | Source |
 | --- | --- | --- | --- | --- | --- |
-| Reason code | 2.5.29.21 | No | RW | Values 0 to 6 and 8 to 10. Omit for unspecified. removeFromCRL only in delta CRLs | RFC 5280 §5.3.1 |
+| Reason code | 2.5.29.21 | No | RW | Values 0 to 6 and 8 to 11. Omit for unspecified. removeFromCRL only in delta CRLs | RFC 5280 §5.3.1 |
 | Invalidity date | 2.5.29.24 | No | - | GeneralizedTime | §5.3.2 |
 | Certificate issuer | 2.5.29.29 | Yes | - | For indirect CRLs. Applies to the following entries until the next one | §5.3.3 |
 
@@ -757,10 +757,10 @@ public interface ICrlValidityStage
 
 public interface ICrlStage
 {
-    ICrlStage Revoke(X509Certificate certificate, DateTimeOffset revokedAt, CrlReason reason = CrlReason.Unspecified);
-    ICrlStage Revoke(ReadOnlySpan<byte> serialNumber, DateTimeOffset revokedAt, CrlReason reason = CrlReason.Unspecified);
+    ICrlStage Revoke(X509Certificate certificate, DateTimeOffset revokedAt, X509RevocationReason reason = X509RevocationReason.Unspecified);
+    ICrlStage Revoke(ReadOnlySpan<byte> serialNumber, DateTimeOffset revokedAt, X509RevocationReason reason = X509RevocationReason.Unspecified);
     ICrlStage Revoke(X509CrlEntry entry);                       // with further entry extensions
-    ICrlStage WithEntriesFrom(X509Crl previous);                // carry over to the next CRL
+    ICrlStage WithEntriesFrom(X509Crl previous, Func<X509CrlEntry, bool>? filter = null);  // carry over to the next CRL
     ICrlStage AsDeltaOf(BigInteger baseCrlNumber);
     ICrlStage WithIssuingDistributionPoint(X509IssuingDistributionPointExtension extension);
     ICrlStage WithExtension(X509Extension extension);
@@ -772,7 +772,8 @@ public interface ICrlStage
 ```
 
 `X509CrlEntry` replaces `RevokedCertificate`: serial number, revocation date, extensions, and
-`Reason`, `InvalidityDate` and `CertificateIssuer` read from them.
+`Reason`, `InvalidityDate` and `CertificateIssuer` read from them. `X509RevocationReason` has the names and values of
+the .NET type, including `WeakAlgorithmOrKey` (11) from X.509 (2019).
 
 - Always version 2. The issuer name is a byte copy of the issuer certificate's subject. The authority
   key identifier is the issuer's subject key identifier, as for certificates.
@@ -821,6 +822,10 @@ not cover the certificate: another issuer, or excluded by the issuing distributi
 alone only answers `Revoked` or `Unknown`; a method that takes the base and the delta combines them, with
 removeFromCRL clearing an entry. The caller has to use `Verify` first, and the documentation must say so.
 The two `IsRevoked` methods are removed: they compare only the serial number.
+
+A CRL covers a certificate as in RFC 5280 §6.3.3 step b. A CRL for some reasons only, or a distribution point with
+reasons, never gives `NotRevoked`. A CRL of another issuer counts only if it is indirect and a distribution point of the
+certificate names its issuer. A delta CRL that does not fit the base (§5.2.4) gives `Revoked` from the base, or `Unknown`.
 
 Whether the CRL issuer's own certificate is trusted is decided in chain validation, which must end at the
 same trust anchor as the certificate being checked (RFC 5280 §6.3.3).

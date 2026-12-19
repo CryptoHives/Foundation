@@ -121,7 +121,7 @@ public class ExtensionTests
             new Bc.IssuingDistributionPoint(
                 new Bc.DistributionPointName(new Bc.GeneralNames(_bcUri)), true, false, new Bc.ReasonFlags(Bc.ReasonFlags.CertificateHold), true, false),
             critical: true);
-        yield return Case(new X509CrlReasonExtension(CrlReason.AaCompromise), "0A010A");
+        yield return Case(new X509CrlReasonExtension(X509RevocationReason.AACompromise), "0A010A");
         yield return Case(new X509InvalidityDateExtension(_time), "180F32303331303230333034303530365A");
         yield return Case(new X509CertificateIssuerExtension(_names), _bcNames, critical: true);
         yield return Case(new OcspNonceExtension([1, 2, 3]), "0403010203");
@@ -362,8 +362,8 @@ public class ExtensionTests
         AssertInvalid(() => new X509CrlNumberExtension(BigInteger.Pow(2, 159)));
         AssertInvalid(() => new X509IssuingDistributionPointExtension());
         AssertInvalid(() => new X509IssuingDistributionPointExtension(scope: (X509CrlScope)4));
-        AssertInvalid(() => new X509CrlReasonExtension(CrlReason.Unspecified));
-        AssertInvalid(() => new X509CrlReasonExtension((CrlReason)7));
+        AssertInvalid(() => new X509CrlReasonExtension(X509RevocationReason.Unspecified));
+        AssertInvalid(() => new X509CrlReasonExtension((X509RevocationReason)7));
         AssertInvalid(() => new OcspNonceExtension([]));
         AssertInvalid(() => new OcspNonceExtension(new byte[129]));
         AssertInvalid(() => new OcspCrlReferencesExtension());

@@ -439,7 +439,7 @@ public sealed class OcspResponse
             if (revokedSeq.HasData && revokedSeq.PeekTag().HasSameClassAndValue(reasonTag))
             {
                 var reasonWrapper = revokedSeq.ReadSequence(reasonTag);
-                revocationReason = (int)reasonWrapper.ReadEnumeratedValue<CrlReason>();
+                revocationReason = (int)reasonWrapper.ReadEnumeratedValue<X509RevocationReason>();
                 reasonWrapper.ThrowIfNotEmpty();
             }
             revokedSeq.ThrowIfNotEmpty();

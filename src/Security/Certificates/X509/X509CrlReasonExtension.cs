@@ -23,10 +23,10 @@ public sealed class X509CrlReasonExtension : X509Extension
     /// Creates the extension.
     /// </summary>
     /// <param name="reason">The reason.</param>
-    /// <exception cref="ArgumentException"><paramref name="reason"/> is unknown or <see cref="CrlReason.Unspecified"/>, for which
+    /// <exception cref="ArgumentException"><paramref name="reason"/> is unknown or <see cref="X509RevocationReason.Unspecified"/>, for which
     /// the extension is left out.</exception>
-    public X509CrlReasonExtension(CrlReason reason) : this(Create(_oid, critical: false, writer => {
-        if (reason == CrlReason.Unspecified || !IsKnown(reason))
+    public X509CrlReasonExtension(X509RevocationReason reason) : this(Create(_oid, critical: false, writer => {
+        if (reason == X509RevocationReason.Unspecified || !IsKnown(reason))
             throw new ArgumentException("The reason is unknown or unspecified.", nameof(reason));
 
         writer.WriteEnumeratedValue(reason);
@@ -35,7 +35,7 @@ public sealed class X509CrlReasonExtension : X509Extension
     }
 
     private X509CrlReasonExtension(X509Extension source) : base(source) => Reason = Read(static reader => {
-        CrlReason reason = reader.ReadEnumeratedValue<CrlReason>();
+        X509RevocationReason reason = reader.ReadEnumeratedValue<X509RevocationReason>();
         return IsKnown(reason) ? reason : throw new AsnContentException("The reason is unknown.");
     });
 
@@ -53,8 +53,8 @@ public sealed class X509CrlReasonExtension : X509Extension
     /// <summary>
     /// Gets the reason.
     /// </summary>
-    public CrlReason Reason { get => Checked(field); }
+    public X509RevocationReason Reason { get => Checked(field); }
 
-    private static bool IsKnown(CrlReason reason) =>
-        reason is >= CrlReason.Unspecified and <= CrlReason.AaCompromise and not (CrlReason)UnusedReason;
+    private static bool IsKnown(X509RevocationReason reason) =>
+        reason is >= X509RevocationReason.Unspecified and <= X509RevocationReason.WeakAlgorithmOrKey and not (X509RevocationReason)UnusedReason;
 }

@@ -5,89 +5,12 @@ namespace CryptoHives.Foundation.Security.Certificates.X509;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Security.Cryptography;
 
 /// <summary>
-/// CRL revocation reason codes per RFC 5280 §5.3.1.
-/// </summary>
-public enum CrlReason
-{
-    /// <summary>No specific reason given.</summary>
-    Unspecified = 0,
-
-    /// <summary>The certificate's private key was compromised.</summary>
-    KeyCompromise = 1,
-
-    /// <summary>The CA's private key was compromised.</summary>
-    CaCompromise = 2,
-
-    /// <summary>The subject's affiliation has changed.</summary>
-    AffiliationChanged = 3,
-
-    /// <summary>The certificate has been superseded.</summary>
-    Superseded = 4,
-
-    /// <summary>The certificate is no longer needed.</summary>
-    CessationOfOperation = 5,
-
-    /// <summary>The certificate is on hold.</summary>
-    CertificateHold = 6,
-
-    /// <summary>The certificate should be removed from the CRL.</summary>
-    RemoveFromCrl = 8,
-
-    /// <summary>A privilege granted by the certificate has been withdrawn.</summary>
-    PrivilegeWithdrawn = 9,
-
-    /// <summary>The AA's key was compromised.</summary>
-    AaCompromise = 10,
-}
-
-/// <summary>
-/// Represents a revoked certificate entry in a CRL.
-/// </summary>
-public sealed class RevokedCertificate
-{
-    /// <summary>
-    /// Gets the serial number of the revoked certificate.
-    /// </summary>
-    public ReadOnlyMemory<byte> SerialNumber { get; }
-
-    /// <summary>
-    /// Gets the date and time the certificate was revoked.
-    /// </summary>
-    public DateTimeOffset RevocationDate { get; }
-
-    /// <summary>
-    /// Gets the reason for revocation.
-    /// </summary>
-    public CrlReason Reason { get; }
-
-    /// <summary>
-    /// Initializes a new <see cref="RevokedCertificate"/>.
-    /// </summary>
-    /// <param name="serialNumber">The serial number of the revoked certificate.</param>
-    /// <param name="revocationDate">The date and time of revocation.</param>
-    /// <param name="reason">The revocation reason code.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="serialNumber"/> is <c>null</c>.</exception>
-    public RevokedCertificate(byte[] serialNumber, DateTimeOffset revocationDate, CrlReason reason = CrlReason.Unspecified)
-    {
-        if (serialNumber is null) throw new ArgumentNullException(nameof(serialNumber));
-
-        SerialNumber = serialNumber.AsMemory();
-        RevocationDate = revocationDate;
-        Reason = reason;
-    }
-
-    internal RevokedCertificate(ReadOnlyMemory<byte> serialNumber, DateTimeOffset revocationDate, CrlReason reason)
-    {
-        SerialNumber = serialNumber;
-        RevocationDate = revocationDate;
-        Reason = reason;
-    }
-}
-
-/// <summary>
-/// Represents an X.509 v2 Certificate Revocation List (CRL) per RFC 5280 §5.
+/// Represents an X.509 certificate revocation list (CRL) per RFC 5280 §5.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -102,6 +25,9 @@ public sealed class RevokedCertificate
 public sealed class X509Crl
 {
     private readonly SignedData _signedData;
+    private readonly bool _hasUnknownCriticalEntryExtension;
+    private readonly X509IssuingDistributionPointExtension? _issuingDistributionPoint;
+    private CrlEntryIndex? _index;
     private string? _signatureAlgorithmOid;
 
     /// <summary>
@@ -127,7 +53,17 @@ public sealed class X509Crl
     /// <summary>
     /// Gets the list of revoked certificate entries.
     /// </summary>
-    public IReadOnlyList<RevokedCertificate> RevokedCertificates { get; }
+    public IReadOnlyList<X509CrlEntry> RevokedCertificates { get; }
+
+    /// <summary>
+    /// Gets the number of the CRL, or <c>null</c> if it has none.
+    /// </summary>
+    public BigInteger? Number { get; }
+
+    /// <summary>
+    /// Gets the number of the CRL that this one updates, or <c>null</c> if this is not a delta CRL.
+    /// </summary>
+    public BigInteger? BaseNumber { get; }
 
     /// <summary>
     /// Gets the CRL extensions collection.
@@ -159,7 +95,8 @@ public sealed class X509Crl
         X509Name issuer,
         DateTimeOffset thisUpdate,
         DateTimeOffset? nextUpdate,
-        IReadOnlyList<RevokedCertificate> revokedCertificates,
+        IReadOnlyList<X509CrlEntry> revokedCertificates,
+        bool hasUnknownCriticalEntryExtension,
         X509ExtensionCollection extensions,
         SignedData signedData,
         ReadOnlyMemory<byte> rawDer)
@@ -169,7 +106,11 @@ public sealed class X509Crl
         ThisUpdate = thisUpdate;
         NextUpdate = nextUpdate;
         RevokedCertificates = revokedCertificates;
+        _hasUnknownCriticalEntryExtension = hasUnknownCriticalEntryExtension;
         Extensions = extensions;
+        Number = extensions.Get<X509CrlNumberExtension>()?.Number;
+        BaseNumber = extensions.Get<X509DeltaCrlIndicatorExtension>()?.BaseCrlNumber;
+        _issuingDistributionPoint = extensions.Get<X509IssuingDistributionPointExtension>();
         SignatureValue = signedData.Signature;
         TbsCertListDer = signedData.Content;
         _signedData = signedData;
@@ -187,58 +128,6 @@ public sealed class X509Crl
     /// </summary>
     /// <returns>The PEM-encoded CRL string.</returns>
     public string ExportPem() => PemHelper.Encode(RawDer.Span, "X509 CRL");
-
-    /// <summary>
-    /// Checks whether the specified certificate serial number is in the revocation list.
-    /// </summary>
-    /// <param name="serialNumber">The serial number to check.</param>
-    /// <returns><c>true</c> if the serial number is revoked; otherwise, <c>false</c>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="serialNumber"/> is <c>null</c>.</exception>
-    public bool IsRevoked(byte[] serialNumber)
-    {
-        if (serialNumber is null) throw new ArgumentNullException(nameof(serialNumber));
-
-        foreach (var entry in RevokedCertificates)
-        {
-            if (SerialNumbersEqual(entry.SerialNumber.Span, serialNumber))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// <summary>
-    /// Checks whether the specified certificate is in the revocation list.
-    /// </summary>
-    /// <param name="certificate">The certificate to check.</param>
-    /// <returns><c>true</c> if the certificate is revoked; otherwise, <c>false</c>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="certificate"/> is <c>null</c>.</exception>
-    public bool IsRevoked(X509Certificate certificate)
-    {
-        if (certificate is null) throw new ArgumentNullException(nameof(certificate));
-        return IsRevoked(certificate.SerialNumber.ToArray());
-    }
-
-    /// <summary>
-    /// Gets the revocation entry for the specified serial number, or <c>null</c> if not revoked.
-    /// </summary>
-    /// <param name="serialNumber">The serial number to look up.</param>
-    /// <returns>The matching <see cref="RevokedCertificate"/>, or <c>null</c>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="serialNumber"/> is <c>null</c>.</exception>
-    public RevokedCertificate? GetRevocationEntry(byte[] serialNumber)
-    {
-        if (serialNumber is null) throw new ArgumentNullException(nameof(serialNumber));
-
-        foreach (var entry in RevokedCertificates)
-        {
-            if (SerialNumbersEqual(entry.SerialNumber.Span, serialNumber))
-            {
-                return entry;
-            }
-        }
-        return null;
-    }
 
     /// <summary>
     /// Verifies the signature only, with the public key of another certificate.
@@ -264,21 +153,144 @@ public sealed class X509Crl
         return _signedData.Verify(key);
     }
 
-    private static bool SerialNumbersEqual(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+    /// <summary>
+    /// Checks whether the CRL can be used: its signature, issuer, times and critical extensions.
+    /// </summary>
+    /// <param name="issuer">The certificate of the issuer. Whether it is trusted is not checked.</param>
+    /// <param name="time">The time at which the CRL is used, or <c>null</c> for now.</param>
+    /// <returns>The problems, or <see cref="CrlVerificationStatus.Valid"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="issuer"/> is <c>null</c>.</exception>
+    public CrlVerificationStatus Verify(X509Certificate issuer, DateTimeOffset? time = null)
     {
-        ReadOnlySpan<byte> sa = TrimLeadingZeros(a);
-        ReadOnlySpan<byte> sb = TrimLeadingZeros(b);
-        return sa.SequenceEqual(sb);
+        if (issuer is null) throw new ArgumentNullException(nameof(issuer));
+
+        DateTimeOffset now = time ?? DateTimeOffset.UtcNow;
+        var status = CrlVerificationStatus.Valid;
+        AddIf(!VerifySignature(issuer), CrlVerificationStatus.InvalidSignature);
+        AddIf(!Issuer.Equals(issuer.Subject), CrlVerificationStatus.IssuerMismatch);
+        AddIf(!AllowsSigningCrls(issuer), CrlVerificationStatus.IssuerCannotSignCrls);
+        AddIf(!HasKeyOf(issuer), CrlVerificationStatus.AuthorityKeyMismatch);
+        AddIf(now < ThisUpdate, CrlVerificationStatus.NotYetValid);
+        AddIf(now > NextUpdate, CrlVerificationStatus.Expired);
+        AddIf(NextUpdate is null, CrlVerificationStatus.NoNextUpdate);
+        AddIf(
+            _hasUnknownCriticalEntryExtension || Extensions.Any(e => e.Critical && !CrlExtensionRules.IsProcessed(e)),
+            CrlVerificationStatus.UnknownCriticalExtension);
+        return status;
+
+        void AddIf(bool condition, CrlVerificationStatus flag)
+        {
+            if (condition) status |= flag;
+        }
     }
 
-    private static ReadOnlySpan<byte> TrimLeadingZeros(ReadOnlySpan<byte> data)
+    /// <summary>
+    /// Looks up a certificate.
+    /// </summary>
+    /// <param name="certificate">The certificate.</param>
+    /// <returns>What the CRL says about the certificate. A delta CRL alone does not tell that a certificate is not revoked.</returns>
+    /// <remarks>Use <see cref="Verify"/> first. This method does not check whether the CRL can be trusted.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="certificate"/> is <c>null</c>.</exception>
+    public CertificateRevocationStatus GetStatus(X509Certificate certificate)
     {
-        int i = 0;
-        while (i < data.Length - 1 && data[i] == 0)
+        if (certificate is null) throw new ArgumentNullException(nameof(certificate));
+
+        CertificateRevocationStatus status = Find(certificate, out _);
+        return BaseNumber is not null && status.State == CertificateRevocationState.NotRevoked ? default : status;
+    }
+
+    /// <summary>
+    /// Looks up a certificate in this CRL and a delta CRL that updates it.
+    /// </summary>
+    /// <param name="certificate">The certificate.</param>
+    /// <param name="delta">The delta CRL. If it is not newer than this CRL, it is ignored. If it does not fit this CRL, the certificate
+    /// is only reported as revoked or unknown.</param>
+    /// <returns>What the two CRLs say about the certificate.</returns>
+    /// <remarks>Use <see cref="Verify"/> for both first. This method does not check whether the CRLs can be trusted.</remarks>
+    /// <exception cref="ArgumentNullException">An argument is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">This is a delta CRL, or <paramref name="delta"/> is none.</exception>
+    public CertificateRevocationStatus GetStatus(X509Certificate certificate, X509Crl delta)
+    {
+        if (certificate is null) throw new ArgumentNullException(nameof(certificate));
+        if (delta is null) throw new ArgumentNullException(nameof(delta));
+        if (BaseNumber is not null || delta.BaseNumber is null)
+            throw new ArgumentException("A complete CRL can only be combined with a delta CRL.", nameof(delta));
+
+        CertificateRevocationStatus status = GetStatus(certificate);
+        if (!CanBeUpdatedBy(delta)) return status.State == CertificateRevocationState.Revoked ? status : default;
+        if (delta.Number <= Number) return status;
+
+        CertificateRevocationStatus change = delta.Find(certificate, out bool isRemoved);
+        if (change.State == CertificateRevocationState.Revoked || isRemoved) return change;
+
+        return status.State == CertificateRevocationState.Revoked || change.State == CertificateRevocationState.NotRevoked ? status : change;
+    }
+
+    private static bool AllowsSigningCrls(X509Certificate issuer)
+    {
+        try
         {
-            i++;
+            return issuer.Extensions.Get<X509KeyUsageExtension>() is not { } usage || (usage.KeyUsages & X509KeyUsageFlags.CrlSign) != 0;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    private bool HasKeyOf(X509Certificate issuer)
+    {
+        try
+        {
+            if (Extensions.Get<X509AuthorityKeyIdentifierExtension>() is not { } authority) return true;
+
+            bool isSameKey = authority.KeyIdentifier is not { } expected
+                || issuer.Extensions.Get<X509SubjectKeyIdentifierExtension>() is not { } actual
+                || expected.Span.SequenceEqual(actual.SubjectKeyIdentifierBytes.Span);
+            bool isSameCertificate = authority.SerialNumber is not { } serialNumber
+                || (serialNumber.Span.SequenceEqual(issuer.SerialNumber.Span)
+                    && authority.CertificateIssuer.Any(name => issuer.Issuer.Equals(name.DirectoryName)));
+            return isSameKey && isSameCertificate;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    // RFC 5280 section 5.2.4, except that the delta CRL can be older.
+    private bool CanBeUpdatedBy(X509Crl delta) =>
+        Number >= delta.BaseNumber
+        && delta.Number is not null
+        && Issuer.Equals(delta.Issuer)
+        && HasSameValue(_issuingDistributionPoint, delta._issuingDistributionPoint)
+        && HasSameValue(
+            Extensions.GetExtension(X509AuthorityKeyIdentifierExtension.ExtensionOid),
+            delta.Extensions.GetExtension(X509AuthorityKeyIdentifierExtension.ExtensionOid));
+
+    private static bool HasSameValue(X509Extension? x, X509Extension? y) =>
+        x is null || y is null ? x is null && y is null : x.RawDataMemory.Span.SequenceEqual(y.RawDataMemory.Span);
+
+    private CertificateRevocationStatus Find(X509Certificate certificate, out bool isRemoved)
+    {
+        isRemoved = false;
+        if (!CrlCoverage.Covers(this, _issuingDistributionPoint, certificate, out bool isComplete)) return default;
+
+        _index ??= new CrlEntryIndex(RevokedCertificates);
+        foreach (X509CrlEntry entry in _index.Find(certificate.SerialNumber))
+        {
+            if (entry.CertificateIssuer.Any(name => certificate.Issuer.Equals(name.DirectoryName)))
+            {
+                if (entry.Reason != X509RevocationReason.RemoveFromCrl) return new(CertificateRevocationState.Revoked, entry);
+                isRemoved = true;
+            }
+            else if (!entry.CertificateIssuer.Any(name => name.DirectoryName is not null))
+            {
+                // The other kinds of names do not tell which certificate it is.
+                isComplete = false;
+            }
         }
 
-        return data.Slice(i);
+        return isComplete ? new(CertificateRevocationState.NotRevoked) : default;
     }
 }

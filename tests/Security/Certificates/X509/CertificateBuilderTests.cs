@@ -19,7 +19,6 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using Dsa = CryptoHives.Foundation.Security.Cryptography.Dsa;
 using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
 using Platform = System.Security.Cryptography.X509Certificates;
 
@@ -28,12 +27,7 @@ using Platform = System.Security.Cryptography.X509Certificates;
 public class CertificateBuilderTests
 {
     private static readonly DateTimeOffset _start = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
-    private static readonly Dictionary<string, RSAParameters> _rsaParameters = new() {
-        ["RSA"] = CreateRsaParameters(2048),
-        ["RSA 1024"] = CreateRsaParameters(1024)
-    };
-
-    private static readonly string[] _signingKeys = ["RSA", "P-256", "P-384", "P-521", "Ed25519", "Ed448", "ML-DSA", "SLH-DSA"];
+    private static readonly string[] _signingKeys = TestKey.Names;
 
     private static readonly CertificatePublicKey _x25519 = CertificatePublicKey.Create(KnownOids.X25519, default, [9, .. new byte[31]]);
     private static readonly CertificatePublicKey _mlKem = CreateMLKemKey();
@@ -100,7 +94,7 @@ public class CertificateBuilderTests
     [Test]
     public void IssuerNameOfPlatformCertificateIsCopied()
     {
-        using RSA rsa = ImportRsa("RSA");
+        using RSA rsa = TestKey.ImportRsa("RSA");
         var request = new Platform.CertificateRequest("CN=Root, O=Test, C=US", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new Platform.X509BasicConstraintsExtension(true, false, 0, true));
         request.CertificateExtensions.Add(new Platform.X509SubjectKeyIdentifierExtension([1, 2, 3], false));
@@ -279,7 +273,7 @@ public class CertificateBuilderTests
     public void WeakKeyNeedsLegacyOption()
     {
         using var strong = new TestKey("RSA");
-        using RSA rsa = ImportRsa("RSA 1024");
+        using RSA rsa = TestKey.ImportRsa("RSA 1024");
         using CertificateKey weak = CertificateKey.CreateLegacy(rsa);
         CertificateWithKey root = Root().SelfSign(strong.Key);
 
@@ -396,7 +390,7 @@ public class CertificateBuilderTests
     [Test]
     public void IssuerNeedsKeyCertSign()
     {
-        using RSA rsa = ImportRsa("RSA");
+        using RSA rsa = TestKey.ImportRsa("RSA");
         var request = new Platform.CertificateRequest("CN=Root", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new Platform.X509BasicConstraintsExtension(true, false, 0, true));
         request.CertificateExtensions.Add(new Platform.X509KeyUsageExtension(Platform.X509KeyUsageFlags.CrlSign, true));
@@ -481,29 +475,6 @@ public class CertificateBuilderTests
         foreach (Platform.X509Certificate2 certificate in loaded) certificate.Dispose();
     }
 
-    private static RSAParameters CreateRsaParameters(int bits)
-    {
-        using RSA rsa = CreateRsa(bits);
-        return rsa.ExportParameters(true);
-    }
-
-    private static RSA CreateRsa(int bits)
-    {
-#if NETFRAMEWORK
-        return new RSACng(bits);
-#else
-        return RSA.Create(bits);
-#endif
-    }
-
-    // The platform objects are not thread-safe, so each test imports its own.
-    private static RSA ImportRsa(string name)
-    {
-        RSA rsa = CreateRsa(2048);
-        rsa.ImportParameters(_rsaParameters[name]);
-        return rsa;
-    }
-
     private static CertificatePublicKey GetPublicKey(ECDsa ecdsa)
     {
         ECParameters parameters = ecdsa.ExportParameters(false);
@@ -515,47 +486,5 @@ public class CertificateBuilderTests
         using Kem.MLKem mlKem = Kem.MLKem.GenerateKey(Kem.MLKemAlgorithm.MLKem768);
         using CertificateKey key = CertificateKey.Create(mlKem);
         return key.PublicKey;
-    }
-
-    private sealed class TestKey : IDisposable
-    {
-        private readonly IDisposable? _owned;
-
-        public TestKey(string name)
-        {
-            switch (name)
-            {
-                case "RSA":
-                    using (RSA rsa = ImportRsa(name)) Key = CertificateKey.Create(rsa);
-                    break;
-                case "Ed25519":
-                    Key = CertificateKey.CreateEd25519(new byte[32]);
-                    break;
-                case "Ed448":
-                    Key = CertificateKey.CreateEd448(new byte[57]);
-                    break;
-                case "ML-DSA":
-                    var mlDsa = Dsa.MLDsa.GenerateKey(Dsa.MLDsaAlgorithm.MLDsa44);
-                    _owned = mlDsa;
-                    Key = CertificateKey.Create(mlDsa);
-                    break;
-                case "SLH-DSA":
-                    var slhDsa = Dsa.SlhDsa.GenerateKey(Dsa.SlhDsaAlgorithm.SlhDsaSha2_128f);
-                    _owned = slhDsa;
-                    Key = CertificateKey.Create(slhDsa);
-                    break;
-                default:
-                    using (var cipher = new EcDsaCipher(name)) Key = CertificateKey.CreateECDsa(name, cipher.ExportPrivateKey());
-                    break;
-            }
-        }
-
-        public CertificateKey Key { get; }
-
-        public void Dispose()
-        {
-            Key.Dispose();
-            _owned?.Dispose();
-        }
     }
 }

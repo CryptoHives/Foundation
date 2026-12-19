@@ -6,351 +6,524 @@ namespace Cryptography.Tests.Asymmetric.X509;
 using CryptoHives.Foundation.Security.Certificates;
 using CryptoHives.Foundation.Security.Certificates.X509;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using NUnit.Framework;
 using System;
+using System.Collections.Generic;
+using System.Formats.Asn1;
+using System.Linq;
+using System.Numerics;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using Platform = System.Security.Cryptography.X509Certificates;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
 public class CrlTests
 {
-    // ========================================================================
-    // RSA CRL Round-Trip
-    // ========================================================================
+    private const string PointUri = "http://example.com/1.crl";
 
-    [Test]
-    public void RsaCrlRoundTrip()
+    private static readonly DateTimeOffset _start = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+    private static readonly CertificatePublicKey _leafKey = CertificatePublicKey.Create(KnownOids.X25519, default, [9, .. new byte[31]]);
+    private static readonly CertificateWithKey _root = CreateAuthority("CN=Root,O=Test");
+    private static readonly CertificateWithKey _other = CreateAuthority("CN=Other");
+    private static readonly X509IssuingDistributionPointExtension _indirect = new(isIndirect: true);
+
+    [OneTimeTearDown]
+    public void DisposeKeys()
     {
-        using var caRsa = RSA.Create(2048);
-        var caName = X509Name.FromString("CN=RSA CRL CA, O=CryptoHives, C=US");
-        var caCert = CreateCaCert(caRsa, caName);
-
-        var leaf = CreateLeafCert(caRsa, caName, "CN=revoked.example.com");
-
-        var now = DateTimeOffset.UtcNow;
-        using var crlKey = ExportKey(caRsa);
-        var crl = new X509CrlBuilder()
-            .SetIssuer(caName)
-            .SetThisUpdate(now)
-            .SetNextUpdate(now.AddDays(30))
-            .AddRevokedCertificate(leaf, now, CrlReason.KeyCompromise)
-            .BuildSignedRsa(crlKey);
-
-        Assert.That(crl.Version, Is.EqualTo(2));
-        Assert.That(crl.Issuer.ToString(), Does.Contain("CN=RSA CRL CA"));
-        Assert.That(crl.NextUpdate, Is.Not.Null);
-        Assert.That(crl.RevokedCertificates, Has.Count.EqualTo(1));
-        Assert.That(crl.RevokedCertificates[0].Reason, Is.EqualTo(CrlReason.KeyCompromise));
-        Assert.That(crl.VerifySignature(caCert), Is.True);
-
-        // DER round-trip
-        var parsed = X509CrlParser.ParseDer(crl.ExportDer());
-        Assert.That(parsed.Version, Is.EqualTo(2));
-        Assert.That(parsed.RevokedCertificates, Has.Count.EqualTo(1));
-        Assert.That(parsed.VerifySignature(caCert), Is.True);
+        _root.Dispose();
+        _other.Dispose();
     }
 
-    // ========================================================================
-    // ECDSA CRL Round-Trip
-    // ========================================================================
-
-    [Test]
-    public void EcDsaCrlRoundTrip()
+    [TestCaseSource(typeof(TestKey), nameof(TestKey.Names))]
+    public async Task EveryKeySigns(string name)
     {
-        using var ecdsa = new EcDsaCipher("nistP256");
-        byte[] d = ecdsa.ExportPrivateKey()!;
-        var (qx, qy) = ecdsa.ExportPublicKey();
+        using var key = new TestKey(name);
+        CertificateWithKey issuer = Validity("CN=Root").AsAuthority().SelfSign(key.Key);
+        ICrlStage builder = Crl().Revoke([0, 0x80], _start.AddDays(-1), X509RevocationReason.KeyCompromise);
 
-        byte[] pubPoint = new byte[1 + qx.Length + qy.Length];
-        pubPoint[0] = 0x04;
-        Buffer.BlockCopy(qx, 0, pubPoint, 1, qx.Length);
-        Buffer.BlockCopy(qy, 0, pubPoint, 1 + qx.Length, qy.Length);
-        byte[] spki = KeyEncoding.ExportSubjectPublicKeyInfo("1.2.840.10045.2.1", "1.2.840.10045.3.1.7", pubPoint);
+        foreach (X509Crl crl in new[] { builder.IssueFrom(issuer), await builder.IssueFromAsync(issuer).ConfigureAwait(false) })
+        {
+            Assert.That(crl.Verify(issuer.Certificate, _start), Is.EqualTo(CrlVerificationStatus.Valid));
+            Assert.That(crl.VerifySignature(key.Key.PublicKey), Is.True);
+            Assert.That(crl.SignatureAlgorithmOid, Is.EqualTo(key.Key.DefaultSignatureAlgorithm!.Oid));
 
-        var caName = X509Name.FromString("CN=EC CRL CA, O=CryptoHives, C=DE");
-        var caCert = new X509CertificateBuilder()
-            .SetSubject(caName)
-            .SetSerialNumber(1L)
-            .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10))
-            .SetPublicKey(spki)
-            .AddBasicConstraints(true)
-            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
-            .BuildSelfSigned(d, "nistP256");
-
-        var now = DateTimeOffset.UtcNow;
-        var crl = new X509CrlBuilder()
-            .SetIssuer(caName)
-            .SetThisUpdate(now)
-            .SetNextUpdate(now.AddDays(7))
-            .AddRevokedCertificate([0x01, 0x02, 0x03], now, CrlReason.Superseded)
-            .BuildSignedEcDsa(d, "nistP256");
-
-        Assert.That(crl.Version, Is.EqualTo(2));
-        Assert.That(crl.RevokedCertificates, Has.Count.EqualTo(1));
-        Assert.That(crl.VerifySignature(caCert), Is.True);
+            Org.BouncyCastle.X509.X509Crl bouncyCastle = new Org.BouncyCastle.X509.X509CrlParser().ReadCrl(crl.ExportDer());
+            var certificate = new Org.BouncyCastle.X509.X509CertificateParser().ReadCertificate(issuer.Certificate.ExportDer());
+            Assert.DoesNotThrow(() => bouncyCastle.Verify(certificate.GetPublicKey()));
+            Org.BouncyCastle.X509.X509CrlEntry entry = bouncyCastle.GetRevokedCertificate(Org.BouncyCastle.Math.BigInteger.ValueOf(128));
+            Assert.That(entry.RevocationDate.ToUniversalTime(), Is.EqualTo(_start.AddDays(-1).UtcDateTime));
+        }
     }
 
-    // ========================================================================
-    // Ed25519 CRL Round-Trip
-    // ========================================================================
+    [Test]
+    public void DefaultsAreWritten()
+    {
+        X509Crl crl = Crl(300).IssueFrom(_root);
+
+        Assert.That(crl.Version, Is.EqualTo(2));
+        Assert.That(crl.Number, Is.EqualTo(new BigInteger(300)));
+        Assert.That(crl.BaseNumber, Is.Null);
+        Assert.That(crl.ThisUpdate, Is.EqualTo(_start));
+        Assert.That(crl.NextUpdate, Is.EqualTo(_start.AddDays(7)));
+        Assert.That(crl.Issuer.Encoded.ToArray(), Is.EqualTo(_root.Certificate.Subject.Encoded.ToArray()));
+        Assert.That(crl.Extensions.Select(e => (e.OidValue, e.Critical)), Is.EqualTo(new[] {
+            (X509AuthorityKeyIdentifierExtension.ExtensionOid, false), (X509CrlNumberExtension.ExtensionOid, false)
+        }));
+        Assert.That(
+            crl.Extensions.Get<X509AuthorityKeyIdentifierExtension>()!.KeyIdentifier!.Value.ToArray(),
+            Is.EqualTo(_root.Certificate.Extensions.Get<X509SubjectKeyIdentifierExtension>()!.SubjectKeyIdentifierBytes.ToArray()));
+
+        // The list is absent and not empty.
+        Assert.That(crl.RevokedCertificates, Is.Empty);
+        AsnReader content = new AsnReader(crl.TbsCertListDer, AsnEncodingRules.DER).ReadSequence();
+        for (int i = 0; i < 5; i++) content.ReadEncodedValue();
+        Assert.That(content.PeekTag(), Is.EqualTo(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)));
+
+        X509Crl week = X509CrlBuilder.WithNumber(1).ValidFor(days: 7).IssueFrom(_root);
+        Assert.That(week.NextUpdate - week.ThisUpdate, Is.EqualTo(TimeSpan.FromDays(7) - TimeSpan.FromSeconds(1)));
+        Assert.That(week.Verify(_root.Certificate), Is.EqualTo(CrlVerificationStatus.Valid));
+    }
 
     [Test]
-    public void Ed25519CrlRoundTrip()
+    public void EntriesRoundTrip()
+    {
+        X509Certificate leaf = Leaf();
+        var invalid = new X509InvalidityDateExtension(_start.AddDays(-9));
+        X509Crl crl = Crl()
+            .Revoke(leaf, _start)
+            .Revoke([1], _start, X509RevocationReason.WeakAlgorithmOrKey)
+            .Revoke(new X509CrlEntry([2], new DateTimeOffset(2051, 1, 1, 0, 0, 0, TimeSpan.Zero), [invalid, new X509Extension("1.2.3", [5, 0], false)]))
+            .IssueFrom(_root);
+
+        Assert.That(X509CrlParser.ParsePem(crl.ExportPem()).ExportDer(), Is.EqualTo(crl.ExportDer()));
+        IReadOnlyList<X509CrlEntry> entries = crl.RevokedCertificates;
+        Assert.That(entries[0].SerialNumber.ToArray(), Is.EqualTo(leaf.SerialNumber.ToArray()));
+        Assert.That(entries[0].Extensions, Is.Empty);
+        Assert.That(entries[0].Reason, Is.EqualTo(X509RevocationReason.Unspecified));
+        Assert.That(entries[0].InvalidityDate, Is.Null);
+        Assert.That(entries[0].CertificateIssuer.Single().DirectoryName, Is.EqualTo(_root.Certificate.Subject));
+        Assert.That(entries[1].Reason, Is.EqualTo(X509RevocationReason.WeakAlgorithmOrKey));
+        Assert.That(entries[2].RevocationDate.Year, Is.EqualTo(2051));
+        Assert.That(entries[2].InvalidityDate, Is.EqualTo(_start.AddDays(-9)));
+        Assert.That(entries[2].Extensions["1.2.3"], Is.Not.Null);
+    }
+
+    [Test]
+    public void EntriesAreCarriedOver()
+    {
+        X509Crl previous = Crl().Revoke([1], _start, X509RevocationReason.CertificateHold).Revoke([2], _start).IssueFrom(_root);
+
+        X509Crl all = Crl(2).WithEntriesFrom(previous).Revoke([3], _start).IssueFrom(_root);
+        X509Crl released = Crl(3).WithEntriesFrom(all, entry => entry.Reason != X509RevocationReason.CertificateHold).IssueFrom(_root);
+
+        Assert.That(GetSerialNumbers(all), Is.EqualTo(new[] { 1, 2, 3 }));
+        Assert.That(all.RevokedCertificates[0].Reason, Is.EqualTo(X509RevocationReason.CertificateHold));
+        Assert.That(GetSerialNumbers(released), Is.EqualTo(new[] { 2, 3 }));
+        Rejected(() => Crl(2).WithEntriesFrom(previous).IssueFrom(_other), "another issuer");
+    }
+
+    [Test]
+    public void IndirectCrlNamesIssuers()
+    {
+        X509Certificate own = Leaf();
+        X509Certificate foreign = Leaf(_other, new X509DistributionPoint([X509GeneralName.FromUri(PointUri)], null, [DirectoryName(_root)]));
+        X509Certificate unrelated = Leaf(_other);
+        X509Crl crl = Crl().WithIssuingDistributionPoint(_indirect)
+            .Revoke(own, _start)
+            .Revoke(foreign, _start)
+            .Revoke(unrelated, _start)
+            .Revoke([5], _start)
+            .IssueFrom(_root);
+
+        Assert.That(
+            crl.RevokedCertificates.Select(e => e.Extensions.HasExtension(X509CertificateIssuerExtension.ExtensionOid)),
+            Is.EqualTo(new[] { false, true, false, true }));
+        Assert.That(
+            crl.RevokedCertificates.Select(e => e.CertificateIssuer.Single().DirectoryName!.ToString()),
+            Is.EqualTo(new[] { "CN=Root,O=Test", "CN=Other", "CN=Other", "CN=Root,O=Test" }));
+        Assert.That(crl.Verify(_root.Certificate, _start), Is.EqualTo(CrlVerificationStatus.Valid));
+        Assert.That(GetState(crl, own), Is.EqualTo(CertificateRevocationState.Revoked));
+        Assert.That(GetState(crl, foreign), Is.EqualTo(CertificateRevocationState.Revoked));
+
+        // Its CA did not delegate revocation to the issuer of the CRL.
+        Assert.That(GetState(crl, unrelated), Is.EqualTo(CertificateRevocationState.Unknown));
+
+        // The same serial number of another issuer is another certificate.
+        X509Certificate sameNumber = Validity("CN=a").WithSerialNumber(foreign.SerialNumber.Span).WithKey(_leafKey).IssueFrom(_root);
+        Assert.That(GetState(crl, sameNumber), Is.EqualTo(CertificateRevocationState.NotRevoked));
+
+        X509Crl copy = Crl(2).WithIssuingDistributionPoint(_indirect).WithEntriesFrom(crl, e => e.SerialNumber.Length > 1).IssueFrom(_other);
+        Assert.That(GetState(copy, unrelated), Is.EqualTo(CertificateRevocationState.Revoked));
+
+        var bouncyCastle = new Org.BouncyCastle.X509.X509CrlParser().ReadCrl(crl.ExportDer());
+        var bcForeign = new Org.BouncyCastle.X509.X509CertificateParser().ReadCertificate(foreign.ExportDer());
+        Assert.That(bouncyCastle.IsRevoked(bcForeign), Is.True);
+    }
+
+    [Test]
+    public void StatusDependsOnScope()
+    {
+        X509Certificate leaf = Leaf();
+        X509Certificate withPoint = Leaf(_root, X509DistributionPoint.FromUri(PointUri));
+        X509Certificate authority = Validity("CN=CA").AsAuthority().WithKey(_root.Certificate.PublicKey).IssueFrom(_root);
+
+        AssertStates(null, revoked: [], notRevoked: [leaf, withPoint, authority], unknown: [Leaf(_other)]);
+        AssertStates(null, revoked: [leaf, authority], notRevoked: [withPoint], unknown: []);
+        AssertStates(new(scope: X509CrlScope.EndEntities), revoked: [leaf], notRevoked: [withPoint], unknown: [authority]);
+        AssertStates(new(scope: X509CrlScope.Authorities), revoked: [authority], notRevoked: [], unknown: [leaf, withPoint]);
+        AssertStates(new([X509GeneralName.FromUri(PointUri)]), revoked: [], notRevoked: [withPoint], unknown: [leaf, authority]);
+        AssertStates(new([X509GeneralName.FromUri(PointUri + "2"), DirectoryName(_root)]), revoked: [], notRevoked: [leaf, withPoint], unknown: []);
+        AssertStates(new(onlySomeReasons: CrlReasons.KeyCompromise), revoked: [leaf], notRevoked: [], unknown: [withPoint]);
+
+        static void AssertStates(
+            X509IssuingDistributionPointExtension? point, X509Certificate[] revoked, X509Certificate[] notRevoked, X509Certificate[] unknown)
+        {
+            ICrlStage builder = Crl();
+            if (point is not null) builder.WithIssuingDistributionPoint(point);
+            foreach (X509Certificate certificate in revoked) builder.Revoke(certificate, _start, X509RevocationReason.KeyCompromise);
+            X509Crl crl = builder.IssueFrom(_root);
+
+            foreach (X509Certificate certificate in revoked)
+            {
+                CertificateRevocationStatus status = crl.GetStatus(certificate);
+                Assert.That(status.State, Is.EqualTo(CertificateRevocationState.Revoked));
+                Assert.That(status.Entry!.Reason, Is.EqualTo(X509RevocationReason.KeyCompromise));
+            }
+
+            foreach (X509Certificate certificate in notRevoked) Assert.That(GetState(crl, certificate), Is.EqualTo(CertificateRevocationState.NotRevoked));
+            foreach (X509Certificate certificate in unknown) Assert.That(GetState(crl, certificate), Is.EqualTo(CertificateRevocationState.Unknown));
+        }
+    }
+
+    [Test]
+    public void DeltaUpdatesCompleteCrl()
+    {
+        X509Certificate held = Leaf(), revokedLater = Leaf(), revoked = Leaf(), valid = Leaf();
+        X509Crl complete = Crl(10).Revoke(held, _start, X509RevocationReason.CertificateHold).Revoke(revoked, _start).IssueFrom(_root);
+        X509Crl delta = Crl(12).AsDeltaOf(9)
+            .Revoke(held, _start, X509RevocationReason.RemoveFromCrl)
+            .Revoke(revokedLater, _start, X509RevocationReason.Superseded)
+            .IssueFrom(_root);
+
+        Assert.That(delta.BaseNumber, Is.EqualTo(new BigInteger(9)));
+        Assert.That(delta.Verify(_root.Certificate, _start), Is.EqualTo(CrlVerificationStatus.Valid));
+        Assert.That(GetState(complete, held), Is.EqualTo(CertificateRevocationState.Revoked));
+        Assert.That(GetState(delta, held), Is.EqualTo(CertificateRevocationState.Unknown));
+        Assert.That(GetState(delta, valid), Is.EqualTo(CertificateRevocationState.Unknown));
+        Assert.That(GetState(delta, revokedLater), Is.EqualTo(CertificateRevocationState.Revoked));
+        AssertStates(delta, CertificateRevocationState.NotRevoked, CertificateRevocationState.Revoked, CertificateRevocationState.NotRevoked);
+
+        // Changes that this complete CRL already has.
+        AssertStates(
+            Crl(10).AsDeltaOf(9).Revoke(held, _start, X509RevocationReason.RemoveFromCrl).IssueFrom(_root),
+            CertificateRevocationState.Revoked, CertificateRevocationState.NotRevoked, CertificateRevocationState.NotRevoked);
+
+        // A gap between the CRLs, another scope and another issuer.
+        foreach (X509Crl other in new[] {
+            Crl(12).AsDeltaOf(11).IssueFrom(_root),
+            Crl(12).AsDeltaOf(9).WithIssuingDistributionPoint(_indirect).IssueFrom(_root),
+            Crl(12).AsDeltaOf(9).IssueFrom(_other)
+        })
+        {
+            AssertStates(other, CertificateRevocationState.Revoked, CertificateRevocationState.Unknown, CertificateRevocationState.Unknown);
+        }
+
+        // A delta CRL for some reasons does not hide what the complete CRL has.
+        var someReasons = new X509IssuingDistributionPointExtension(onlySomeReasons: CrlReasons.Superseded);
+        X509Crl partial = Crl(10).WithIssuingDistributionPoint(someReasons).Revoke(revoked, _start).IssueFrom(_root);
+        X509Crl partialDelta = Crl(11).AsDeltaOf(10).WithIssuingDistributionPoint(someReasons).IssueFrom(_root);
+        Assert.That(partial.GetStatus(revoked, partialDelta).State, Is.EqualTo(CertificateRevocationState.Revoked));
+        Assert.That(partial.GetStatus(valid, partialDelta).State, Is.EqualTo(CertificateRevocationState.Unknown));
+
+        Assert.Throws<ArgumentException>(() => complete.GetStatus(held, complete));
+        Assert.Throws<ArgumentException>(() => delta.GetStatus(held, delta));
+
+        void AssertStates(X509Crl d, CertificateRevocationState heldState, CertificateRevocationState laterState, CertificateRevocationState validState)
+        {
+            Assert.That(complete.GetStatus(held, d).State, Is.EqualTo(heldState));
+            Assert.That(complete.GetStatus(revokedLater, d).State, Is.EqualTo(laterState));
+            Assert.That(complete.GetStatus(valid, d).State, Is.EqualTo(validState));
+            Assert.That(complete.GetStatus(revoked, d).State, Is.EqualTo(CertificateRevocationState.Revoked));
+        }
+    }
+
+    [Test]
+    public void VerifyReportsProblems()
+    {
+        X509Crl crl = Crl().IssueFrom(_root);
+        X509Certificate root = _root.Certificate;
+        using var key = new TestKey("Ed25519");
+        X509Certificate sameKey = Validity("CN=Root,O=Test").AsAuthority().WithExtension(new X509SubjectKeyIdentifierExtension([1]))
+            .WithKeyUsage(X509KeyUsageFlags.KeyCertSign).SelfSign(key.Key).Certificate;
+
+        AssertStatus(crl, root, _start.AddSeconds(-1), CrlVerificationStatus.NotYetValid);
+        AssertStatus(crl, root, _start.AddDays(7), CrlVerificationStatus.Valid);
+        AssertStatus(crl, root, _start.AddDays(7).AddSeconds(1), CrlVerificationStatus.Expired);
+        AssertStatus(crl, sameKey, _start, CrlVerificationStatus.AuthorityKeyMismatch | CrlVerificationStatus.IssuerCannotSignCrls);
+        AssertStatus(
+            crl, _other.Certificate, _start, CrlVerificationStatus.IssuerMismatch | CrlVerificationStatus.InvalidSignature | CrlVerificationStatus.AuthorityKeyMismatch);
+        AssertStatus(
+            Crl().WithExtension(new X509Extension("1.2.3", [5, 0], critical: true)).IssueFrom(_root), root, _start, CrlVerificationStatus.UnknownCriticalExtension);
+        AssertStatus(Crl().WithExtension(new X509Extension("1.2.3", [5, 0], critical: false)).IssueFrom(_root), root, _start, CrlVerificationStatus.Valid);
+        AssertStatus(
+            Crl().Revoke(new X509CrlEntry([1], _start, [new X509Extension("1.2.3", [5, 0], critical: true)])).Revoke([2], _start).IssueFrom(_root),
+            root, _start, CrlVerificationStatus.UnknownCriticalExtension);
+
+        byte[] changed = crl.ExportDer();
+        changed[changed.Length - 1] ^= 1;
+        AssertStatus(X509CrlParser.ParseDer(changed), root, _start, CrlVerificationStatus.InvalidSignature);
+
+        static void AssertStatus(X509Crl crl, X509Certificate issuer, DateTimeOffset time, CrlVerificationStatus expected) =>
+            Assert.That(crl.Verify(issuer, time), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void Version1IsRead()
+    {
+        X509Crl crl = X509CrlParser.ParseDer(Encode(isVersion2: false));
+
+        Assert.That(crl.Version, Is.EqualTo(1));
+        Assert.That(crl.NextUpdate, Is.Null);
+        Assert.That(crl.Number, Is.Null);
+        Assert.That(GetSerialNumbers(crl), Is.EqualTo(new[] { 5 }));
+        Assert.That(crl.Verify(_root.Certificate, _start) & ~CrlVerificationStatus.InvalidSignature, Is.EqualTo(CrlVerificationStatus.NoNextUpdate));
+    }
+
+    [Test]
+    public void MalformedCrlsAreRejected()
+    {
+        byte[] directory = DirectoryName(_root).Encoded.ToArray();
+        Assert.DoesNotThrow(() => Parse([new X509Extension("2.5.29.21", [10, 1, 4], false)]));
+        Invalid([new X509Extension("2.5.29.21", [10, 1, 7], false)]);
+        Invalid([new X509Extension("2.5.29.21", [10, 1, 12], false)]);
+        Invalid([new X509CrlReasonExtension(X509RevocationReason.Superseded), new X509CrlReasonExtension(X509RevocationReason.Superseded)]);
+        Invalid([new X509CertificateIssuerExtension([DirectoryName(_other)])]);
+        Invalid([], new X509Extension(X509CrlNumberExtension.ExtensionOid, [2, 1, 0xFF], false));
+        Invalid([], new X509Extension(X509IssuingDistributionPointExtension.ExtensionOid, [0x30, 0], true));
+        Assert.Throws<CryptographicException>(() => X509CrlParser.ParseDer([.. Crl().IssueFrom(_root).ExportDer(), 0]));
+        Assert.Throws<CryptographicException>(() => X509CrlParser.ParsePem(_root.Certificate.ExportPem()));
+
+        static X509Crl Parse(X509Extension[] entry, params X509Extension[] list) => X509CrlParser.ParseDer(Encode(isVersion2: true, entry, list));
+
+        static void Invalid(X509Extension[] entry, params X509Extension[] list) => Assert.Throws<CryptographicException>(() => Parse(entry, list));
+    }
+
+    [Test]
+    public void InvalidArgumentsAreRejected()
+    {
+        X509Certificate leaf = Leaf();
+        var reason = new X509CrlReasonExtension(X509RevocationReason.Superseded);
+        var old = new DateTimeOffset(1949, 12, 31, 0, 0, 0, TimeSpan.Zero);
+        Invalid(() => X509CrlBuilder.WithNumber(-1));
+        Invalid(() => X509CrlBuilder.WithNumber(BigInteger.Pow(2, 159)));
+        Invalid(() => X509CrlBuilder.WithNumber(1).ValidFor(0));
+        Invalid(() => X509CrlBuilder.WithNumber(1).ValidFor(TimeSpan.FromSeconds(1)));
+        Invalid(() => X509CrlBuilder.WithNumber(1).ValidBetween(_start, _start));
+        Invalid(() => X509CrlBuilder.WithNumber(1).ValidBetween(_start, _start.AddMilliseconds(1)));
+        Invalid(() => X509CrlBuilder.WithNumber(1).ValidBetween(old, _start));
+        Invalid(() => Crl().Revoke((X509Certificate)null!, _start));
+        Invalid(() => Crl().Revoke((X509CrlEntry)null!));
+        Invalid(() => Crl().Revoke(leaf, old));
+        Invalid(() => Crl().Revoke(leaf, _start, (X509RevocationReason)7));
+        Invalid(() => Crl().Revoke([], _start));
+        Invalid(() => Crl().Revoke([0], _start));
+        Invalid(() => Crl().Revoke([0x80], _start));
+        Invalid(() => Crl().WithEntriesFrom(null!));
+        Invalid(() => Crl().AsDeltaOf(-1));
+        Invalid(() => Crl().WithIssuingDistributionPoint(new(scope: X509CrlScope.AttributeCertificates)));
+        Invalid(() => Crl().WithExtension(new X509OcspNoCheckExtension()));
+        Invalid(() => Crl().WithExtension(reason));
+        Invalid(() => Crl().WithExtension(new X509Extension(X509DeltaCrlIndicatorExtension.ExtensionOid, [2, 1, 1], false)));
+        Invalid(() => Crl().WithExtension(new X509AuthorityInformationAccessExtension(["http://a"], null)));
+        Invalid(() => Crl().SignedWith(null!));
+        Invalid(() => Crl().IssueFrom(null!));
+        Invalid(() => new X509CrlEntry([1], _start, [reason, reason]));
+        Invalid(() => new X509CrlEntry([1], _start, [new X509CrlNumberExtension(1)]));
+        Invalid(() => new X509CrlEntry([1], _start, [new X509Extension(X509CrlReasonExtension.ExtensionOid, [10, 1, 4], true)]));
+
+        static void Invalid(Func<object> action) => Assert.That(() => action(), Throws.InstanceOf<ArgumentException>());
+    }
+
+    [Test]
+    public void RulesAreChecked()
+    {
+        X509Certificate leaf = Leaf();
+        using var key = new TestKey("Ed25519");
+        CertificateWithKey noCrlSign = Validity("CN=a").AsAuthority().WithKeyUsage(X509KeyUsageFlags.KeyCertSign).SelfSign(key.Key);
+        CertificateWithKey noSubject = Validity("").WithDnsName("a").WithKeyUsage(X509KeyUsageFlags.CrlSign).SelfSign(key.Key);
+        CertificateWithKey delegated = Validity("CN=CRLs").WithKeyUsage(X509KeyUsageFlags.CrlSign).SelfSign(key.Key);
+
+        Rejected(() => Crl().IssueFrom(noCrlSign), "key usage");
+        Rejected(() => Crl().IssueFrom(noSubject), "no subject");
+        Assert.DoesNotThrow(() => Crl().IssueFrom(delegated));
+        Rejected(() => Crl().Revoke(leaf, _start).Revoke(leaf.SerialNumber.Span, _start).IssueFrom(_root), "twice");
+        Rejected(() => Crl().Revoke(leaf, _start).IssueFrom(_other), "another issuer");
+        Rejected(() => Crl().Revoke(leaf, _start, X509RevocationReason.RemoveFromCrl).IssueFrom(_root), "Only a delta CRL");
+        Rejected(() => Crl(5).AsDeltaOf(5).IssueFrom(_root), "lower");
+        Rejected(() => Crl(5).AsDeltaOf(4).WithExtension(new X509FreshestCrlExtension([X509DistributionPoint.FromUri(PointUri)])).IssueFrom(_root), "delta CRL");
+        Rejected(() => Crl(5).AsDeltaOf(4).AsDeltaOf(3).IssueFrom(_root), "twice");
+        Rejected(() => Crl().WithExtension(new X509CrlNumberExtension(1)).IssueFrom(_root), "twice");
+        Assert.Throws<ArgumentException>(() => Crl().SignedWith(CertificateSignatureAlgorithm.RsaPkcs1Sha256).IssueFrom(_root));
+    }
+
+    [Test]
+    public async Task ChangesWhileSigningHaveNoEffect()
+    {
+        var pending = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        ECPoint point = ecdsa.ExportParameters(false).Q;
+        ReadOnlyMemory<byte> digest = default;
+        using CertificateKey key = CertificateKey.CreateExternal(CertificatePublicKey.FromPoint(WeierstrassCurve.P256, point.X, point.Y), (d, _, _) => {
+            digest = d;
+            return pending.Task;
+        });
+        X509Certificate issuer = Validity("CN=a").AsAuthority().WithKey(key.PublicKey).IssueFrom(_root);
+        ICrlStage builder = Crl().Revoke([1], _start);
+
+        Rejected(() => builder.IssueFrom(issuer.WithKey(key)), "IssueFromAsync");
+        Task<X509Crl> task = builder.IssueFromAsync(issuer.WithKey(key));
+        Assert.That(task.IsCompleted, Is.False);
+        builder.Revoke([2], _start);
+        pending.SetResult(ecdsa.SignHash(digest.ToArray()));
+        X509Crl crl = await task.ConfigureAwait(false);
+
+        Assert.That(crl.Verify(issuer, _start), Is.EqualTo(CrlVerificationStatus.Valid));
+        Assert.That(GetSerialNumbers(crl), Is.EqualTo(new[] { 1 }));
+    }
+
+    [Test]
+    public void CancellationReachesCaller()
+    {
+        using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        ECPoint point = ecdsa.ExportParameters(false).Q;
+        using var cancellation = new CancellationTokenSource();
+        using CertificateKey key = CertificateKey.CreateExternal(
+            CertificatePublicKey.FromPoint(WeierstrassCurve.P256, point.X, point.Y),
+            async (_, _, token) => {
+                await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);
+                return [];
+            });
+        X509Certificate issuer = Validity("CN=a").AsAuthority().WithKey(key.PublicKey).IssueFrom(_root);
+
+        Task task = Crl().IssueFromAsync(issuer.WithKey(key), cancellation.Token);
+        cancellation.Cancel();
+        Assert.That(async () => await task.ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
+    }
+
+    [Test]
+    public void LargeCrlIsIndexed()
+    {
+        ICrlStage builder = Crl();
+        for (int i = 1; i <= 20_000; i++) builder.Revoke([1, (byte)(i >> 8), (byte)(i & 0xFF)], _start);
+        X509Crl crl = builder.IssueFrom(_root);
+
+        Assert.That(crl.RevokedCertificates, Has.Count.EqualTo(20_000));
+        Assert.That(GetState(crl, Create([1, 0, 1])), Is.EqualTo(CertificateRevocationState.Revoked));
+        Assert.That(GetState(crl, Create([1, 0x4E, 0x20])), Is.EqualTo(CertificateRevocationState.Revoked));
+        Assert.That(GetState(crl, Create([1, 0x4E, 0x21])), Is.EqualTo(CertificateRevocationState.NotRevoked));
+
+        static X509Certificate Create(byte[] serialNumber) => Validity("CN=a").WithSerialNumber(serialNumber).WithKey(_leafKey).IssueFrom(_root);
+    }
+
+#if NET8_0_OR_GREATER
+    [TestCase("RSA")]
+    [TestCase("P-384")]
+    public void PlatformCrlsAreCompatible(string name)
+    {
+        using var key = new TestKey(name);
+        CertificateWithKey root = Validity("CN=Root").AsAuthority().SelfSign(key.Key);
+        X509Crl crl = Crl(77).Revoke([1], _start).Revoke([2], _start, X509RevocationReason.Superseded).IssueFrom(root);
+
+        Platform.CertificateRevocationListBuilder platform = Platform.CertificateRevocationListBuilder.Load(crl.ExportDer(), out BigInteger number);
+        Assert.That(number, Is.EqualTo(new BigInteger(77)));
+        Assert.That(platform.RemoveEntry([2]), Is.True);
+        platform.AddEntry([3], _start, Platform.X509RevocationReason.WeakAlgorithmOrKey);
+
+        using RSA rsa = TestKey.ImportRsa("RSA");
+        byte[] encoded = platform.Build(
+            new Platform.X500DistinguishedName("CN=Platform"),
+            Platform.X509SignatureGenerator.CreateForRSA(rsa, RSASignaturePadding.Pkcs1),
+            78,
+            _start.AddDays(1),
+            HashAlgorithmName.SHA256,
+            Platform.X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier([1, 2, 3]),
+            _start);
+        X509Crl parsed = X509CrlParser.ParseDer(encoded);
+        using CertificateKey rsaKey = CertificateKey.Create(rsa);
+
+        Assert.That(parsed.VerifySignature(rsaKey.PublicKey), Is.True);
+        Assert.That(parsed.Number, Is.EqualTo(new BigInteger(78)));
+        Assert.That(GetSerialNumbers(parsed), Is.EqualTo(new[] { 1, 3 }));
+        Assert.That(parsed.RevokedCertificates[1].Reason, Is.EqualTo(X509RevocationReason.WeakAlgorithmOrKey));
+    }
+
+    [Test]
+    public void ReasonsMatchPlatform() => Assert.That(
+        Enum.GetValues<X509RevocationReason>().Select(r => (r.ToString(), (int)r)),
+        Is.EqualTo(Enum.GetValues<Platform.X509RevocationReason>().Select(r => (r.ToString(), (int)r))));
+#endif
+
+    private static void Rejected(Func<object> action, string message) =>
+        Assert.That(() => action(), Throws.InvalidOperationException.With.Message.Contains(message));
+
+    private static CertificateWithKey CreateAuthority(string name)
     {
         byte[] seed = new byte[32];
-        using var rng = RandomNumberGenerator.Create();
-        rng.GetBytes(seed);
-
-        byte[] pub = new byte[32];
-        Ed25519.PublicKeyFromSeed(seed, pub);
-        byte[] spki = KeyEncoding.ExportEdPublicKey(pub, "1.3.101.112");
-
-        var caName = X509Name.FromString("CN=Ed25519 CRL CA, C=JP");
-        var caCert = new X509CertificateBuilder()
-            .SetSubject(caName)
-            .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(5))
-            .SetPublicKey(spki)
-            .AddBasicConstraints(true)
-            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
-            .BuildSelfSignedEd25519(seed);
-
-        var now = DateTimeOffset.UtcNow;
-        var crl = new X509CrlBuilder()
-            .SetIssuer(caName)
-            .SetThisUpdate(now)
-            .AddRevokedCertificate([0xAA, 0xBB], now, CrlReason.CessationOfOperation)
-            .BuildSignedEd25519(seed);
-
-        Assert.That(crl.Version, Is.EqualTo(2));
-        Assert.That(crl.NextUpdate, Is.Null);
-        Assert.That(crl.RevokedCertificates, Has.Count.EqualTo(1));
-        Assert.That(crl.VerifySignature(caCert), Is.True);
+        if (name == "CN=Other") seed[0] = 1;
+        CertificateKey key = CertificateKey.CreateEd25519(seed);
+        return new CertificateWithKey(Validity(name).AsAuthority().SelfSign(key).Certificate, key, ownsKey: true);
     }
 
-    // ========================================================================
-    // CRL Revocation Check
-    // ========================================================================
+    private static ICertificateRoleStage Validity(string subject) => X509CertificateBuilder.ForSubject(subject).ValidBetween(_start, _start.AddDays(30));
 
-    [Test]
-    public void CrlRevocationCheck()
+    private static ICrlStage Crl(int number = 1) => X509CrlBuilder.WithNumber(number).ValidBetween(_start, _start.AddDays(7));
+
+    private static X509Certificate Leaf(CertificateWithKey? issuer = null, X509DistributionPoint? point = null)
     {
-        using var caRsa = RSA.Create(2048);
-        var caName = X509Name.FromString("CN=Revocation CA, C=US");
-        var caCert = CreateCaCert(caRsa, caName);
-
-        var leaf1 = CreateLeafCert(caRsa, caName, "CN=revoked1.example.com");
-        var leaf2 = CreateLeafCert(caRsa, caName, "CN=revoked2.example.com");
-        var leaf3 = CreateLeafCert(caRsa, caName, "CN=revoked3.example.com");
-        var leafValid = CreateLeafCert(caRsa, caName, "CN=valid.example.com");
-
-        var now = DateTimeOffset.UtcNow;
-        using var crlKey = ExportKey(caRsa);
-        var crl = new X509CrlBuilder()
-            .SetIssuer(caName)
-            .SetThisUpdate(now)
-            .SetNextUpdate(now.AddDays(30))
-            .AddRevokedCertificate(leaf1, now, CrlReason.KeyCompromise)
-            .AddRevokedCertificate(leaf2, now, CrlReason.Superseded)
-            .AddRevokedCertificate(leaf3, now, CrlReason.CaCompromise)
-            .BuildSignedRsa(crlKey);
-
-        Assert.That(crl.IsRevoked(leaf1), Is.True);
-        Assert.That(crl.IsRevoked(leaf2), Is.True);
-        Assert.That(crl.IsRevoked(leaf3), Is.True);
-        Assert.That(crl.IsRevoked(leafValid), Is.False);
-        Assert.That(crl.IsRevoked(leaf1), Is.True);
-        Assert.That(crl.IsRevoked(leafValid), Is.False);
+        IEndEntityStage builder = Validity("CN=host");
+        if (point is not null) builder.WithExtension(new X509CrlDistributionPointsExtension([point]));
+        return builder.WithKey(_leafKey).IssueFrom(issuer ?? _root);
     }
 
-    // ========================================================================
-    // CRL Revocation Reason
-    // ========================================================================
+    private static X509GeneralName DirectoryName(CertificateWithKey authority) => X509GeneralName.FromDirectoryName(authority.Certificate.Subject);
 
-    [Test]
-    public void CrlRevocationReason()
+    private static CertificateRevocationState GetState(X509Crl crl, X509Certificate certificate) => crl.GetStatus(certificate).State;
+
+    private static int[] GetSerialNumbers(X509Crl crl) => [.. crl.RevokedCertificates.Select(e => (int)e.SerialNumber.Span[0])];
+
+    private static byte[] Encode(bool isVersion2, X509Extension[]? entryExtensions = null, X509Extension[]? extensions = null)
     {
-        using var caRsa = RSA.Create(2048);
-        var caName = X509Name.FromString("CN=Reason CA, C=US");
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            using (writer.PushSequence())
+            {
+                if (isVersion2) writer.WriteInteger(1);
+                writer.WriteAlgorithmIdentifier(CertificateSignatureAlgorithm.Ed25519.Oid);
+                _root.Certificate.Subject.WriteTo(writer);
+                writer.WriteTime(_start);
+                using (writer.PushSequence())
+                using (writer.PushSequence())
+                {
+                    writer.WriteInteger(5);
+                    writer.WriteTime(_start);
+                    if (entryExtensions is { Length: > 0 }) Write(entryExtensions);
+                }
 
-        var now = DateTimeOffset.UtcNow;
-        byte[] serial1 = [0x10, 0x20];
-        byte[] serial2 = [0x30, 0x40];
-        byte[] serial3 = [0x50, 0x60];
+                if (extensions is { Length: > 0 })
+                {
+                    using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true))) Write(extensions);
+                }
+            }
 
-        using var caKey = ExportKey(caRsa);
-        var crl = new X509CrlBuilder()
-            .SetIssuer(caName)
-            .SetThisUpdate(now)
-            .AddRevokedCertificate(serial1, now, CrlReason.KeyCompromise)
-            .AddRevokedCertificate(serial2, now, CrlReason.Superseded)
-            .AddRevokedCertificate(serial3, now)
-            .BuildSignedRsa(caKey);
+            writer.WriteAlgorithmIdentifier(CertificateSignatureAlgorithm.Ed25519.Oid);
+            writer.WriteBitString(new byte[64]);
+        }
 
-        Assert.That(crl.RevokedCertificates, Has.Count.EqualTo(3));
-        Assert.That(crl.RevokedCertificates[0].Reason, Is.EqualTo(CrlReason.KeyCompromise));
-        Assert.That(crl.RevokedCertificates[1].Reason, Is.EqualTo(CrlReason.Superseded));
-        Assert.That(crl.RevokedCertificates[2].Reason, Is.EqualTo(CrlReason.Unspecified));
-    }
+        return writer.Encode();
 
-    // ========================================================================
-    // CRL PEM Round-Trip
-    // ========================================================================
-
-    [Test]
-    public void CrlPemRoundTrip()
-    {
-        using var caRsa = RSA.Create(2048);
-        var caName = X509Name.FromString("CN=PEM CRL CA, C=US");
-        var caCert = CreateCaCert(caRsa, caName);
-
-        var now = DateTimeOffset.UtcNow;
-        using var crlKey = ExportKey(caRsa);
-        var crl = new X509CrlBuilder()
-            .SetIssuer(caName)
-            .SetThisUpdate(now)
-            .SetNextUpdate(now.AddDays(7))
-            .AddRevokedCertificate([0x01], now, CrlReason.KeyCompromise)
-            .BuildSignedRsa(crlKey);
-
-        string pem = crl.ExportPem();
-        Assert.That(pem, Does.Contain("-----BEGIN X509 CRL-----"));
-        Assert.That(pem, Does.Contain("-----END X509 CRL-----"));
-
-        var parsed = X509CrlParser.ParsePem(pem);
-        Assert.That(parsed.Version, Is.EqualTo(2));
-        Assert.That(parsed.RevokedCertificates, Has.Count.EqualTo(1));
-        Assert.That(parsed.VerifySignature(caCert), Is.True);
-    }
-
-    // ========================================================================
-    // Empty CRL
-    // ========================================================================
-
-    [Test]
-    public void EmptyCrl()
-    {
-        using var caRsa = RSA.Create(2048);
-        var caName = X509Name.FromString("CN=Empty CRL CA, C=US");
-        var caCert = CreateCaCert(caRsa, caName);
-
-        var now = DateTimeOffset.UtcNow;
-        using var crlKey = ExportKey(caRsa);
-        var crl = new X509CrlBuilder()
-            .SetIssuer(caName)
-            .SetThisUpdate(now)
-            .SetNextUpdate(now.AddDays(30))
-            .BuildSignedRsa(crlKey);
-
-        Assert.That(crl.Version, Is.EqualTo(2));
-        Assert.That(crl.RevokedCertificates, Has.Count.EqualTo(0));
-        Assert.That(crl.IsRevoked([0x01]), Is.False);
-        Assert.That(crl.VerifySignature(caCert), Is.True);
-    }
-
-    // ========================================================================
-    // CRL GetRevocationEntry
-    // ========================================================================
-
-    [Test]
-    public void CrlGetRevocationEntry()
-    {
-        using var caRsa = RSA.Create(2048);
-        var caName = X509Name.FromString("CN=Entry CA, C=US");
-
-        byte[] serial1 = [0xAA, 0xBB];
-        byte[] serial2 = [0xCC, 0xDD];
-        byte[] serialMissing = [0xFF];
-
-        var now = DateTimeOffset.UtcNow;
-        using var caKey = ExportKey(caRsa);
-        var crl = new X509CrlBuilder()
-            .SetIssuer(caName)
-            .SetThisUpdate(now)
-            .AddRevokedCertificate(serial1, now, CrlReason.KeyCompromise)
-            .AddRevokedCertificate(serial2, now, CrlReason.AffiliationChanged)
-            .BuildSignedRsa(caKey);
-
-        var entry1 = crl.GetRevocationEntry(serial1);
-        Assert.That(entry1, Is.Not.Null);
-        Assert.That(entry1!.Reason, Is.EqualTo(CrlReason.KeyCompromise));
-
-        var entry2 = crl.GetRevocationEntry(serial2);
-        Assert.That(entry2, Is.Not.Null);
-        Assert.That(entry2!.Reason, Is.EqualTo(CrlReason.AffiliationChanged));
-
-        var entryMissing = crl.GetRevocationEntry(serialMissing);
-        Assert.That(entryMissing, Is.Null);
-    }
-
-    // ========================================================================
-    // CRL Issuing Distribution Point and Delta CRL Indicator Round-Trip
-    // ========================================================================
-
-    [Test]
-    public void CrlIssuingDistributionPointAndDeltaIndicatorRoundTrip()
-    {
-        using var caRsa = RSA.Create(2048);
-        var caName = X509Name.FromString("CN=CRL Extension CA, C=US");
-        var now = DateTimeOffset.UtcNow;
-
-        using var caKey = ExportKey(caRsa);
-        var crl = new X509CrlBuilder()
-            .SetIssuer(caName)
-            .SetThisUpdate(now)
-            .SetNextUpdate(now.AddDays(7))
-            .AddIssuingDistributionPoint(["http://ca.example.org/issuing.crl"], indirectCrl: true)
-            .AddDeltaCrlIndicator(12)
-            .BuildSignedRsa(caKey);
-
-        var issuingDpExt = crl.Extensions.GetExtension(X509ExtensionCollection.OidIssuingDistributionPoint);
-        Assert.That(issuingDpExt, Is.Not.Null);
-        var (uris, indirect) = ExtensionParsers.IssuingDistributionPoint.Parse(issuingDpExt!.RawDataMemory);
-        Assert.That(uris, Has.Count.EqualTo(1));
-        Assert.That(uris[0], Is.EqualTo("http://ca.example.org/issuing.crl"));
-        Assert.That(indirect, Is.True);
-
-        var deltaExt = crl.Extensions.GetExtension(X509ExtensionCollection.OidDeltaCrlIndicator);
-        Assert.That(deltaExt, Is.Not.Null);
-        Assert.That(ExtensionParsers.DeltaCrlIndicator.Parse(deltaExt!.RawDataMemory), Is.EqualTo(12));
-    }
-
-    // ========================================================================
-    // Helpers
-    // ========================================================================
-
-    private static RsaKeyParameters ExportKey(RSA rsa)
-    {
-        var p = rsa.ExportParameters(true);
-        return new RsaKeyParameters(
-            p.Modulus!, p.Exponent!, p.D!, p.P!, p.Q!, p.DP!, p.DQ!, p.InverseQ!);
-    }
-
-    private static X509Certificate CreateCaCert(RSA caRsa, X509Name name)
-    {
-        using var key = ExportKey(caRsa);
-        return new X509CertificateBuilder()
-            .SetSubject(name)
-            .SetSerialNumber(1L)
-            .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10))
-            .SetPublicKey(key)
-            .AddBasicConstraints(true)
-            .AddKeyUsage(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)
-            .BuildSelfSigned(key);
-    }
-
-    private static X509Certificate CreateLeafCert(RSA caRsa, X509Name caName, string subjectCn)
-    {
-        using var leafRsa = RSA.Create(2048);
-        using var leafKey = ExportKey(leafRsa);
-        using var caKey = ExportKey(caRsa);
-
-        return new X509CertificateBuilder()
-            .SetSubject(X509Name.FromString(subjectCn))
-            .SetSerialNumber(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
-            .SetValidity(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(365))
-            .SetPublicKey(leafKey)
-            .AddBasicConstraints(false)
-            .BuildSignedRsa(caKey, caName);
+        void Write(X509Extension[] items) => writer.WriteList(items, nameof(items), static (w, e) => e.WriteTo(w));
     }
 }

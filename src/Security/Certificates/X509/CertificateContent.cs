@@ -7,7 +7,6 @@ using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using RandomNumberGenerator = CryptoHives.Foundation.Security.Cryptography.Rng.RandomNumberGenerator;
@@ -76,28 +75,26 @@ internal sealed class CertificateContent
 
     private bool IsAuthority => BasicConstraints is not null;
 
-    public void SetSerialNumber(ReadOnlySpan<byte> value, string name)
+    public void SetSerialNumber(ReadOnlySpan<byte> value, string name) => _serialNumber = CheckSerialNumber(value, name);
+
+    /// <summary>
+    /// Removes redundant zero bytes from a serial number and checks it.
+    /// </summary>
+    /// <param name="value">The big-endian two's complement integer.</param>
+    /// <param name="name">The name of the parameter of the caller.</param>
+    /// <exception cref="ArgumentException">The number is zero, negative or too long.</exception>
+    public static byte[] CheckSerialNumber(ReadOnlySpan<byte> value, string name)
     {
         while (value.Length > 1 && value[0] == 0 && value[1] < 0x80) value = value.Slice(1);
         if (value.Length is 0 or > MaxSerialNumberLength || value[0] >= 0x80 || (value.Length == 1 && value[0] == 0))
             throw new ArgumentException("A serial number is positive and has at most 20 bytes, including a leading zero byte if the first bit is set.", name);
 
-        _serialNumber = value.ToArray();
+        return value.ToArray();
     }
 
     public void AddExtension(X509Extension extension)
     {
-        if (extension is null) throw new ArgumentNullException(nameof(extension));
-
-        try
-        {
-            extension = X509ExtensionType.Decode(extension);
-        }
-        catch (CryptographicException e)
-        {
-            throw new ArgumentException(e.Message, nameof(extension), e);
-        }
-
+        extension = CertificateExtensionRules.DecodeArgument(extension);
         CertificateExtensionRules.CheckArgument(extension);
         _extensions.Add(extension);
     }
@@ -111,9 +108,8 @@ internal sealed class CertificateContent
     /// <param name="asyncMethod">The name of the asynchronous method of the caller.</param>
     public X509Certificate Sign(CertificatePublicKey key, X509Certificate? issuer, CertificateKey signer, string asyncMethod)
     {
-        if (signer.RequiresAsync) throw new InvalidOperationException($"The key can only sign with {asyncMethod}.");
-
-        CertificateSignatureAlgorithm algorithm = GetAlgorithm(signer);
+        SignedData.CheckSynchronous(signer, asyncMethod);
+        CertificateSignatureAlgorithm algorithm = SignedData.GetAlgorithm(signer, Algorithm);
         return X509CertificateParser.Parse(SignedData.Sign(Encode(key, issuer, algorithm), signer, algorithm));
     }
 
@@ -127,14 +123,10 @@ internal sealed class CertificateContent
     public async Task<X509Certificate> SignAsync(
         CertificatePublicKey key, X509Certificate? issuer, CertificateKey signer, CancellationToken cancellationToken)
     {
-        CertificateSignatureAlgorithm algorithm = GetAlgorithm(signer);
+        CertificateSignatureAlgorithm algorithm = SignedData.GetAlgorithm(signer, Algorithm);
         byte[] encoded = await SignedData.SignAsync(Encode(key, issuer, algorithm), signer, algorithm, cancellationToken).ConfigureAwait(false);
         return X509CertificateParser.Parse(encoded);
     }
-
-    private CertificateSignatureAlgorithm GetAlgorithm(CertificateKey signer) =>
-        (signer.CanSign ? Algorithm ?? signer.DefaultSignatureAlgorithm : null)
-            ?? throw new InvalidOperationException($"The {signer.PublicKey.Algorithm} key cannot sign certificates.");
 
     private byte[] Encode(CertificatePublicKey key, X509Certificate? issuer, CertificateSignatureAlgorithm algorithm)
     {
@@ -183,7 +175,7 @@ internal sealed class CertificateContent
         }
 
         if (issuer is not null)
-            AddDefault(X509AuthorityKeyIdentifierExtension.ExtensionOid, () => CreateAuthorityKeyIdentifier(issuer));
+            AddDefault(X509AuthorityKeyIdentifierExtension.ExtensionOid, () => CertificateExtensionRules.CreateAuthorityKeyIdentifier(issuer));
         if (Names.Count > 0) AddOption(new X509SubjectAlternativeNameExtension(Names, critical: _subject.RelativeNames.Count == 0));
         AddOption(NameConstraints);
         if (DistributionPoints.Count > 0) AddOption(new X509CrlDistributionPointsExtension(DistributionPoints));
@@ -204,10 +196,6 @@ internal sealed class CertificateContent
 
         bool HasExtension(string oid) => _extensions.Any(e => e.OidValue == oid);
     }
-
-    private static X509AuthorityKeyIdentifierExtension CreateAuthorityKeyIdentifier(X509Certificate issuer) =>
-        X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier(
-            CertificateExtensionRules.Get<X509SubjectKeyIdentifierExtension>(issuer) ?? new X509SubjectKeyIdentifierExtension(issuer.PublicKey));
 
     private static byte[] CreateSerialNumber()
     {
