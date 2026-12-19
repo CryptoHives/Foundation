@@ -29,7 +29,7 @@ using System.Security.Cryptography;
 ///     .SetIssuer(caName)
 ///     .SetThisUpdate(DateTimeOffset.UtcNow)
 ///     .SetNextUpdate(DateTimeOffset.UtcNow.AddDays(30))
-///     .AddRevokedCertificate(cert.SerialNumber, DateTimeOffset.UtcNow, CrlReason.KeyCompromise)
+///     .AddRevokedCertificate(cert, DateTimeOffset.UtcNow, CrlReason.KeyCompromise)
 ///     .BuildSignedRsa(caKey);
 /// </code>
 /// </remarks>
@@ -101,7 +101,7 @@ public sealed class X509CrlBuilder
     public X509CrlBuilder AddRevokedCertificate(X509Certificate certificate, DateTimeOffset revocationDate, CrlReason reason = CrlReason.Unspecified)
     {
         if (certificate is null) throw new ArgumentNullException(nameof(certificate));
-        return AddRevokedCertificate(certificate.SerialNumber, revocationDate, reason);
+        return AddRevokedCertificate(certificate.SerialNumber.ToArray(), revocationDate, reason);
     }
 
     /// <summary>
@@ -310,7 +310,7 @@ public sealed class X509CrlBuilder
                 writer.PushSequence();
 
                 // userCertificate CertificateSerialNumber (INTEGER)
-                writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(entry.SerialNumber));
+                writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(entry.SerialNumber.Span));
 
                 // revocationDate Time
                 writer.WriteTime(entry.RevocationDate);

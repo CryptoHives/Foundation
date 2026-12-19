@@ -4,6 +4,7 @@
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
@@ -88,15 +89,13 @@ public sealed class OcspCertId
         string oid = ResolveHashOid(hashAlgorithm);
         HashAlgorithmName hashName = ResolveHashName(hashAlgorithm);
 
-        // Hash the issuer's DER-encoded distinguished name
-        byte[] issuerNameDer = ExtractIssuerNameDer(certificate.TbsCertificateDer);
-        byte[] issuerNameHash = CryptoHelper.HashData(hashName, issuerNameDer);
+        byte[] issuerNameHash = CryptoHelper.HashData(hashName, certificate.Issuer.Encoded.Span);
 
-        // Hash the issuer's public key (BIT STRING value from SPKI, without unused-bits byte)
-        byte[] issuerKeyBytes = ExtractPublicKeyBitStringValue(issuer.SubjectPublicKeyInfoDer);
+        // The key is hashed without the tag, length and unused bit count of its BIT STRING.
+        byte[] issuerKeyBytes = Spki.Read(issuer.SubjectPublicKeyInfoDer.Span, out _, out _);
         byte[] issuerKeyHash = CryptoHelper.HashData(hashName, issuerKeyBytes);
 
-        return new OcspCertId(oid, issuerNameHash, issuerKeyHash, certificate.SerialNumber);
+        return new OcspCertId(oid, issuerNameHash, issuerKeyHash, certificate.SerialNumber.ToArray());
     }
 
     /// <summary>
@@ -142,41 +141,6 @@ public sealed class OcspCertId
 
         seq.ThrowIfNotEmpty();
         return new OcspCertId(hashOid, issuerNameHash, issuerKeyHash, serialNumber);
-    }
-
-    /// <summary>
-    /// Extracts the raw DER encoding of the Issuer Name field from a TBSCertificate.
-    /// </summary>
-    private static byte[] ExtractIssuerNameDer(byte[] tbsCertificateDer)
-    {
-        var reader = new AsnReader(tbsCertificateDer, AsnEncodingRules.DER);
-        var tbsSeq = reader.ReadSequence();
-
-        // version [0] EXPLICIT INTEGER DEFAULT v1
-        var versionTag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
-        if (tbsSeq.HasData && tbsSeq.PeekTag().HasSameClassAndValue(versionTag))
-            tbsSeq.ReadSequence(versionTag); // skip version
-
-        // serialNumber INTEGER
-        tbsSeq.ReadIntegerBytes(); // skip
-
-        // signature AlgorithmIdentifier
-        tbsSeq.ReadSequence(); // skip
-
-        // issuer Name — capture raw DER
-        return tbsSeq.PeekEncodedValue().ToArray();
-    }
-
-    /// <summary>
-    /// Extracts the public key BIT STRING value from a SubjectPublicKeyInfo DER structure.
-    /// </summary>
-    private static byte[] ExtractPublicKeyBitStringValue(byte[] spkiDer)
-    {
-        var reader = new AsnReader(spkiDer, AsnEncodingRules.DER);
-        var seq = reader.ReadSequence();
-        seq.ReadSequence(); // skip AlgorithmIdentifier
-        byte[] bitString = seq.ReadBitString(out _);
-        return bitString;
     }
 
     private static string ResolveHashOid(string hashAlgorithm) =>

@@ -231,7 +231,7 @@ public class ChainValidationTests
             .SetIssuer(rootName)
             .SetThisUpdate(now.AddDays(-1))
             .SetNextUpdate(now.AddDays(30))
-            .AddRevokedCertificate(leaf.SerialNumber, now.AddHours(-1), CrlReason.KeyCompromise)
+            .AddRevokedCertificate(leaf, now.AddHours(-1), CrlReason.KeyCompromise)
             .BuildSignedRsa(crlKey);
 
         var result = X509ChainValidator.Validate(

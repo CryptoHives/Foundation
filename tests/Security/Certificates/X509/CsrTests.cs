@@ -48,6 +48,8 @@ public class CsrTests
         Assert.That(parsed.Subject.ToString(), Does.Contain("CN=rsa-csr.example.com"));
         Assert.That(parsed.VerifySignature(), Is.True);
 
+        ParserTests.AssertMalformedInputIsHandled(csr.RawDer, der => CsrParser.ParseDer(der));
+
         // Verify extensions
         Assert.That(parsed.Extensions.Count, Is.GreaterThanOrEqualTo(3));
         var sanExt = parsed.Extensions.GetExtension(X509ExtensionCollection.OidSubjectAlternativeName);

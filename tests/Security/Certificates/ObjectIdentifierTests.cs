@@ -28,6 +28,7 @@ public class ObjectIdentifierTests
             AssertMatches("0.9.2342.19200300.100.1.25", KnownOids.DomainComponent);
             AssertMatches("1.2.840.113549.1.9.1", KnownOids.EmailAddress);
             AssertMatches("1.3.6.1.4.1.311.20.2.3", KnownOids.UserPrincipalName);
+            AssertMatches("2.5.29.21", KnownOids.CrlReason);
         });
 
         static void AssertMatches(string oid, ReadOnlySpan<byte> content) =>

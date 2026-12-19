@@ -3,7 +3,9 @@
 
 namespace CryptoHives.Foundation.Security.Certificates;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
+using System.Security.Cryptography;
 using System.Text;
 
 /// <summary>
@@ -35,6 +37,33 @@ internal static class PemHelper
 
         sb.Append("-----END ").Append(label).Append("-----");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Decodes the first PEM block with a given label.
+    /// </summary>
+    /// <param name="pem">The PEM text, which may have other blocks.</param>
+    /// <param name="label">The label.</param>
+    /// <returns>The decoded data.</returns>
+    /// <exception cref="CryptographicException">There is no such block, or it is malformed.</exception>
+    internal static byte[] Decode(ReadOnlySpan<char> pem, string label)
+    {
+        int position = 0;
+        while (PemFormat.TryFindBlock(pem, ref position, out PemBlock block))
+        {
+            if (!block.LabelIs(pem, label)) continue;
+
+            try
+            {
+                return PemFormat.Decode(pem, block);
+            }
+            catch (FormatException e)
+            {
+                throw new CryptographicException("The PEM data is malformed.", e);
+            }
+        }
+
+        throw new CryptographicException($"The PEM text has no '{label}' block.");
     }
 
     /// <summary>

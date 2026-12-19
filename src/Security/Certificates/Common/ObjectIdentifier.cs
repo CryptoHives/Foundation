@@ -9,7 +9,7 @@ using System.Formats.Asn1;
 /// <summary>
 /// An object identifier in its DER encoding, which is compared and stored without creating a string.
 /// </summary>
-internal readonly struct ObjectIdentifier
+internal readonly struct ObjectIdentifier : IEquatable<ObjectIdentifier>
 {
     // Shorter encodings always fit the limits of AsnDecoder.
     private const int MaxUncheckedLength = 16;
@@ -79,6 +79,20 @@ internal readonly struct ObjectIdentifier
     /// Returns the dotted-decimal form.
     /// </summary>
     public override string ToString() => AsnDecoder.ReadObjectIdentifier(_encoded.Span, AsnEncodingRules.DER, out _, _tag);
+
+    /// <inheritdoc />
+    public bool Equals(ObjectIdentifier other) => Content.SequenceEqual(other.Content);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is ObjectIdentifier other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        foreach (byte b in Content) hash.Add(b);
+        return hash.ToHashCode();
+    }
 
     private static void Validate(ReadOnlySpan<byte> content)
     {

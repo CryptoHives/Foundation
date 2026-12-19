@@ -177,7 +177,7 @@ public class X509NameTests
             .SetValidity(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1))
             .SetPublicKey(new RsaKeyParameters(leaf.Modulus!, leaf.Exponent!))
             .BuildSignedRsa(issuerKey, ca.Subject)
-            .RawDer;
+            .ExportDer();
 
 #if NET9_0_OR_GREATER
         using X509Certificate2 platformLeaf = X509CertificateLoader.LoadCertificate(leafDer);

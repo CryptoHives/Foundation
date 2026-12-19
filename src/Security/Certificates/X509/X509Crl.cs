@@ -50,7 +50,7 @@ public sealed class RevokedCertificate
     /// <summary>
     /// Gets the serial number of the revoked certificate.
     /// </summary>
-    public byte[] SerialNumber { get; }
+    public ReadOnlyMemory<byte> SerialNumber { get; }
 
     /// <summary>
     /// Gets the date and time the certificate was revoked.
@@ -71,7 +71,16 @@ public sealed class RevokedCertificate
     /// <exception cref="ArgumentNullException"><paramref name="serialNumber"/> is <c>null</c>.</exception>
     public RevokedCertificate(byte[] serialNumber, DateTimeOffset revocationDate, CrlReason reason = CrlReason.Unspecified)
     {
-        SerialNumber = serialNumber ?? throw new ArgumentNullException(nameof(serialNumber));
+        if (serialNumber is null) throw new ArgumentNullException(nameof(serialNumber));
+
+        SerialNumber = serialNumber.AsMemory();
+        RevocationDate = revocationDate;
+        Reason = reason;
+    }
+
+    internal RevokedCertificate(ReadOnlyMemory<byte> serialNumber, DateTimeOffset revocationDate, CrlReason reason)
+    {
+        SerialNumber = serialNumber;
         RevocationDate = revocationDate;
         Reason = reason;
     }
@@ -92,6 +101,9 @@ public sealed class RevokedCertificate
 /// </remarks>
 public sealed class X509Crl
 {
+    private readonly ObjectIdentifier _signatureAlgorithm;
+    private string? _signatureAlgorithmOid;
+
     /// <summary>
     /// Gets the CRL version (1 or 2).
     /// </summary>
@@ -125,22 +137,22 @@ public sealed class X509Crl
     /// <summary>
     /// Gets the signature algorithm OID.
     /// </summary>
-    public string SignatureAlgorithmOid { get; }
+    public string SignatureAlgorithmOid => _signatureAlgorithmOid ??= _signatureAlgorithm.ToString();
 
     /// <summary>
     /// Gets the raw signature value bytes.
     /// </summary>
-    public byte[] SignatureValue { get; }
+    public ReadOnlyMemory<byte> SignatureValue { get; }
 
     /// <summary>
     /// Gets the raw DER-encoded TBS (To Be Signed) CertList.
     /// </summary>
-    public byte[] TbsCertListDer { get; }
+    public ReadOnlyMemory<byte> TbsCertListDer { get; }
 
     /// <summary>
     /// Gets the complete raw DER-encoded CRL.
     /// </summary>
-    public byte[] RawDer { get; }
+    public ReadOnlyMemory<byte> RawDer { get; }
 
     internal X509Crl(
         int version,
@@ -149,10 +161,8 @@ public sealed class X509Crl
         DateTimeOffset? nextUpdate,
         IReadOnlyList<RevokedCertificate> revokedCertificates,
         X509ExtensionCollection extensions,
-        string signatureAlgorithmOid,
-        byte[] signatureValue,
-        byte[] tbsCertListDer,
-        byte[] rawDer)
+        SignedData signedData,
+        ReadOnlyMemory<byte> rawDer)
     {
         Version = version;
         Issuer = issuer;
@@ -160,9 +170,9 @@ public sealed class X509Crl
         NextUpdate = nextUpdate;
         RevokedCertificates = revokedCertificates;
         Extensions = extensions;
-        SignatureAlgorithmOid = signatureAlgorithmOid;
-        SignatureValue = signatureValue;
-        TbsCertListDer = tbsCertListDer;
+        SignatureValue = signedData.Signature;
+        TbsCertListDer = signedData.Content;
+        _signatureAlgorithm = signedData.Algorithm;
         RawDer = rawDer;
     }
 
@@ -170,13 +180,13 @@ public sealed class X509Crl
     /// Exports the CRL as a DER-encoded byte array.
     /// </summary>
     /// <returns>A copy of the raw DER-encoded CRL.</returns>
-    public byte[] ExportDer() => (byte[])RawDer.Clone();
+    public byte[] ExportDer() => RawDer.ToArray();
 
     /// <summary>
     /// Exports the CRL as a PEM-encoded string with the "X509 CRL" label.
     /// </summary>
     /// <returns>The PEM-encoded CRL string.</returns>
-    public string ExportPem() => PemHelper.Encode(RawDer, "X509 CRL");
+    public string ExportPem() => PemHelper.Encode(RawDer.Span, "X509 CRL");
 
     /// <summary>
     /// Checks whether the specified certificate serial number is in the revocation list.
@@ -190,7 +200,7 @@ public sealed class X509Crl
 
         foreach (var entry in RevokedCertificates)
         {
-            if (SerialNumbersEqual(entry.SerialNumber, serialNumber))
+            if (SerialNumbersEqual(entry.SerialNumber.Span, serialNumber))
             {
                 return true;
             }
@@ -207,7 +217,7 @@ public sealed class X509Crl
     public bool IsRevoked(X509Certificate certificate)
     {
         if (certificate is null) throw new ArgumentNullException(nameof(certificate));
-        return IsRevoked(certificate.SerialNumber);
+        return IsRevoked(certificate.SerialNumber.ToArray());
     }
 
     /// <summary>
@@ -222,7 +232,7 @@ public sealed class X509Crl
 
         foreach (var entry in RevokedCertificates)
         {
-            if (SerialNumbersEqual(entry.SerialNumber, serialNumber))
+            if (SerialNumbersEqual(entry.SerialNumber.Span, serialNumber))
             {
                 return entry;
             }
@@ -230,14 +240,14 @@ public sealed class X509Crl
         return null;
     }
 
-    private static bool SerialNumbersEqual(byte[] a, byte[] b)
+    private static bool SerialNumbersEqual(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
     {
         ReadOnlySpan<byte> sa = TrimLeadingZeros(a);
         ReadOnlySpan<byte> sb = TrimLeadingZeros(b);
         return sa.SequenceEqual(sb);
     }
 
-    private static ReadOnlySpan<byte> TrimLeadingZeros(byte[] data)
+    private static ReadOnlySpan<byte> TrimLeadingZeros(ReadOnlySpan<byte> data)
     {
         int i = 0;
         while (i < data.Length - 1 && data[i] == 0)
@@ -245,6 +255,6 @@ public sealed class X509Crl
             i++;
         }
 
-        return data.AsSpan(i);
+        return data.Slice(i);
     }
 }

@@ -57,7 +57,7 @@ public static class Pkcs12
         if (privateKeyPkcs8 is null) throw new ArgumentNullException(nameof(privateKeyPkcs8));
 
         // Build cert bag SafeContents
-        byte[] certSafeContents = EncodeCertSafeContents(certificate.RawDer);
+        byte[] certSafeContents = EncodeCertSafeContents(certificate.ExportDer());
 
         // Build key bag SafeContents (shrouded)
         byte[] encryptedPkcs8 = KeyEncoding.ExportEncryptedPkcs8PrivateKey(privateKeyPkcs8, password, iterations);

@@ -39,7 +39,7 @@ public class X509CertificateTests
             .AddKeyUsage(KeyUsage.DigitalSignature | KeyUsage.KeyEncipherment)
             .BuildSelfSigned(rsaKey);
 
-        byte[] der = cert.RawDer;
+        byte[] der = cert.ExportDer();
         var parsed = X509CertificateParser.ParseDer(der);
 
         Assert.That(parsed.Version, Is.EqualTo(3));
@@ -68,7 +68,7 @@ public class X509CertificateTests
             .AddBasicConstraints(false)
             .BuildSelfSigned(ecPriv, "nistP256");
 
-        var parsed = X509CertificateParser.ParseDer(cert.RawDer);
+        var parsed = X509CertificateParser.ParseDer(cert.RawDer.Span);
 
         Assert.That(parsed.Version, Is.EqualTo(3));
         Assert.That(parsed.Subject.ToString(), Does.Contain("CN=ec-test.example.com"));
@@ -237,7 +237,7 @@ public class X509CertificateTests
                 (SanType.DnsName, "roundtrip.example.com"))
             .BuildSelfSigned(rsaKey);
 
-        byte[] der = cert.RawDer;
+        byte[] der = cert.ExportDer();
         var parsed = X509CertificateParser.ParseDer(der);
 
         Assert.That(parsed.Version, Is.EqualTo(cert.Version));
@@ -423,13 +423,13 @@ public class X509CertificateTests
             .SetPublicKey(rsaKey)
             .BuildSelfSigned(rsaKey);
 
-        string pem = PemHelper.Encode(cert.RawDer, "CERTIFICATE");
+        string pem = PemHelper.Encode(cert.RawDer.Span, "CERTIFICATE");
         Assert.That(pem, Does.StartWith("-----BEGIN CERTIFICATE-----"));
         Assert.That(pem, Does.EndWith("-----END CERTIFICATE-----"));
 
         var parsed = X509CertificateParser.ParsePem(pem);
         Assert.That(parsed.Subject.ToString(), Is.EqualTo(cert.Subject.ToString()));
-        Assert.That(parsed.RawDer, Is.EqualTo(cert.RawDer));
+        Assert.That(parsed.ExportDer(), Is.EqualTo(cert.ExportDer()));
     }
 
     // ========================================================================
@@ -455,7 +455,7 @@ public class X509CertificateTests
             .AddKeyUsage(KeyUsage.KeyCertSign | KeyUsage.CrlSign)
             .BuildSelfSigned(rsaKey, "SHA256");
 
-        byte[] der = cert.RawDer;
+        byte[] der = cert.ExportDer();
         using var bclCert = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(der);
 
         Assert.That(bclCert.Subject, Does.Contain("CN=bcl-test.example.com"));

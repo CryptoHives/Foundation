@@ -3,9 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using System;
-using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
 
@@ -32,8 +30,18 @@ public static class CsrParser
     /// <exception cref="CryptographicException">The data is not a valid CSR.</exception>
     public static X509CertificateSigningRequest ParseDer(ReadOnlySpan<byte> der)
     {
-        byte[] rawDer = der.ToArray();
+        try
+        {
+            return Parse(der.ToArray());
+        }
+        catch (AsnContentException e)
+        {
+            throw new CryptographicException("The signing request is malformed.", e);
+        }
+    }
 
+    private static X509CertificateSigningRequest Parse(byte[] rawDer)
+    {
         var reader = new AsnReader(rawDer, AsnEncodingRules.DER);
         var csrSeq = reader.ReadSequence();
         reader.ThrowIfNotEmpty();
@@ -45,7 +53,7 @@ public static class CsrParser
         var criReader = csrSeq.ReadSequence();
 
         // Version INTEGER
-        int version = (int)criReader.ReadInteger() + 1; // v1 = 0 in encoding
+        int version = criReader.ReadVersion(maximum: 0);
 
         // Subject Name
         X509Name subject = X509Name.ParseDer(criReader);
@@ -79,25 +87,11 @@ public static class CsrParser
                     var valuesSet = attrSeq.ReadSetOf();
                     if (valuesSet.HasData)
                     {
-                        // Extensions ::= SEQUENCE OF Extension
-                        var extsSeq = valuesSet.ReadSequence();
-                        var extList = new List<X509Extension>();
-                        while (extsSeq.HasData)
-                        {
-                            var extSeq = extsSeq.ReadSequence();
-                            string extOid = extSeq.ReadObjectIdentifier();
-                            bool critical = false;
-                            if (extSeq.HasData && extSeq.PeekTag().HasSameClassAndValue(
-                                new Asn1Tag(UniversalTagNumber.Boolean)))
-                            {
-                                critical = extSeq.ReadBoolean();
-                            }
-                            byte[] extValue = extSeq.ReadOctetString();
-                            extSeq.ThrowIfNotEmpty();
-                            extList.Add(new X509Extension(extOid, critical, extValue));
-                        }
-                        extensions = new X509ExtensionCollection(extList);
+                        extensions = valuesSet.ReadExtensions();
+                        valuesSet.ThrowIfNotEmpty();
                     }
+
+                    attrSeq.ThrowIfNotEmpty();
                 }
                 else
                 {
@@ -106,6 +100,8 @@ public static class CsrParser
                 }
             }
         }
+
+        criReader.ThrowIfNotEmpty();
 
         // Outer: signatureAlgorithm
         var sigAlgSeq = csrSeq.ReadSequence();
@@ -138,13 +134,9 @@ public static class CsrParser
     public static X509CertificateSigningRequest ParsePem(string pem)
     {
         if (pem is null) throw new ArgumentNullException(nameof(pem));
-        byte[] der = PemHelper.Decode(pem, out string label);
-        if (!label.Equals("CERTIFICATE REQUEST", StringComparison.OrdinalIgnoreCase) &&
-            !label.Equals("NEW CERTIFICATE REQUEST", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new CryptographicException($"Unexpected PEM label: {label}");
-        }
-
-        return ParseDer(der);
+        string label = pem.Contains("-----BEGIN NEW CERTIFICATE REQUEST-----")
+            ? "NEW CERTIFICATE REQUEST"
+            : "CERTIFICATE REQUEST";
+        return ParseDer(PemHelper.Decode(pem.AsSpan(), label));
     }
 }

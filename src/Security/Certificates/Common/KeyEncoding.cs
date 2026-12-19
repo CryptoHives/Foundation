@@ -65,8 +65,8 @@ internal static class KeyEncoding
     {
         var reader = new AsnReader(source.ToArray(), AsnEncodingRules.DER);
         var seq = reader.ReadSequence();
-        byte[] modulus = ReadUnsignedInteger(seq);
-        byte[] publicExponent = ReadUnsignedInteger(seq);
+        byte[] modulus = seq.ReadUnsignedInteger().ToArray();
+        byte[] publicExponent = seq.ReadUnsignedInteger().ToArray();
         seq.ThrowIfNotEmpty();
         return new RsaKeyParameters(modulus, publicExponent);
     }
@@ -109,14 +109,14 @@ internal static class KeyEncoding
         var reader = new AsnReader(source.ToArray(), AsnEncodingRules.DER);
         var seq = reader.ReadSequence();
         seq.ReadInteger(); // version
-        byte[] modulus = ReadUnsignedInteger(seq);
-        byte[] publicExponent = ReadUnsignedInteger(seq);
-        byte[] privateExponent = ReadUnsignedInteger(seq);
-        byte[] p = ReadUnsignedInteger(seq);
-        byte[] q = ReadUnsignedInteger(seq);
-        byte[] dp = ReadUnsignedInteger(seq);
-        byte[] dq = ReadUnsignedInteger(seq);
-        byte[] qInv = ReadUnsignedInteger(seq);
+        byte[] modulus = seq.ReadUnsignedInteger().ToArray();
+        byte[] publicExponent = seq.ReadUnsignedInteger().ToArray();
+        byte[] privateExponent = seq.ReadUnsignedInteger().ToArray();
+        byte[] p = seq.ReadUnsignedInteger().ToArray();
+        byte[] q = seq.ReadUnsignedInteger().ToArray();
+        byte[] dp = seq.ReadUnsignedInteger().ToArray();
+        byte[] dq = seq.ReadUnsignedInteger().ToArray();
+        byte[] qInv = seq.ReadUnsignedInteger().ToArray();
         seq.ThrowIfNotEmpty();
         return new RsaKeyParameters(modulus, publicExponent, privateExponent, p, q, dp, dq, qInv);
     }
@@ -612,18 +612,6 @@ internal static class KeyEncoding
         }
 
         algSeq.ThrowIfNotEmpty();
-    }
-
-    private static byte[] ReadUnsignedInteger(AsnReader reader)
-    {
-        ReadOnlyMemory<byte> bytes = reader.ReadIntegerBytes();
-        ReadOnlySpan<byte> span = bytes.Span;
-        if (span.Length > 1 && span[0] == 0)
-        {
-            return span[1..].ToArray();
-        }
-
-        return span.ToArray();
     }
 
     private static void WriteEcPublicKeyBitString(

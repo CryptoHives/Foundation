@@ -3,10 +3,8 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
-using System.Formats.Asn1;
-using System.Security.Cryptography;
-
 using CH = CryptoHives.Foundation.Security.Cryptography;
 
 /// <summary>
@@ -24,20 +22,25 @@ using CH = CryptoHives.Foundation.Security.Cryptography;
 /// </remarks>
 public sealed class X509Certificate
 {
+    private readonly ObjectIdentifier _signatureAlgorithm;
+    private readonly ObjectIdentifier _subjectPublicKeyAlgorithm;
+    private string? _signatureAlgorithmOid;
+    private string? _subjectPublicKeyAlgorithmOid;
+
     /// <summary>
     /// Gets the certificate version (1, 2, or 3).
     /// </summary>
     public int Version { get; }
 
     /// <summary>
-    /// Gets the certificate serial number as a big-endian byte array.
+    /// Gets the serial number as a big-endian two's complement integer. A received one can be zero or negative.
     /// </summary>
-    public byte[] SerialNumber { get; }
+    public ReadOnlyMemory<byte> SerialNumber { get; }
 
     /// <summary>
     /// Gets the signature algorithm OID.
     /// </summary>
-    public string SignatureAlgorithmOid { get; }
+    public string SignatureAlgorithmOid => _signatureAlgorithmOid ??= _signatureAlgorithm.ToString();
 
     /// <summary>
     /// Gets the certificate issuer name.
@@ -62,7 +65,7 @@ public sealed class X509Certificate
     /// <summary>
     /// Gets the raw DER-encoded SubjectPublicKeyInfo structure.
     /// </summary>
-    public byte[] SubjectPublicKeyInfoDer { get; }
+    public ReadOnlyMemory<byte> SubjectPublicKeyInfoDer { get; }
 
     /// <summary>
     /// Gets the certificate extensions collection.
@@ -72,22 +75,22 @@ public sealed class X509Certificate
     /// <summary>
     /// Gets the raw signature value bytes.
     /// </summary>
-    public byte[] SignatureValue { get; }
+    public ReadOnlyMemory<byte> SignatureValue { get; }
 
     /// <summary>
     /// Gets the raw DER-encoded TBS (To Be Signed) certificate.
     /// </summary>
-    public byte[] TbsCertificateDer { get; }
+    public ReadOnlyMemory<byte> TbsCertificateDer { get; }
 
     /// <summary>
     /// Gets the complete raw DER-encoded certificate.
     /// </summary>
-    public byte[] RawDer { get; }
+    public ReadOnlyMemory<byte> RawDer { get; }
 
     /// <summary>
     /// Gets the OID of the public key algorithm from the SubjectPublicKeyInfo.
     /// </summary>
-    public string SubjectPublicKeyAlgorithmOid { get; }
+    public string SubjectPublicKeyAlgorithmOid => _subjectPublicKeyAlgorithmOid ??= _subjectPublicKeyAlgorithm.ToString();
 
     /// <summary>
     /// Gets a value indicating whether this certificate is self-signed
@@ -117,52 +120,50 @@ public sealed class X509Certificate
         {
             using var sha = CH.Hash.SHA256.Create();
             byte[] hash = new byte[32];
-            sha.TryComputeHash(RawDer, hash, out _);
+            sha.TryComputeHash(RawDer.Span, hash, out _);
             return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
         }
     }
 
     internal X509Certificate(
         int version,
-        byte[] serialNumber,
-        string signatureAlgorithmOid,
+        ReadOnlyMemory<byte> serialNumber,
         X509Name issuer,
         DateTimeOffset notBefore,
         DateTimeOffset notAfter,
         X509Name subject,
-        byte[] subjectPublicKeyInfoDer,
+        ReadOnlyMemory<byte> subjectPublicKeyInfoDer,
+        ObjectIdentifier subjectPublicKeyAlgorithm,
         X509ExtensionCollection extensions,
-        byte[] signatureValue,
-        byte[] tbsCertificateDer,
-        byte[] rawDer,
-        string subjectPublicKeyAlgorithmOid)
+        SignedData signedData,
+        ReadOnlyMemory<byte> rawDer)
     {
         Version = version;
         SerialNumber = serialNumber;
-        SignatureAlgorithmOid = signatureAlgorithmOid;
         Issuer = issuer;
         NotBefore = notBefore;
         NotAfter = notAfter;
         Subject = subject;
         SubjectPublicKeyInfoDer = subjectPublicKeyInfoDer;
         Extensions = extensions;
-        SignatureValue = signatureValue;
-        TbsCertificateDer = tbsCertificateDer;
+        SignatureValue = signedData.Signature;
+        TbsCertificateDer = signedData.Content;
         RawDer = rawDer;
-        SubjectPublicKeyAlgorithmOid = subjectPublicKeyAlgorithmOid;
+        _signatureAlgorithm = signedData.Algorithm;
+        _subjectPublicKeyAlgorithm = subjectPublicKeyAlgorithm;
     }
 
     /// <summary>
     /// Exports the certificate as a DER-encoded byte array.
     /// </summary>
     /// <returns>A copy of the raw DER-encoded certificate.</returns>
-    public byte[] ExportDer() => (byte[])RawDer.Clone();
+    public byte[] ExportDer() => RawDer.ToArray();
 
     /// <summary>
     /// Exports the certificate as a PEM-encoded string with the "CERTIFICATE" label.
     /// </summary>
     /// <returns>The PEM-encoded certificate string.</returns>
-    public string ExportPem() => PemHelper.Encode(RawDer, "CERTIFICATE");
+    public string ExportPem() => PemHelper.Encode(RawDer.Span, "CERTIFICATE");
 
     /// <summary>
     /// Extracts the raw public key bytes from the SubjectPublicKeyInfo structure.
@@ -170,7 +171,7 @@ public sealed class X509Certificate
     /// <returns>The raw public key bytes.</returns>
     public byte[] GetPublicKey()
     {
-        return KeyEncoding.ImportSubjectPublicKeyInfo(SubjectPublicKeyInfoDer, out _, out _);
+        return Spki.Read(SubjectPublicKeyInfoDer.Span, out _, out _);
     }
 
     /// <summary>

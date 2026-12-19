@@ -18,10 +18,13 @@ using System.Net;
 /// </remarks>
 public sealed class X509Extension
 {
+    private readonly ObjectIdentifier _encodedOid;
+    private string? _oid;
+
     /// <summary>
     /// Gets the extension OID.
     /// </summary>
-    public string Oid { get; }
+    public string Oid => _oid ??= _encodedOid.ToString();
 
     /// <summary>
     /// Gets a value indicating whether this extension is critical.
@@ -41,9 +44,21 @@ public sealed class X509Extension
     /// <param name="value">The raw DER value of the extension content.</param>
     public X509Extension(string oid, bool critical, byte[] value)
     {
-        Oid = oid ?? throw new ArgumentNullException(nameof(oid));
+        _oid = oid ?? throw new ArgumentNullException(nameof(oid));
         Value = value ?? throw new ArgumentNullException(nameof(value));
         Critical = critical;
+    }
+
+    internal bool HasOid(ReadOnlySpan<byte> content) =>
+        _encodedOid.Content.IsEmpty
+            ? ObjectIdentifier.FromString(Oid).Content.SequenceEqual(content)
+            : _encodedOid.Content.SequenceEqual(content);
+
+    internal X509Extension(ObjectIdentifier oid, bool critical, ReadOnlyMemory<byte> value)
+    {
+        _encodedOid = oid;
+        Critical = critical;
+        Value = value;
     }
 }
 
@@ -129,6 +144,20 @@ public sealed class X509ExtensionCollection : IReadOnlyList<X509Extension>
     public X509Extension this[int index] => _extensions[index];
 
     /// <summary>
+    /// Finds an extension without creating OID strings.
+    /// </summary>
+    /// <param name="oid">The DER content bytes of the extension OID.</param>
+    internal X509Extension? Find(ReadOnlySpan<byte> oid)
+    {
+        for (int i = 0; i < Count; i++)
+        {
+            if (this[i].HasOid(oid)) return this[i];
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Gets the first extension matching the specified OID, or <c>null</c> if not found.
     /// </summary>
     /// <param name="oid">The extension OID to search for.</param>
@@ -157,39 +186,6 @@ public sealed class X509ExtensionCollection : IReadOnlyList<X509Extension>
 
     /// <inheritdoc />
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-
-    /// <summary>
-    /// Parses the extensions block from the [3] EXPLICIT tag of a TBS certificate.
-    /// </summary>
-    /// <param name="reader">The ASN.1 reader positioned at the [3] EXPLICIT tag.</param>
-    /// <returns>The parsed extension collection.</returns>
-    internal static X509ExtensionCollection ParseExtensions(AsnReader reader)
-    {
-        var ctx3 = new Asn1Tag(TagClass.ContextSpecific, 3, isConstructed: true);
-        var explicitReader = reader.ReadSequence(ctx3);
-        var extSeq = explicitReader.ReadSequence();
-        explicitReader.ThrowIfNotEmpty();
-
-        var extensions = new List<X509Extension>();
-        while (extSeq.HasData)
-        {
-            var extEntry = extSeq.ReadSequence();
-            string oid = extEntry.ReadObjectIdentifier();
-
-            bool critical = false;
-            if (extEntry.HasData && extEntry.PeekTag().HasSameClassAndValue(
-                new Asn1Tag(UniversalTagNumber.Boolean)))
-            {
-                critical = extEntry.ReadBoolean();
-            }
-
-            byte[] value = extEntry.ReadOctetString();
-            extEntry.ThrowIfNotEmpty();
-            extensions.Add(new X509Extension(oid, critical, value));
-        }
-
-        return new X509ExtensionCollection(extensions.AsReadOnly());
-    }
 }
 
 /// <summary>

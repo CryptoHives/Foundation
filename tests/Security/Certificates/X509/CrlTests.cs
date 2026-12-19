@@ -34,7 +34,7 @@ public class CrlTests
             .SetIssuer(caName)
             .SetThisUpdate(now)
             .SetNextUpdate(now.AddDays(30))
-            .AddRevokedCertificate(leaf.SerialNumber, now, CrlReason.KeyCompromise)
+            .AddRevokedCertificate(leaf, now, CrlReason.KeyCompromise)
             .BuildSignedRsa(crlKey);
 
         Assert.That(crl.Version, Is.EqualTo(2));
@@ -159,8 +159,8 @@ public class CrlTests
         Assert.That(crl.IsRevoked(leaf2), Is.True);
         Assert.That(crl.IsRevoked(leaf3), Is.True);
         Assert.That(crl.IsRevoked(leafValid), Is.False);
-        Assert.That(crl.IsRevoked(leaf1.SerialNumber), Is.True);
-        Assert.That(crl.IsRevoked(leafValid.SerialNumber), Is.False);
+        Assert.That(crl.IsRevoked(leaf1), Is.True);
+        Assert.That(crl.IsRevoked(leafValid), Is.False);
     }
 
     // ========================================================================

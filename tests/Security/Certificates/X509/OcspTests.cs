@@ -35,7 +35,7 @@ public class OcspTests
         Assert.That(certId.HashAlgorithmOid, Is.EqualTo(OcspCertId.OidSha1));
         Assert.That(certId.IssuerNameHash, Has.Length.EqualTo(20));
         Assert.That(certId.IssuerKeyHash, Has.Length.EqualTo(20));
-        Assert.That(certId.SerialNumber, Is.EqualTo(leaf.SerialNumber));
+        Assert.That(certId.SerialNumber, Is.EqualTo(leaf.SerialNumber.ToArray()));
     }
 
     [Test]
@@ -452,6 +452,20 @@ public class OcspTests
     // Helpers
     // ========================================================================
 
+    [Test]
+    public void MalformedResponseThrowsCryptographicException()
+    {
+        using var caRsa = RSA.Create(2048);
+        var (caCert, _) = CreateCa(caRsa);
+        using var caKey = ExportKey(caRsa);
+        var certId = OcspCertId.Create(caCert, caCert);
+        var now = TruncateToSeconds(DateTimeOffset.UtcNow);
+        byte[] response = BuildMockOcspResponse(
+            caKey, certId, OcspCertStatus.Revoked, now, now.AddDays(1), now, 1, embeddedCert: caCert);
+
+        ParserTests.AssertMalformedInputIsHandled(response, der => _ = OcspResponse.Decode(der).SignatureAlgorithmOid);
+    }
+
     private static RsaKeyParameters ExportKey(RSA rsa)
     {
         var p = rsa.ExportParameters(true);
@@ -679,7 +693,7 @@ public class OcspTests
             var certsTag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
             basicWriter.PushSequence(certsTag);
             basicWriter.PushSequence();
-            basicWriter.WriteEncodedValue(embeddedCert.RawDer);
+            basicWriter.WriteEncodedValue(embeddedCert.RawDer.Span);
             basicWriter.PopSequence();
             basicWriter.PopSequence(certsTag);
         }

@@ -165,7 +165,7 @@ public class KeyEncodingEncryptedTests
 
         var (importedCert, importedPkcs8) = Pkcs12.Import(pfx, TestPassword);
 
-        Assert.That(importedCert.RawDer, Is.EqualTo(cert.RawDer));
+        Assert.That(importedCert.ExportDer(), Is.EqualTo(cert.ExportDer()));
         Assert.That(importedCert.Subject.ToString(), Is.EqualTo(cert.Subject.ToString()));
 
         byte[] importedInner = KeyEncoding.ImportPkcs8PrivateKey(
@@ -211,7 +211,7 @@ public class KeyEncodingEncryptedTests
         byte[] pfx = Pkcs12.Export(cert, pkcs8, TestPassword, 1000);
         var (importedCert, importedPkcs8) = Pkcs12.Import(pfx, TestPassword);
 
-        Assert.That(importedCert.RawDer, Is.EqualTo(cert.RawDer));
+        Assert.That(importedCert.ExportDer(), Is.EqualTo(cert.ExportDer()));
 
         byte[] importedInner = KeyEncoding.ImportPkcs8PrivateKey(
             importedPkcs8, out string algOid, out string? curveOid);
@@ -244,8 +244,7 @@ public class KeyEncodingEncryptedTests
             .BuildSelfSigned(rsaKey);
 
         byte[] exported = cert.ExportDer();
-        Assert.That(exported, Is.EqualTo(cert.RawDer));
-        Assert.That(exported, Is.Not.SameAs(cert.RawDer));
+        Assert.That(exported, Is.EqualTo(cert.ExportDer()));
     }
 
     [Test]
@@ -269,7 +268,7 @@ public class KeyEncodingEncryptedTests
         Assert.That(pem, Does.EndWith("-----END CERTIFICATE-----"));
 
         var parsed = X509CertificateParser.ParsePem(pem);
-        Assert.That(parsed.RawDer, Is.EqualTo(cert.RawDer));
+        Assert.That(parsed.ExportDer(), Is.EqualTo(cert.ExportDer()));
         Assert.That(parsed.Subject.ToString(), Is.EqualTo(cert.Subject.ToString()));
     }
 

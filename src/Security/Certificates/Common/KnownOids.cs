@@ -49,4 +49,7 @@ internal static class KnownOids
 
     /// <summary>1.3.6.1.4.1.311.20.2.3</summary>
     public static ReadOnlySpan<byte> UserPrincipalName => [0x2B, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x14, 0x02, 0x03];
+
+    /// <summary>Gets the CRL entry extension reasonCode (2.5.29.21).</summary>
+    public static ReadOnlySpan<byte> CrlReason => [0x55, 0x1D, 0x15];
 }

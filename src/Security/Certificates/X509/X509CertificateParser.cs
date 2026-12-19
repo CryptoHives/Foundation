@@ -3,7 +3,6 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using System;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
@@ -18,6 +17,11 @@ using System.Security.Cryptography;
 /// </remarks>
 public static class X509CertificateParser
 {
+    private static readonly Asn1Tag _versionTag = new(TagClass.ContextSpecific, 0, isConstructed: true);
+    private static readonly Asn1Tag _issuerUniqueIdTag = new(TagClass.ContextSpecific, 1);
+    private static readonly Asn1Tag _subjectUniqueIdTag = new(TagClass.ContextSpecific, 2);
+    private static readonly Asn1Tag _extensionsTag = new(TagClass.ContextSpecific, 3, isConstructed: true);
+
     /// <summary>
     /// Parses an X.509 certificate from DER-encoded bytes.
     /// </summary>
@@ -26,89 +30,14 @@ public static class X509CertificateParser
     /// <exception cref="CryptographicException">The data is not a valid X.509 certificate.</exception>
     public static X509Certificate ParseDer(ReadOnlySpan<byte> der)
     {
-        byte[] rawDer = der.ToArray();
-
-        var reader = new AsnReader(rawDer, AsnEncodingRules.DER);
-        var certSeq = reader.ReadSequence();
-        reader.ThrowIfNotEmpty();
-
-        // Capture raw TBS bytes before parsing
-        ReadOnlyMemory<byte> tbsRaw = certSeq.PeekEncodedValue();
-        byte[] tbsCertificateDer = tbsRaw.ToArray();
-
-        var tbsReader = certSeq.ReadSequence();
-
-        // Version [0] EXPLICIT INTEGER DEFAULT v1
-        int version = 1;
-        var versionTag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
-        if (tbsReader.HasData && tbsReader.PeekTag().HasSameClassAndValue(versionTag))
+        try
         {
-            var versionReader = tbsReader.ReadSequence(versionTag);
-            version = (int)versionReader.ReadInteger() + 1;
-            versionReader.ThrowIfNotEmpty();
+            return Parse(der.ToArray());
         }
-
-        // SerialNumber INTEGER
-        ReadOnlyMemory<byte> serialBytes = tbsReader.ReadIntegerBytes();
-        byte[] serialNumber = serialBytes.ToArray();
-
-        // Signature AlgorithmIdentifier
-        ReadAlgorithmIdentifier(tbsReader, out string tbsSigAlgOid);
-
-        // Issuer Name
-        X509Name issuer = X509Name.ParseDer(tbsReader);
-
-        // Validity SEQUENCE { notBefore, notAfter }
-        var validitySeq = tbsReader.ReadSequence();
-        DateTimeOffset notBefore = ReadTime(validitySeq);
-        DateTimeOffset notAfter = ReadTime(validitySeq);
-        validitySeq.ThrowIfNotEmpty();
-
-        // Subject Name
-        X509Name subject = X509Name.ParseDer(tbsReader);
-
-        // SubjectPublicKeyInfo — capture raw SPKI bytes
-        ReadOnlyMemory<byte> spkiRaw = tbsReader.PeekEncodedValue();
-        byte[] spkiDer = spkiRaw.ToArray();
-
-        // Parse the SPKI to get the algorithm OID
-        var spkiReader = tbsReader.ReadSequence();
-        ReadAlgorithmIdentifier(spkiReader, out string spkiAlgOid);
-        spkiReader.ReadBitString(out _);
-        spkiReader.ThrowIfNotEmpty();
-
-        // Optional extensions [3] EXPLICIT
-        X509ExtensionCollection extensions = X509ExtensionCollection.Empty;
-        var ctx3 = new Asn1Tag(TagClass.ContextSpecific, 3, isConstructed: true);
-        if (tbsReader.HasData && tbsReader.PeekTag().HasSameClassAndValue(ctx3))
+        catch (AsnContentException e)
         {
-            extensions = X509ExtensionCollection.ParseExtensions(tbsReader);
+            throw new CryptographicException("The certificate is malformed.", e);
         }
-
-        // Skip any remaining optional fields (issuerUniqueID [1], subjectUniqueID [2])
-        // These are rarely used and appear before extensions
-
-        // Outer: signatureAlgorithm
-        ReadAlgorithmIdentifier(certSeq, out string sigAlgOid);
-
-        // Outer: signatureValue BIT STRING
-        byte[] signatureValue = certSeq.ReadBitString(out int unusedBits);
-        certSeq.ThrowIfNotEmpty();
-
-        return new X509Certificate(
-            version,
-            serialNumber,
-            sigAlgOid,
-            issuer,
-            notBefore,
-            notAfter,
-            subject,
-            spkiDer,
-            extensions,
-            signatureValue,
-            tbsCertificateDer,
-            rawDer,
-            spkiAlgOid);
     }
 
     /// <summary>
@@ -122,8 +51,7 @@ public static class X509CertificateParser
     {
         if (pem is null) throw new ArgumentNullException(nameof(pem));
 
-        byte[] der = PemHelper.Decode(pem, out string label);
-        return ParseDer(der);
+        return ParsePem(pem.AsSpan());
     }
 
     /// <summary>
@@ -132,30 +60,62 @@ public static class X509CertificateParser
     /// <param name="pem">The PEM-encoded certificate characters.</param>
     /// <returns>The parsed <see cref="X509Certificate"/>.</returns>
     /// <exception cref="CryptographicException">The PEM data is not a valid certificate.</exception>
-    public static X509Certificate ParsePem(ReadOnlySpan<char> pem)
-    {
-        return ParsePem(pem.ToString());
-    }
+    public static X509Certificate ParsePem(ReadOnlySpan<char> pem) => ParseDer(PemHelper.Decode(pem, "CERTIFICATE"));
 
-    private static void ReadAlgorithmIdentifier(AsnReader reader, out string algorithmOid)
+    /// <summary>
+    /// Parses a certificate that refers to the given memory.
+    /// </summary>
+    /// <param name="rawDer">The encoded certificate, which must not change afterwards.</param>
+    /// <exception cref="AsnContentException">The data is malformed.</exception>
+    internal static X509Certificate Parse(ReadOnlyMemory<byte> rawDer)
     {
-        var algSeq = reader.ReadSequence();
-        algorithmOid = algSeq.ReadObjectIdentifier();
+        var reader = new AsnReader(rawDer, AsnEncodingRules.DER);
+        AsnReader certificate = reader.ReadSequence();
+        reader.ThrowIfNotEmpty();
+        SignedData signedData = SignedData.Read(certificate);
+        certificate.ThrowIfNotEmpty();
 
-        // Skip optional parameters (NULL, OID, or other)
-        while (algSeq.HasData)
+        AsnReader tbs = new AsnReader(signedData.Content, AsnEncodingRules.DER).ReadSequence();
+
+        int version = 1;
+        if (tbs.IsNext(_versionTag))
         {
-            algSeq.ReadEncodedValue();
+            AsnReader versionReader = tbs.ReadSequence(_versionTag);
+            version = versionReader.ReadVersion(maximum: 2);
+            versionReader.ThrowIfNotEmpty();
         }
-    }
 
-    private static DateTimeOffset ReadTime(AsnReader reader)
-    {
-        Asn1Tag tag = reader.PeekTag();
-        if (tag.HasSameClassAndValue(new Asn1Tag(UniversalTagNumber.UtcTime)))
-            return reader.ReadUtcTime();
-        if (tag.HasSameClassAndValue(new Asn1Tag(UniversalTagNumber.GeneralizedTime)))
-            return reader.ReadGeneralizedTime();
-        throw new CryptographicException("Invalid time encoding in certificate validity.");
+        ReadOnlyMemory<byte> serialNumber = tbs.ReadIntegerBytes();
+        signedData.CheckInnerAlgorithm(tbs);
+        X509Name issuer = X509Name.ParseDer(tbs);
+
+        AsnReader validity = tbs.ReadSequence();
+        DateTimeOffset notBefore = validity.ReadTime();
+        DateTimeOffset notAfter = validity.ReadTime();
+        validity.ThrowIfNotEmpty();
+
+        X509Name subject = X509Name.ParseDer(tbs);
+
+        ReadOnlyMemory<byte> publicKey = tbs.PeekEncodedValue();
+        AsnReader publicKeyReader = tbs.ReadSequence();
+        ObjectIdentifier publicKeyAlgorithm = publicKeyReader.ReadAlgorithmIdentifier(out _);
+        publicKeyReader.ReadBitStringBytes();
+        publicKeyReader.ThrowIfNotEmpty();
+
+        if (tbs.IsNext(_issuerUniqueIdTag)) tbs.ReadBitString(out _, _issuerUniqueIdTag);
+        if (tbs.IsNext(_subjectUniqueIdTag)) tbs.ReadBitString(out _, _subjectUniqueIdTag);
+
+        X509ExtensionCollection extensions = X509ExtensionCollection.Empty;
+        if (tbs.IsNext(_extensionsTag))
+        {
+            AsnReader extensionsReader = tbs.ReadSequence(_extensionsTag);
+            extensions = extensionsReader.ReadExtensions();
+            extensionsReader.ThrowIfNotEmpty();
+        }
+
+        tbs.ThrowIfNotEmpty();
+
+        return new X509Certificate(
+            version, serialNumber, issuer, notBefore, notAfter, subject, publicKey, publicKeyAlgorithm, extensions, signedData, rawDer);
     }
 }
