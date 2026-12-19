@@ -1055,7 +1055,7 @@ For the user to decide. Work can start with the proposed answer.
 | Managed RSA key generation (FIPS 186-5 Appendix A.1) | Not in this version. It would remove the last platform algorithm, but needs its own review |
 | Should the CRL builder accept a delegated CRL issuer and indirect CRLs in the first version? | Yes in the decoder, as ignoring them gives wrong answers. In the builder only if it stays small |
 | Short-lived profile: add "no revocation available" by default? | No. The caller opts in, as clients may not know it yet |
-| Brainpool and secp256k1 | Verify only, as the managed code supports them. No signing in this version |
+| Brainpool and secp256k1 | Verify only, as the managed code supports them. Step 23 adds signing for Brainpool; secp256k1 stays verify only |
 
 To check in the source documents, as they were not verified while writing this spec:
 
@@ -1271,7 +1271,7 @@ These steps follow those of section 13:
 16. **Revocation:** CRLs and OCSP.
 17. **Policies:** RFC 9618. Until then, a certificate with a critical policy extension that is not processed is rejected.
 
-The last steps add what is still missing. They do not depend on each other, except that step 22 comes last:
+The last steps add what is still missing. They do not depend on each other, except that step 24 comes last:
 
 18. **Older PEM private keys:** read `RSA PRIVATE KEY` (RFC 8017 Appendix A.1.2) and `EC PRIVATE KEY` (RFC 5915 §4). Encrypted
     files with a `DEK-Info` header are rejected, as their key derivation is weak. New files always use PKCS#8.
@@ -1286,7 +1286,34 @@ The last steps add what is still missing. They do not depend on each other, exce
 21. **Rules for public TLS certificates:** `CertificatePolicyCheck.ForPublicTls` checks a certificate against the Baseline
     Requirements, separately from the validation. The limits that change by date depend on the date of issue. The current
     text has to be read first, see section 14.
-22. **Interoperability layer:** the parts of the .NET API that the other steps left out, on top of this package (section 1).
+22. **OPC UA validation and external EdDSA signers:** what OPC 10000-4 §6.1.3 and the security policies of OPC 10000-7 need beyond
+    section 15. The names of new members are agreed with the user first.
+    - Allowed algorithms: an option limits the keys and signatures of the whole chain. It can differ for the end entity, the CA
+      that issued it, and the CAs above. `ECC_curve25519_*` allows only Ed25519 and `ECC_curve448_*` only Ed448. For NIST and
+      Brainpool curves, the end entity and its CA use the curve of the policy, and CAs above may use the next larger one. RSA has
+      a range of key lengths. A violation has its own status flag, as OPC UA lets an administrator suppress it.
+    - Trust list: a separate mode in which the path always goes up to a self-signed root, and at least one certificate in it must
+      be in the list of trusted certificates. The root may come from the list of issuers, which does not make it trusted. All
+      certificates are checked, also those above the trusted one, and revocation also for a trusted leaf that a CA issued. The
+      default stays that the path ends at the first anchor.
+    - Application URI: an option for the expected URI. The certificate must have exactly one URI, and it must be equal.
+    - Accepting an end entity with `cA` true, for older devices, is an option and needs revocation checks (OPC 10000-6 §6.2.2).
+    - External keys for Ed25519, Ed448, ML-DSA and SLH-DSA: a callback that gets the whole message, synchronous and
+      asynchronous. It has its own method name, as a lambda would fit both callbacks and could sign a digest by mistake. The
+      signature is verified before it is used, as in section 5, which is updated.
+    - Tests: each policy with a matching chain and with one wrong key or signature at every position; a trusted root,
+      intermediate and leaf; a root only in the list of issuers; a revoked certificate above and below the trusted one.
+    - The secure channel, the certificate stores and the suppression of errors are not part of this package.
+23. **Brainpool signing:** P256r1, P384r1 and P512r1 (RFC 5639) for certificates, CRLs, OCSP responses and requests.
+    - The default hash is SHA-256, SHA-384 or SHA-512 by curve size, with nonces from RFC 6979, as for the NIST curves.
+    - First review the managed code for these curves: their parameter `a` is not -3, so formulas and shortcuts that assume it must
+      not be used, and the rules of section 5 for secret scalars apply.
+    - `CertificateKey` creates, generates, imports and exports such keys with PKCS#8, PEM and PFX. The managed code is used on
+      every platform, as macOS does not support these curves. External keys work too.
+    - Tests: all tests for EC keys also run with these curves. Signatures are compared with BouncyCastle, which has the same
+      deterministic nonces, and verified by the platform where it supports the curve.
+    - Check that key agreement works with these curves too, as the OPC UA policies need it.
+24. **Interoperability layer:** the parts of the .NET API that the other steps left out, on top of this package (section 1).
     It also maps `ChainValidationStatus` to `X509ChainStatusFlags`. The list of members is agreed with the user first.
 
 ### Tests
