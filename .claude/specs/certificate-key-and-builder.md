@@ -46,7 +46,7 @@ Where .NET has a type for the same purpose, existing code should need few change
 - Code that needs the rest of the .NET API gets an interoperability layer on top of this package when the other steps
   are done. Nothing here is weakened for it.
 
-Later, but prepared here: chain validation (section 12 lists what short-lived certificates need from it).
+Chain validation is planned in section 15.
 
 Out of scope, each its own piece of work: PKCS#12, signing requests, conversion to and from
 `X509Certificate2`, composite (hybrid) keys. The signing interface must be usable by the request
@@ -844,7 +844,7 @@ A CRL covers a certificate as in RFC 5280 §6.3.3 step b. A CRL for some reasons
 reasons, never gives `NotRevoked`. A CRL of another issuer counts only if it is indirect and a distribution point of the
 certificate names its issuer. A delta CRL that does not fit the base (§5.2.4) gives `Revoked` from the base, or `Unknown`.
 
-Whether the CRL issuer's own certificate is trusted is decided in chain validation, which must end at the
+Whether the CRL issuer's own certificate is trusted is decided in chain validation (section 15), which must end at the
 same trust anchor as the certificate being checked (RFC 5280 §6.3.3).
 
 ## 11. OCSP
@@ -912,7 +912,7 @@ TLS certificates are limited to 200 days since 2026-03-15, 100 days from 2027-03
 
 ### Verifying
 
-For chain validation, when it is reworked:
+For chain validation (section 15):
 
 - Skip the revocation check, without an error, for a certificate with a valid "no revocation available"
   extension, or OCSP no check on a responder (RFC 9608 §4).
@@ -1067,3 +1067,224 @@ To check in the source documents, as they were not verified while writing this s
 - Which extension and CRL classes the platform has on which target, for the comparison tests.
 - The contents of the RFC example appendices, which were only seen in the tables of contents, and
   the licence terms for copying them into the repository.
+
+## 15. Chain validation
+
+Decides whether a certificate can be trusted for a purpose: RFC 5280 §6, as updated by RFC 9618 (policies) and
+RFC 9549 (internationalized names), with host names as in RFC 9525. It replaces `X509ChainValidator.Validate`.
+
+The current validator checks dates, the CA flag, key usage, path length, signatures and CRL entries. What is wrong or
+missing in it:
+
+- It uses CRLs without verifying their signature or age, and does not report an unknown revocation status.
+- It ignores unknown critical extensions, name constraints, policies, the purpose, the host name and OCSP.
+- It tries only one issuer per certificate, so a cross-signed CA or a renewed CA with the same name can fail.
+- It finds a trusted root only if it is the same object, not one with the same content, and only if it is self-signed.
+
+### API
+
+```csharp
+ChainValidationOptions options = ChainValidationOptions.ForTlsServer("host.example");
+options.TrustAnchors = [root];
+options.Intermediates = receivedCertificates;
+options.Crls = crls;
+options.OcspResponses = [stapledResponse];
+
+ChainValidationResult result = X509ChainValidator.Validate(leaf, options);
+if (!result.IsValid) Reject(result.Status);
+```
+
+The options can only be created with a purpose, so that forgetting the purpose or the host name is not possible:
+
+| Method | Checks |
+| --- | --- |
+| `ForTlsServer(string hostOrAddress)` | serverAuth and the host name or IP address |
+| `ForTlsClient()` | clientAuth |
+| `ForPurpose(string oid)` | Any other extended key usage |
+| `WithoutPurpose()` | No purpose. The documentation says that the caller has to check it |
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `TrustAnchors` | Empty | The certificates that are trusted. The system's store is never used |
+| `Intermediates` | Empty | Untrusted certificates that may be needed for the path |
+| `Time`, `ClockTolerance` | Now, zero | As in `OcspVerificationOptions` |
+| `Revocation` | `Required` | `Required`: an unknown status is an error. `WhenKnown`: only a revoked certificate is. `None`: no check |
+| `Crls`, `OcspResponses` | Empty | The revocation information. Delta CRLs are in the same list |
+| `TrustedResponders` | Empty | As in `OcspVerificationOptions` |
+| `MaxLifetimeWithoutRevocation` | `null` | Skips the revocation check for end entities with a shorter lifetime (section 12) |
+| `AllowLegacyAlgorithms` | `false` | Accepts signatures with SHA-1 and RSA keys below 2048 bits, for older devices |
+| `MaxPathLength` | 10 | The number of certificates, with the anchor |
+| `AcceptedPolicies` | `null` | The policies of which one must be valid, or `null` for any. `null` does not require a policy |
+| `InhibitPolicyMapping`, `InhibitAnyPolicy` | `false` | The inputs of RFC 5280 §6.1.1 |
+
+`ChainValidationResult`:
+
+- `Status` has the flags of all certificates, and `IsValid` is true only if it is zero.
+- `Elements` has the path from the leaf to the anchor. Each element has the certificate, its own status flags, its
+  revocation state and, if it is revoked, the reason and the date.
+- `TrustAnchor` is `null` if there was none.
+- `Policies` are the valid policies, without qualifiers (RFC 9618 §4.2).
+
+`ChainValidationStatus` keeps its flags and gets: `WrongPurpose`, `HostNameMismatch`, `NameConstraintViolation`,
+`PolicyViolation`, `UnknownCriticalExtension`, `MalformedExtension`, `RevocationStatusUnknown`,
+`InvalidRevocationInformation`, `WeakAlgorithm` and `LimitExceeded`. The strings in `Errors` are removed, as the flags per
+certificate say the same and code cannot act on text. A later interoperability layer maps the flags to
+`X509ChainStatusFlags`.
+
+Malformed or hostile certificates never throw, they set a flag. Only wrong use of the API throws. The old
+overload is removed.
+
+The library makes no network requests. The caller fetches issuers, CRLs and OCSP responses, from the addresses in the
+extensions or a cache, and calls `Validate` again. `RevocationStatusUnknown` on an element tells where one is missing.
+
+### Building the path
+
+- Candidates for an issuer are the trust anchors first, then the intermediates, if their subject is the issuer name. A
+  matching key identifier only changes the order: RFC 5280 uses it to find a certificate, not to reject one.
+- All candidates are tried until a path is valid. If none is, the result describes the path with the fewest problems;
+  one that ends at an anchor comes before one that does not.
+- Certificates are compared by their DER encoding. None appears twice in a path.
+- Any certificate in `TrustAnchors` is an anchor, also if it is not self-signed. The path ends at the first one.
+- If the leaf itself is an anchor, the path has one element. This is how OPC UA and other systems trust a self-signed
+  certificate directly. Its dates, purpose and host name are still checked.
+- Received certificates can be made to cause much work. One validation has a limit for signature checks (100) and for
+  comparisons of names with constraints. Beyond it, validation stops with `LimitExceeded`. Signatures are checked from the
+  anchor down, and the content of a certificate is processed only after its signature was valid (RFC 9618 §6.1).
+
+### Checks
+
+For each certificate below the anchor, starting at the anchor:
+
+1. The signature is valid for the key of the issuer, and the issuer name matches.
+2. The time is within the validity.
+3. The signature algorithm and the key are not legacy ones, unless allowed. The anchor's own signature is not used, so
+   its algorithm does not matter. It is still verified if the anchor is self-signed and is the leaf.
+4. No unknown critical extension, no precertificate poison and no malformed extension that is processed here.
+5. Names are within the name constraints, see below. Policies are processed as in RFC 9618 §5.
+
+Also, for each certificate that issues another one:
+
+6. Version 3, with basic constraints and `cA` true. Version 1 and 2 are rejected as intermediates (§6.1.4 step k). An
+   anchor may be version 1, as older roots are, because the caller trusts it explicitly.
+7. keyCertSign, if there is a key usage.
+8. The path length. Self-issued certificates are not counted.
+9. The purpose, if there is an extended key usage. RFC 5280 does not define this for a CA, but public CAs and other
+   validators use it as a restriction.
+
+For the leaf:
+
+10. The purpose, host name and revocation, see below.
+
+The path length, name constraints, policies and extended key usage of an anchor certificate also apply, as the CA
+asks for them (allowed by RFC 5280 §6.2). The dates of the anchor are checked too, as .NET does.
+
+### Purpose
+
+- The leaf may be used if its extended key usage has the purpose or `anyExtendedKeyUsage`, or if it has none.
+- OCSP signing, time stamping and code signing must be named: no extended key usage or
+  `anyExtendedKeyUsage` is not enough.
+- The key usage, if present, must have one of the bits that RFC 5280 §4.2.1.12 lists for the purpose. For
+  example, a TLS client needs digitalSignature or keyAgreement.
+
+### Host name
+
+As in RFC 9525 §6:
+
+- Only DNS names and IP addresses of the subject alternative name count. The common name is never used.
+- DNS names are compared label by label, ignoring the case of ASCII letters. An internationalized host is converted to
+  A-labels first. One trailing dot of the host is ignored.
+- A wildcard must be the whole first label and matches exactly one label.
+- An IP address must be equal byte by byte, and never matches a DNS name with the same text.
+
+The same check is public as `X509Certificate.MatchesHost(string hostOrAddress)`.
+
+### Name constraints
+
+RFC 5280 §4.2.1.10 and §6.1.4 step g. They apply to the subject and the alternative names of every certificate below, but
+not to a self-issued one, unless it is the leaf.
+
+| Name | Matches a constraint if |
+| --- | --- |
+| Directory name | The relative names of the constraint are the first ones of the name. Compared like `X509Name.Equals` |
+| DNS | It is equal, or has more labels on the left. A constraint with a leading dot needs at least one more label |
+| E-mail | The whole address, the host, or with a leading dot any host below. The part before the `@` is case-sensitive |
+| URI | The host is equal, or with a leading dot is below. A URI without a host name is rejected |
+| IP address | It has the same family and is in the network |
+
+- An excluded name is rejected even if it is also permitted.
+- Constraints of each CA for a name type must all be met. Not building the intersection avoids mistakes.
+- A DNS name with a wildcard is permitted only if all names it covers are, and excluded if one of them is.
+- The e-mail address in the subject counts if there is no subject alternative name.
+- If a constraint has another name type, a certificate with a name of this type is rejected. This includes
+  internationalized mailboxes (RFC 9598) when there are e-mail constraints.
+
+### Policies
+
+- The graph of RFC 9618 is used, not the tree of RFC 5280, which an attacker can let grow exponentially.
+- A path can require a policy itself, through policy constraints, also if the caller did not set `AcceptedPolicies`.
+- A policy mapping from or to `anyPolicy` makes the path invalid.
+
+### Revocation
+
+Every certificate of the path except the anchor is checked, RFC 5280 §6.3.3:
+
+- A CRL is used only if `Verify` finds no problem, at the same time and with the same clock tolerance as the path.
+- The signer of a CRL is the certificate that issued the one in question, another certificate of the same CA, for example
+  after it changed its key, or the issuer of an indirect CRL. The last two need their own valid path to the **same** anchor,
+  from the same certificates, and their own revocation check.
+- CRLs that each cover only some reasons are combined. The certificate is not revoked only if all reasons are covered.
+  `GetStatus` alone answers "unknown" in this case.
+- A delta CRL is combined with its base.
+- An OCSP response is used only if `Verify` finds no problem. The certificate of a delegated responder must have
+  the no check extension, or a CRL must say that it is not revoked. Otherwise the response does not count.
+- "Revoked" from any usable source wins. On hold is revoked. "Not revoked" needs at least one usable source.
+- A revocation also counts if `Time` is before its date. The date is in the result, for callers that check old
+  signatures with a trusted time stamp.
+- Checking the signer of a CRL or a response must not lead to a loop. If its status depends on itself, it is unknown.
+- `InvalidRevocationInformation` is set for a certificate with the "no revocation available" extension that is a CA, or
+  that also has CRL or OCSP addresses.
+
+Section 12 has the rules for certificates without revocation information. They set no flag and show the state "unknown".
+
+### Work order
+
+These steps follow those of section 13:
+
+14. **Name matching:** host names and name constraints, internal except `MatchesHost`. No change of the validator.
+15. **Path validation:** the options, the new result, path building and all checks except policies and revocation.
+    Replaces the old overload. Until step 16, `Validate` reports `RevocationStatusUnknown` unless `Revocation` is `None`,
+    so no version accepts more than it has checked.
+16. **Revocation:** CRLs and OCSP.
+17. **Policies:** RFC 9618. Until then, a certificate with a critical policy extension that is not processed is rejected.
+
+### Tests
+
+- One test for each rule above, with paths made by our builders, parameterised over the key types where it matters.
+- Malformed and changed certificates at every position never throw and are never valid.
+- Two roots that cross-sign each other, an expired cross-certificate, and a CA with a new key and the same name
+  all give a valid path, in any order of the intermediates.
+- Work is limited: many CAs with the same name and key identifier, many names with many constraints, and the policy mappings
+  of RFC 9618 §3.2 end quickly.
+- Comparison with the platform's `X509Chain`, with custom roots, and with BouncyCastle for the same paths. Intended
+  differences are listed in the test.
+- The NIST Public Key Interoperability Test Suite (PKITS) covers §6 of RFC 5280, with policies, name constraints and
+  CRLs. The files are not checked in. The test code downloads version 1.0.1 from NIST when the tests first need it,
+  checks the SHA-256 hash of the archive and keeps it in a cache outside the repository. Without a network the tests are
+  skipped with a message, but in CI they fail.
+- Nearly all PKITS files use RSA 2048 with SHA-256 and end on 2030-12-31, so the tests set `Time`. The few tests with
+  DSA cannot pass, as DSA is not supported; for them the test expects `InvalidSignature`.
+
+### Out of scope
+
+Downloading, the certificate stores of the system, Certificate Transparency, and the rules for public TLS certificates,
+such as the maximum lifetime (`CertificatePolicyCheck.ForPublicTls`, optional).
+
+### Decisions
+
+| Question | Decision |
+| --- | --- |
+| Is an unknown revocation status an error by default? | Yes. .NET does the same, and the caller can turn it off in one line. Code without CRLs or OCSP has to set `Revocation` |
+| Are the dates of a trust anchor checked? | Yes, as .NET does. RFC 5280 does not ask for it, and some devices keep expired roots. They would need an option |
+| May any certificate be an anchor, or only a self-signed one? | Any. The caller trusts it explicitly, and it allows trusting one intermediate only. .NET needs a flag for it |
+| Reject SHA-1 and RSA below 2048 bits by default? | Yes, with `AllowLegacyAlgorithms`, like the separate API for issuing them |
+| Is `anyExtendedKeyUsage` enough for a TLS server? | Yes, as RFC 5280 allows it. The Baseline Requirements forbid it, but private CAs use it |
