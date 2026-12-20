@@ -24,16 +24,6 @@
     <DefineConstants>$(DefineConstants);SIGNASSEMBLY</DefineConstants>
   </PropertyGroup>
 
-  <ItemGroup Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
-    <PackageReference Include="Microsoft.Bcl.HashCode" />
-    <PackageReference Include="Microsoft.Bcl.Memory" />
-  </ItemGroup>
-
-  <!-- Common package references -->
-  <ItemGroup>
-    <PackageReference Include="System.Formats.Asn1" />
-  </ItemGroup>
-
   <ItemGroup>
     <ProjectReference Include="..\Cryptography\Cryptography.csproj" />
   </ItemGroup>
