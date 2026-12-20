@@ -18,6 +18,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text.Json;
+using AlgorithmIdentifier = Org.BouncyCastle.Asn1.X509.AlgorithmIdentifier;
 using CH = CryptoHives.Foundation.Security.Cryptography;
 using OS = System.Security.Cryptography;
 
@@ -281,6 +282,23 @@ public class EncryptedKeyFormatTests
         Assert.That(
             () => MLDsa.ImportEncryptedPkcs8PrivateKey("pw".AsSpan(), encoded),
             Throws.InstanceOf<OS.CryptographicException>().With.Message.Contains("iteration"));
+    }
+
+    [Test]
+    public void IterationBudgetIsSharedByDerivations()
+    {
+        int budget = 10_000_000;
+
+        EncryptedPkcs8.SpendIterations(4_000_000, ref budget);
+        EncryptedPkcs8.SpendIterations(2_000_000, ref budget, derivedBlocks: 2);
+        Assert.That(budget, Is.EqualTo(2_000_000));
+
+        Assert.Throws<OS.CryptographicException>(() => EncryptedPkcs8.SpendIterations(1_000_001, ref budget, derivedBlocks: 2));
+        Assert.Throws<OS.CryptographicException>(() => EncryptedPkcs8.SpendIterations(0, ref budget));
+        Assert.That(budget, Is.EqualTo(2_000_000));
+
+        EncryptedPkcs8.SpendIterations(2_000_000, ref budget);
+        Assert.That(budget, Is.Zero);
     }
 
     [TestCase(Pbkdf2Prf.HmacSha256, 10_000_001)]

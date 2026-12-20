@@ -74,7 +74,8 @@ internal static class EncryptedPkcs8
         };
 
         string prfOid = PrfOidFor(pbeOptions.Prf);
-        CheckIterations(pbeOptions.IterationCount, Pbkdf2Blocks(prfOid, keyLength));
+        int iterationBudget = MaxTotalIterations;
+        SpendIterations(pbeOptions.IterationCount, ref iterationBudget, Pbkdf2Blocks(prfOid, keyLength));
 
         byte[] salt = new byte[SaltLength];
         byte[] iv = new byte[AesBlockLength];
@@ -125,26 +126,59 @@ internal static class EncryptedPkcs8
             DerGuard.NoTrailingData(reader);
 
             AsnReader algorithm = info.ReadSequence();
-            string schemeOid = algorithm.ReadObjectIdentifier();
             byte[] ciphertext = info.ReadOctetString();
             DerGuard.NoTrailingData(info);
 
-            return schemeOid switch {
-                PbeOids.Pbes2 => ReadPbes2(algorithm, ciphertext, password),
-                PbeOids.PbeWithShaAnd3KeyTripleDesCbc or
-                PbeOids.PbeWithShaAnd2KeyTripleDesCbc or
-                PbeOids.PbeWithShaAnd128BitRc2Cbc or
-                PbeOids.PbeWithShaAnd40BitRc2Cbc =>
-                    ReadPkcs12Pbe(schemeOid, algorithm, ciphertext, password),
-                _ => throw new OS.CryptographicException(
-                    $"Unsupported password-based encryption scheme: {schemeOid}."),
-            };
+            int iterationBudget = MaxTotalIterations;
+            return Decrypt(algorithm, ciphertext, password, ref iterationBudget);
         }
         catch (AsnContentException e)
         {
             throw new OS.CryptographicException(
                 "The PKCS#8 EncryptedPrivateKeyInfo structure is malformed.", e);
         }
+    }
+
+    /// <summary>
+    /// Decrypts data that is encrypted with a password.
+    /// </summary>
+    /// <param name="algorithm">The content of the <c>AlgorithmIdentifier</c>.</param>
+    /// <param name="ciphertext">The encrypted data, which may be overwritten.</param>
+    /// <param name="password">The password.</param>
+    /// <param name="iterationBudget">The iterations that may still be used, which is reduced by those of this call.</param>
+    /// <returns>The plaintext, which the caller must zero.</returns>
+    /// <exception cref="AsnContentException">The algorithm parameters are malformed.</exception>
+    /// <exception cref="OS.CryptographicException">
+    /// The scheme is unsupported, uses too many iterations, or the password is wrong.
+    /// </exception>
+    public static byte[] Decrypt(AsnReader algorithm, byte[] ciphertext, PbePassword password, ref int iterationBudget)
+    {
+        string schemeOid = algorithm.ReadObjectIdentifier();
+        return schemeOid switch {
+            PbeOids.Pbes2 => ReadPbes2(algorithm, ciphertext, password, ref iterationBudget),
+            PbeOids.PbeWithShaAnd3KeyTripleDesCbc or
+            PbeOids.PbeWithShaAnd2KeyTripleDesCbc or
+            PbeOids.PbeWithShaAnd128BitRc2Cbc or
+            PbeOids.PbeWithShaAnd40BitRc2Cbc =>
+                ReadPkcs12Pbe(schemeOid, algorithm, ciphertext, password, ref iterationBudget),
+            _ => throw new OS.CryptographicException(
+                $"Unsupported password-based encryption scheme: {schemeOid}."),
+        };
+    }
+
+    /// <summary>
+    /// Takes the iterations of a key derivation from the budget, which limits the time that a malicious file can take.
+    /// </summary>
+    /// <param name="iterations">The iteration count.</param>
+    /// <param name="iterationBudget">The iterations that may still be used.</param>
+    /// <param name="derivedBlocks">The number of blocks that are derived with this count.</param>
+    /// <exception cref="OS.CryptographicException">The count is less than 1 or exceeds the budget.</exception>
+    public static void SpendIterations(int iterations, ref int iterationBudget, int derivedBlocks = 1)
+    {
+        if (iterations < 1 || iterations > iterationBudget / derivedBlocks)
+            throw new OS.CryptographicException("The iteration count is invalid or too high.");
+
+        iterationBudget -= iterations * derivedBlocks;
     }
 
     /// <summary>
@@ -176,7 +210,8 @@ internal static class EncryptedPkcs8
         string schemeOid,
         AsnReader algorithm,
         byte[] ciphertext,
-        PbePassword password)
+        PbePassword password,
+        ref int iterationBudget)
     {
         AsnReader parameters = algorithm.ReadSequence();
         DerGuard.NoTrailingData(algorithm);
@@ -202,7 +237,7 @@ internal static class EncryptedPkcs8
 
         // The IV is one more block, and an empty password is tried twice.
         int derivedBlocks = ((keyLength + Sha1Length - 1) / Sha1Length) + 1;
-        CheckIterations(iterations, password.IsEmptyText ? 2 * derivedBlocks : derivedBlocks);
+        SpendIterations(iterations, ref iterationBudget, password.IsEmptyText ? 2 * derivedBlocks : derivedBlocks);
 
         if (password.IsEmptyText)
         {
@@ -249,8 +284,8 @@ internal static class EncryptedPkcs8
 
         try
         {
-            Pkcs12Kdf.DeriveKey(passwordBytes, salt, iterations, Pkcs12Kdf.KeyMaterialId, key);
-            Pkcs12Kdf.DeriveKey(passwordBytes, salt, iterations, Pkcs12Kdf.IvMaterialId, iv);
+            Pkcs12Kdf.DeriveKey(OS.HashAlgorithmName.SHA1, passwordBytes, salt, iterations, Pkcs12Kdf.KeyMaterialId, key);
+            Pkcs12Kdf.DeriveKey(OS.HashAlgorithmName.SHA1, passwordBytes, salt, iterations, Pkcs12Kdf.IvMaterialId, iv);
 
             return DecryptLegacyCbc(tripleDes, key, iv, ciphertext);
         }
@@ -293,24 +328,14 @@ internal static class EncryptedPkcs8
         }
     }
 
-    /// <summary>
-    /// Limits the time that a malicious file can take.
-    /// </summary>
-    private static void CheckIterations(int iterations, int derivedBlocks)
-    {
-        if (iterations < 1 || iterations > MaxTotalIterations / derivedBlocks)
-        {
-            throw new OS.CryptographicException("The iteration count is invalid or too high.");
-        }
-    }
-
     private static int Pbkdf2Blocks(string prfOid, int keyLength) =>
         prfOid == PbeOids.HmacWithSha1 ? (keyLength + Sha1Length - 1) / Sha1Length : 1;
 
     private static byte[] ReadPbes2(
         AsnReader algorithm,
         byte[] ciphertext,
-        PbePassword password)
+        PbePassword password,
+        ref int iterationBudget)
     {
         AsnReader parameters = algorithm.ReadSequence();
         DerGuard.NoTrailingData(algorithm);
@@ -379,7 +404,7 @@ internal static class EncryptedPkcs8
                 "The PBKDF2 key length does not match the encryption scheme.");
         }
 
-        CheckIterations(iterations, Pbkdf2Blocks(prfOid, keyLength));
+        SpendIterations(iterations, ref iterationBudget, Pbkdf2Blocks(prfOid, keyLength));
 
         byte[] passwordBytes = password.ForPbkdf2();
         byte[] key = new byte[keyLength];

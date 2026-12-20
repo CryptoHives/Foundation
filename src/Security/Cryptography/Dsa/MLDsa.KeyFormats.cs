@@ -549,7 +549,7 @@ public sealed partial class MLDsa
     /// <paramref name="source"/> contains no PEM block with a recognized label, or more than one.
     /// </exception>
     public static MLDsa ImportFromPem(ReadOnlySpan<char> source)
-        => PqcKeyFormat.ImportFromPem(source, FromPemBlob);
+        => PqcKeyFormat.ImportFromPem(source, FromSpkiBlob, FromPkcs8Blob);
 
     // Dropped from the shipping surface: a PEM-encoded plaintext private key in a string cannot be overwritten.
     // Retained unbuilt for review; see docfx/packages/security/cryptography/erasable-memory.md.
@@ -811,20 +811,6 @@ public sealed partial class MLDsa
                 CryptographicOperations.ZeroMemory(expandedKey);
             }
         }
-    }
-
-    /// <summary>
-    /// Dispatches a PEM block to the public or private importer. The label decides which, and
-    /// <see cref="PqcKeyFormat.ImportFromPem"/> has already narrowed it to one of the two.
-    /// </summary>
-    private static MLDsa FromPemBlob(string algorithmOid, byte[] key)
-    {
-        // A SubjectPublicKeyInfo yields a raw public key; a PrivateKeyInfo yields the CHOICE. The
-        // two are told apart by length: only a public key can be exactly PublicKeySizeInBytes.
-        MLDsaAlgorithm algorithm = AlgorithmForOid(algorithmOid);
-        return key.Length == algorithm.PublicKeySizeInBytes
-            ? FromSpkiBlob(algorithmOid, key)
-            : FromPkcs8Blob(algorithmOid, key);
     }
 
     private static MLDsaAlgorithm AlgorithmForOid(string algorithmOid)

@@ -1049,7 +1049,7 @@ public class Blake3Tests
         byte[] expected = scalar.ComputeHash(input);
 
         Span<byte> actual = stackalloc byte[32];
-        foreach (var flag in AlgorithmRegistry.GetSimdVariantFlags(Blake3.SimdSupport).Prepend(CH.SimdSupport.None))
+        foreach (var flag in new[] { CH.SimdSupport.None }.Concat(AlgorithmRegistry.GetSimdVariantFlags(Blake3.SimdSupport)))
         {
             using var tier = Blake3.Create(flag, 32);
             Assert.That(tier.TryHashOneShot(input, actual, out int bytesWritten), Is.True, $"tier {flag}");

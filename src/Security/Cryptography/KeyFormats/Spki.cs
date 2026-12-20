@@ -31,19 +31,17 @@ internal static class Spki
     /// </summary>
     /// <param name="algorithmOid">The algorithm OID.</param>
     /// <param name="publicKey">The raw public key bytes.</param>
+    /// <param name="parameters">The algorithm parameters as one DER-encoded value, or empty to omit them.</param>
     /// <returns>The DER encoding.</returns>
-    public static byte[] Write(string algorithmOid, ReadOnlySpan<byte> publicKey)
+    public static byte[] Write(
+        string algorithmOid, ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> parameters = default)
     {
         using var pooled = PooledAsnWriter.Get();
         AsnWriter writer = pooled.Writer;
 
         using (writer.PushSequence())
         {
-            using (writer.PushSequence())
-            {
-                writer.WriteObjectIdentifier(algorithmOid);
-            }
-
+            AlgorithmIdentifier.Write(writer, algorithmOid, parameters);
             writer.WriteBitString(publicKey);
         }
 
@@ -51,7 +49,7 @@ internal static class Spki
     }
 
     /// <summary>
-    /// Decodes a <c>SubjectPublicKeyInfo</c>.
+    /// Decodes a <c>SubjectPublicKeyInfo</c> of an algorithm without parameters.
     /// </summary>
     /// <param name="source">The DER encoding.</param>
     /// <param name="algorithmOid">Receives the algorithm OID.</param>
@@ -59,6 +57,23 @@ internal static class Spki
     /// <exception cref="OS.CryptographicException">The structure is malformed, carries unexpected
     /// algorithm parameters, or is followed by trailing data.</exception>
     public static byte[] Read(ReadOnlySpan<byte> source, out string algorithmOid)
+        => Read(source, allowParameters: false, out algorithmOid, out _);
+
+    /// <summary>
+    /// Decodes a <c>SubjectPublicKeyInfo</c>.
+    /// </summary>
+    /// <param name="source">The DER encoding.</param>
+    /// <param name="algorithmOid">Receives the algorithm OID.</param>
+    /// <param name="parameters">Receives the algorithm parameters as one DER-encoded value, or empty if they are
+    /// absent.</param>
+    /// <returns>The raw public key bytes.</returns>
+    /// <exception cref="OS.CryptographicException">The structure is malformed, or is followed by trailing
+    /// data.</exception>
+    public static byte[] Read(ReadOnlySpan<byte> source, out string algorithmOid, out byte[] parameters)
+        => Read(source, allowParameters: true, out algorithmOid, out parameters);
+
+    private static byte[] Read(
+        ReadOnlySpan<byte> source, bool allowParameters, out string algorithmOid, out byte[] parameters)
     {
         try
         {
@@ -66,12 +81,7 @@ internal static class Spki
             AsnReader spki = reader.ReadSequence();
             DerGuard.NoTrailingData(reader);
 
-            AsnReader algorithm = spki.ReadSequence();
-            algorithmOid = algorithm.ReadObjectIdentifier();
-
-            // The PQC families define no parameters. Anything here is a different encoding than
-            // the one this reader claims to understand, so reject rather than ignore it.
-            DerGuard.NoAlgorithmParameters(algorithm);
+            algorithmOid = AlgorithmIdentifier.Read(spki, allowParameters, out parameters);
 
             byte[] publicKey = spki.ReadBitString(out int unusedBitCount);
             if (unusedBitCount != 0)
