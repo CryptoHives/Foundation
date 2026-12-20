@@ -347,9 +347,9 @@ public class OcspResponseBuilderTests
     public void RequestThatCannotBeAnsweredIsRejected()
     {
         byte[] encoded = new OcspRequest([NewCertId(1), NewCertId(2)]).Encode();
-        encoded[encoded.Length - 1] = 1;
+        encoded[^1] = 1;
         byte[] shortNonce = new OcspRequest(_certId, [new OcspNonceExtension([1])]).Encode();
-        shortNonce[shortNonce.Length - 2] = 0x05;
+        shortNonce[^2] = 0x05;
 
         Assert.That(() => OcspRequest.Decode(encoded), Throws.TypeOf<CryptographicException>());
         Assert.That(() => OcspRequest.Decode(shortNonce), Throws.TypeOf<CryptographicException>());

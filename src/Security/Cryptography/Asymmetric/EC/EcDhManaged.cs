@@ -8,8 +8,8 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 using CryptoHives.Foundation.Security.Cryptography.Mac;
 using System;
 using System.Security.Cryptography;
-using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 using System.Text;
+using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 
 /// <summary>
 /// A fully managed ECDH implementation that inherits from <see cref="ECDiffieHellman"/>

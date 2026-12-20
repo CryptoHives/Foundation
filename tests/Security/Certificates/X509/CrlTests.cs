@@ -272,7 +272,7 @@ public class CrlTests
             root, _start, CrlVerificationStatus.UnknownCriticalExtension);
 
         byte[] changed = crl.ExportDer();
-        changed[changed.Length - 1] ^= 1;
+        changed[^1] ^= 1;
         AssertStatus(X509CrlParser.ParseDer(changed), root, _start, CrlVerificationStatus.InvalidSignature);
 
         static void AssertStatus(X509Crl crl, X509Certificate issuer, DateTimeOffset time, CrlVerificationStatus expected) =>
