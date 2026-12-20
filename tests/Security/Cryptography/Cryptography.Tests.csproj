@@ -112,6 +112,12 @@
     <Compile Include="../../Common/Common.cs" />
     <Compile Include="../../Common/FixtureParallelismTests.cs" />
     <Compile Include="../../Common/ShortNameMarkdownExporter.cs" />
+    <Compile Include="../../Common/TestDownload.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net462'))">
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Net.Http" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(UsePackedNuGetPackages)' != 'true'">
