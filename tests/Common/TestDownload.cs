@@ -1,0 +1,106 @@
+﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+#pragma warning disable CA1050 // Declare types in namespaces
+
+using NUnit.Framework;
+using System;
+using System.IO;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+
+/// <summary>
+/// A public test data file. It is downloaded when a test first needs it, and kept for the current user.
+/// </summary>
+/// <param name="sources">The addresses in the order to try them, each with the SHA-256 hash in hexadecimal digits.</param>
+internal sealed class TestDownload(params (string Url, string Sha256)[] sources)
+{
+    private static readonly bool _isBuildServer = Array.Exists(
+        ["CI", "TF_BUILD", "GITHUB_ACTIONS"], name => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(name)));
+
+    private readonly Lazy<Task<byte[]>> _content = new(() => Task.Run(() => LoadAsync(sources)));
+
+    /// <summary>
+    /// Gets the content. Without a network the test is skipped, but fails on a build server.
+    /// </summary>
+    /// <returns>The content, which is shared by all tests and must not be changed.</returns>
+    /// <exception cref="InvalidDataException">The file has another hash.</exception>
+    public async Task<byte[]> Get()
+    {
+        TestHelpers.AssumeNotBrowser("the file system and a download without CORS");
+        try
+        {
+            return await _content.Value.ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+        {
+            if (_isBuildServer) throw;
+
+            Assert.Ignore($"{sources[0].Url} could not be downloaded. {e.Message}");
+            throw;
+        }
+    }
+
+    private static async Task<byte[]> LoadAsync((string Url, string Sha256)[] sources)
+    {
+        string root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string folder = Path.Combine(root.Length > 0 ? root : Path.GetTempPath(), "CryptoHives", "TestData");
+        string path = Path.Combine(folder, $"{sources[0].Sha256.Substring(0, 8)}-{Path.GetFileName(sources[0].Url)}");
+        if (File.Exists(path))
+        {
+            byte[] cached = File.ReadAllBytes(path);
+            if (Array.Exists(sources, source => HasHash(cached, source.Sha256))) return cached;
+        }
+
+        byte[] content = await DownloadAsync(sources).ConfigureAwait(false);
+
+        // The tests for several frameworks can run at the same time.
+        Directory.CreateDirectory(folder);
+        string temporary = Path.Combine(folder, Path.GetRandomFileName());
+        File.WriteAllBytes(temporary, content);
+        try
+        {
+            File.Copy(temporary, path, overwrite: true);
+        }
+        catch (IOException)
+        {
+            // Another process writes the same file.
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+
+        return content;
+    }
+
+    private static async Task<byte[]> DownloadAsync((string Url, string Sha256)[] sources)
+    {
+        int attempts = sources.Length * (_isBuildServer ? 3 : 1);
+        using var client = new HttpClient();
+        for (int attempt = 1; ; attempt++)
+        {
+            (string url, string sha256) = sources[(attempt - 1) % sources.Length];
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                using HttpResponseMessage response = await client.GetAsync(new Uri(url), timeout.Token).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                byte[] content = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                return HasHash(content, sha256) ? content : throw new InvalidDataException($"The file from {url} has another hash.");
+            }
+            catch (Exception e) when (attempt < attempts && (e is HttpRequestException or OperationCanceledException))
+            {
+                if (attempt % sources.Length == 0) await Task.Delay(TimeSpan.FromSeconds(attempt)).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static bool HasHash(byte[] content, string expected)
+    {
+        using var algorithm = SHA256.Create();
+        return string.Equals(TestHelpers.ToHexString(algorithm.ComputeHash(content)), expected, StringComparison.OrdinalIgnoreCase);
+    }
+}

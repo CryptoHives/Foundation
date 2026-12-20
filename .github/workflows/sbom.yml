@@ -18,6 +18,8 @@ permissions:
 
 jobs:
   sbom:
+    # Releases tagged <name>-archive-<number> hold test data, not packages.
+    if: ${{ !contains(github.event.release.tag_name, '-archive-') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
