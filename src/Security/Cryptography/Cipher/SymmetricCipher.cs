@@ -312,16 +312,7 @@ public abstract class SymmetricCipher : OS.SymmetricAlgorithm
         using var encryptor = CreateEncryptor();
 
         int outputSize = CalculateOutputSize(plaintext.Length, encrypting: true);
-        byte[] output = new byte[outputSize];
-
-        int written = encryptor.TransformFinalBlock(plaintext, output);
-
-        if (written != output.Length)
-        {
-            Array.Resize(ref output, written);
-        }
-
-        return output;
+        return encryptor.TransformFinal(plaintext, outputSize);
     }
 
     /// <summary>
@@ -333,16 +324,7 @@ public abstract class SymmetricCipher : OS.SymmetricAlgorithm
     {
         using var decryptor = CreateDecryptor();
 
-        byte[] output = new byte[ciphertext.Length];
-
-        int written = decryptor.TransformFinalBlock(ciphertext, output);
-
-        if (written != output.Length)
-        {
-            Array.Resize(ref output, written);
-        }
-
-        return output;
+        return decryptor.TransformFinal(ciphertext, ciphertext.Length);
     }
 
     /// <summary>

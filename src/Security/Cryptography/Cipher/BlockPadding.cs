@@ -97,16 +97,15 @@ internal static class BlockPadding
     private static bool IsPaddingValid(ReadOnlySpan<byte> unit, byte padValue, byte fill, bool checkFill)
     {
         int unitSize = unit.Length;
-        int badLength = ((uint)(padValue - 1) > (uint)(unitSize - 1)) ? 1 : 0;
+        int badLength = ((padValue - 1) | (unitSize - padValue)) >> 31;
 
         int mismatch = 0;
         if (checkFill)
         {
             for (int i = 1; i < unitSize; i++)
             {
-                byte actual = unit[unitSize - 1 - i];
-                byte expected = i < padValue ? fill : actual;
-                mismatch |= expected ^ actual;
+                int isPadding = (i - padValue) >> 31;
+                mismatch |= (unit[unitSize - 1 - i] ^ fill) & isPadding;
             }
         }
 

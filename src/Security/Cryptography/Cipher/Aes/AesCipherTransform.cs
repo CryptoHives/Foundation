@@ -365,18 +365,7 @@ internal sealed unsafe class AesCipherTransform : ICipherTransform
     {
         // Calculate max output size
         int maxOutput = inputCount + BlockSize; // Room for padding
-        byte[] output = new byte[maxOutput];
-
-        int written = TransformFinalBlock(
-            inputBuffer.AsSpan(inputOffset, inputCount),
-            output.AsSpan());
-
-        if (written != output.Length)
-        {
-            Array.Resize(ref output, written);
-        }
-
-        return output;
+        return this.TransformFinal(inputBuffer.AsSpan(inputOffset, inputCount), maxOutput);
     }
 
     /// <inheritdoc/>

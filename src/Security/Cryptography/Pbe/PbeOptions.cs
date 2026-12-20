@@ -59,7 +59,8 @@ public sealed class PbeOptions
     /// <param name="iterationCount">
     /// The PBKDF2 iteration count. OWASP recommends at least 600,000 for HMAC-SHA-256; the minimum
     /// enforced here is 1, because test vectors and interoperability fixtures legitimately use
-    /// small counts.
+    /// small counts. Exports and imports reject counts above 10,000,000, or above half of that for
+    /// HMAC-SHA-1 with AES-192 or AES-256.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="encryptionAlgorithm"/> or <paramref name="prf"/> is

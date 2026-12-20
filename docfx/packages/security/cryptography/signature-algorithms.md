@@ -341,9 +341,14 @@ directly.
 Exports always use **PBES2** (PBKDF2 + AES-128/192/256-CBC), which is what .NET 10 writes.
 Imports additionally accept the legacy **PKCS#12** schemes, because that is what older OpenSSL and
 Windows tooling emitted and a reader that rejects them cannot open real files. Those need TripleDES
-or RC2 — ciphers this library deliberately does not implement — so that path alone delegates to the
-platform. They are readable but not selectable: `PbeEncryptionAlgorithm` does not offer them. RC2 is
-Windows-only on modern .NET and reports that rather than failing obscurely.
+or RC2, which are implemented internally and for decryption only, so such files open on every
+platform. They are readable but not selectable: `PbeEncryptionAlgorithm` does not offer them.
+
+Files that need more than 10,000,000 iterations in total are rejected, and an export with such a count
+fails. Every derived block counts: AES-192 and AES-256 with HMAC-SHA-1 need two.
+
+A wrong password, damaged content and a key of another type all give the same error, because an error
+that tells them apart would help to decrypt the file without the password.
 
 Passwords are taken as characters or as raw bytes, and the two are not interchangeable: a character
 password is UTF-8 encoded for PBES2 and big-endian UTF-16 for the PKCS#12 schemes, while a byte
