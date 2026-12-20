@@ -264,19 +264,14 @@ The same rule was applied to the implementation, not only the surface:
   `ReadOnlyMemory<byte>` and a span cannot supply one. Both copies are now cleared in a `finally`.
 - `PbePassword` no longer calls `ToArray()` on the password characters on the downlevel targets.
 
-### One residual
+### The ASN.1 writer
 
-`AsnWriter` keeps an internal copy of everything written to it and offers no way to clear it. Its
-`Reset()` is documented as resetting the writer *without releasing resources*, and the `IDisposable`
-in `System.Formats.Asn1` is `AsnWriter.Scope`, the push/pop helper, not the writer itself. So
-`Pkcs8.Write` and the ML-KEM/ML-DSA private-key CHOICE writer leave a plaintext copy of the key in a
-buffer this library cannot reach.
+`AsnWriter` keeps an internal copy of everything written to it. `Reset()` erases that buffer, and so
+does the writer when it grows into a larger one. The documentation of `AsnWriter` does not promise
+this, so the tests check it on every framework they run on.
 
-Closing it would mean hand-writing the DER for those two structures — a SEQUENCE, an INTEGER, an OID
-and an OCTET STRING each. That is deliberately not done here: "no hand-rolled DER" was a founding
-constraint of this layer, and these are exactly the two structures a reader would most want produced
-by a tested encoder. The exposure is a heap buffer that is never handed out and is overwritten by the
-next use of the pooled array. It is recorded here rather than silently accepted.
+`PooledAsnWriter` resets each writer when it is disposed, also after an exception. `Pkcs8.Write` and
+the ML-KEM/ML-DSA private-key CHOICE writer use it, so they leave no copy of the key in a writer.
 
 ## Reviewing the removed implementations
 

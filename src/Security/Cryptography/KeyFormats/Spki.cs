@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 
+using CryptoHives.Foundation.Security.Cryptography.Asn1;
 using System;
 using System.Formats.Asn1;
 using OS = System.Security.Cryptography;
@@ -33,7 +34,8 @@ internal static class Spki
     /// <returns>The DER encoding.</returns>
     public static byte[] Write(string algorithmOid, ReadOnlySpan<byte> publicKey)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
 
         using (writer.PushSequence())
         {
