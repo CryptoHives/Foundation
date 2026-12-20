@@ -14,10 +14,11 @@ using System.Threading.Tasks;
 /// </summary>
 internal sealed class PkitsFiles
 {
-    private const string Url = "https://csrc.nist.gov/CSRC/media/Projects/PKI-Testing/documents/PKITS_data.zip";
+    private const string MirrorUrl = "https://github.com/CryptoHives/Foundation/releases/download/pkits-archive-1/PKITS_data.zip";
+    private const string NistUrl = "https://csrc.nist.gov/CSRC/media/Projects/PKI-Testing/documents/PKITS_data.zip";
     private const string ArchiveHash = "592F66030D2EFF80FCED7AD022E197D96B7EE4CCCE7DA9DF9C9B2007B1665665";
 
-    private static readonly TestDownload _download = new((Url, ArchiveHash));
+    private static readonly TestDownload _download = new((MirrorUrl, ArchiveHash), (NistUrl, ArchiveHash));
     private static PkitsFiles? _files;
 
     private PkitsFiles(byte[] archive)
