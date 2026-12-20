@@ -322,7 +322,7 @@ internal static class Ed25519
         Span<byte> checkEncoded = stackalloc byte[PublicKeySize];
         EncodePoint(checkY, checkX, checkZ, checkEncoded);
 
-        return CryptoHelper.FixedTimeEquals(checkEncoded, signature[..32]);
+        return CryptographicOperations.FixedTimeEquals(checkEncoded, signature[..32]);
     }
 
     // ========================================================================

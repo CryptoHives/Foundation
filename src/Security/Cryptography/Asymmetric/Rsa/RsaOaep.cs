@@ -6,6 +6,7 @@ namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 using System;
 using System.Security.Cryptography;
+using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 using RandomNumberGenerator = CryptoHives.Foundation.Security.Cryptography.Rng.RandomNumberGenerator;
 
 /// <summary>
@@ -162,7 +163,7 @@ internal static class RsaOaep
         byte[] lHash = HashData(hashAlgorithm, label);
 
         // Verify lHash' == lHash
-        valid &= CryptoHelper.FixedTimeEquals(db.AsSpan(0, hLen), lHash) ? 1 : 0;
+        valid &= CryptographicOperations.FixedTimeEquals(db.AsSpan(0, hLen), lHash) ? 1 : 0;
 
         // Find 0x01 separator (constant-time scan)
         int separatorIdx = 0;

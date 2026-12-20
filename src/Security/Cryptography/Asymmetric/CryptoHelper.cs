@@ -5,15 +5,13 @@ namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
 using System;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 
 using CH = CryptoHives.Foundation.Security.Cryptography;
 
 /// <summary>
 /// Internal cryptographic helper for the asymmetric module.
-/// Provides managed hash/HMAC creation and constant-time comparison
-/// without depending on OS cryptographic APIs.
+/// Provides managed hash/HMAC creation without depending on OS cryptographic APIs.
 /// </summary>
 internal static class CryptoHelper
 {
@@ -92,22 +90,6 @@ internal static class CryptoHelper
         using var hmac = CreateHmac(hashAlgorithm, key);
         hmac.Update(data);
         hmac.Finalize(destination);
-    }
-
-    /// <summary>
-    /// Constant-time byte span comparison.
-    /// </summary>
-    /// <param name="left">The first span to compare.</param>
-    /// <param name="right">The second span to compare.</param>
-    /// <returns><c>true</c> if the spans are equal; otherwise, <c>false</c>.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
-    internal static bool FixedTimeEquals(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right)
-    {
-        if (left.Length != right.Length) return false;
-        int result = 0;
-        for (int i = 0; i < left.Length; i++)
-            result |= left[i] ^ right[i];
-        return result == 0;
     }
 
 #pragma warning disable CS0618 // SHA-1 and MD5 obsolete warning - intentionally supported for legacy compatibility

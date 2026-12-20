@@ -6,6 +6,7 @@ namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 using System;
 using System.Security.Cryptography;
+using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 using RandomNumberGenerator = CryptoHives.Foundation.Security.Cryptography.Rng.RandomNumberGenerator;
 
 /// <summary>
@@ -93,7 +94,7 @@ internal static class RsaPkcs1
             return false;
         }
 
-        return CryptoHelper.FixedTimeEquals(expected, actual);
+        return CryptographicOperations.FixedTimeEquals(expected, actual);
     }
 
     /// <summary>

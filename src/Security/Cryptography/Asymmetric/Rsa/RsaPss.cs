@@ -5,6 +5,7 @@ namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 
 using System;
 using System.Security.Cryptography;
+using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 using RandomNumberGenerator = CryptoHives.Foundation.Security.Cryptography.Rng.RandomNumberGenerator;
 
 /// <summary>
@@ -226,7 +227,7 @@ internal static class RsaPss
         // H' = Hash(M')
         byte[] hPrime = HashData(hashAlgorithm, mPrime);
 
-        return CryptoHelper.FixedTimeEquals(h, hPrime);
+        return CryptographicOperations.FixedTimeEquals(h, hPrime);
     }
 
     private static int GetHashLength(HashAlgorithmName hashAlgorithm) =>

@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <Compile Include="..\..\Common\Main.cs" />
+    <Compile Include="..\..\Common\Common.cs" />
+    <Compile Include="..\..\Common\TestDownload.cs" />
   </ItemGroup>
 
   <ItemGroup>
