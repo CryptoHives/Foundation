@@ -10,6 +10,7 @@ using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Crypto.Modes;
 using Org.BouncyCastle.Crypto.Parameters;
 using System;
+using System.Threading.Tasks;
 using OS = System.Security.Cryptography;
 
 /// <summary>
@@ -61,6 +62,37 @@ public class LegacyCipherTests
             TestHelpers.FromHexString("F505DC71183DC7A7F471213E39A7E5E2"), result);
 
         Assert.That(result, Is.EqualTo(TestHelpers.FromHexString("00112233445566778899AABBCCDDEEFF")));
+    }
+
+    [TestCase("TCBCinvperm")]
+    [TestCase("TCBCpermop")]
+    [TestCase("TCBCsubtab")]
+    [TestCase("TCBCvarkey")]
+    [TestCase("TCBCvartext")]
+    [TestCase("TCBCMMT2")]
+    [TestCase("TCBCMMT3")]
+    public async Task TripleDesCbc_NistCavp_Decrypt(string file)
+    {
+        CavpArchive archive = file.Contains("MMT") ? CavpArchive.TripleDesMultiBlock : CavpArchive.TripleDesKnownAnswers;
+        foreach (CavpVector vector in await archive.Read(file).ConfigureAwait(false))
+        {
+            byte[] key = vector.Has("KEYs")
+                ? [.. vector.Bytes("KEYs"), .. vector.Bytes("KEYs"), .. vector.Bytes("KEYs")]
+                : [.. vector.Bytes("KEY1"), .. vector.Bytes("KEY2"), .. vector.Bytes("KEY3")];
+            byte[] iv = vector.Bytes("IV");
+            byte[] ciphertext = vector.Bytes("CIPHERTEXT");
+            byte[] plaintext = vector.Bytes("PLAINTEXT");
+            byte[] result = new byte[plaintext.Length];
+
+            TripleDesCore.DecryptCbc(key, iv, ciphertext, result);
+            Assert.That(result, Is.EqualTo(plaintext));
+
+            if (key.AsSpan(0, 8).SequenceEqual(key.AsSpan(16)))
+            {
+                TripleDesCore.DecryptCbc(key.AsSpan(0, 16), iv, ciphertext, result);
+                Assert.That(result, Is.EqualTo(plaintext), "two keys");
+            }
+        }
     }
 
     [Test]
