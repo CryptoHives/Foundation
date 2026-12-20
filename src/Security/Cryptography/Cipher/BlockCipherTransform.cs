@@ -264,18 +264,7 @@ internal abstract class BlockCipherTransform : ICipherTransform
     public byte[] TransformFinalBlock(byte[] inputBuffer, int inputOffset, int inputCount)
     {
         int maxOutput = inputCount + _heldCount + _blockSize;
-        byte[] output = new byte[maxOutput];
-
-        int written = TransformFinalBlock(
-            inputBuffer.AsSpan(inputOffset, inputCount),
-            output.AsSpan());
-
-        if (written != output.Length)
-        {
-            Array.Resize(ref output, written);
-        }
-
-        return output;
+        return this.TransformFinal(inputBuffer.AsSpan(inputOffset, inputCount), maxOutput);
     }
 
     /// <inheritdoc/>

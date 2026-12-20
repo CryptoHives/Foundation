@@ -30,21 +30,31 @@ internal readonly ref struct PbePassword
     private readonly ReadOnlySpan<char> _chars;
     private readonly ReadOnlySpan<byte> _bytes;
     private readonly bool _isBytes;
+    private readonly bool _terminatesEmpty;
 
-    private PbePassword(ReadOnlySpan<char> chars, ReadOnlySpan<byte> bytes, bool isBytes)
+    private PbePassword(ReadOnlySpan<char> chars, ReadOnlySpan<byte> bytes, bool isBytes, bool terminatesEmpty = false)
     {
         _chars = chars;
         _bytes = bytes;
         _isBytes = isBytes;
+        _terminatesEmpty = terminatesEmpty;
     }
+
+    /// <summary>
+    /// Gets whether this is a character password without any characters.
+    /// </summary>
+    public bool IsEmptyText => !_isBytes && _chars.IsEmpty;
 
     /// <summary>
     /// Wraps a character password, which each scheme encodes according to its own rules.
     /// </summary>
     /// <param name="password">The password.</param>
+    /// <param name="terminatesEmpty">
+    /// Whether the PKCS#12 encoding of an empty password has the terminator. Software disagrees on it.
+    /// </param>
     /// <returns>The wrapper.</returns>
-    public static PbePassword FromChars(ReadOnlySpan<char> password)
-        => new(password, default, isBytes: false);
+    public static PbePassword FromChars(ReadOnlySpan<char> password, bool terminatesEmpty = false)
+        => new(password, default, isBytes: false, terminatesEmpty);
 
     /// <summary>
     /// Wraps a byte password, used verbatim by every scheme.
@@ -105,8 +115,7 @@ internal readonly ref struct PbePassword
             return _bytes.ToArray();
         }
 
-        // RFC 7292 B.1. An empty password is the empty string, not a lone NUL terminator.
-        if (_chars.IsEmpty)
+        if (_chars.IsEmpty && !_terminatesEmpty)
         {
             return [];
         }
