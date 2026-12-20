@@ -214,12 +214,8 @@ public class EcDsaManagedTests
     [TestCase("1.3.36.3.3.2.8.1.1.13", "brainpoolP512r1")]
     public void BrainpoolSignVerifyRoundTrip(string oid, string name)
     {
-        var curve = ECCurve.CreateFromValue(oid);
-        using var bclEcdsa = ECDsa.Create(curve);
-        var p = bclEcdsa.ExportParameters(true);
-
         using var managed = new EcDsaManaged();
-        managed.ImportParameters(p);
+        managed.GenerateKey(ECCurve.CreateFromValue(oid));
 
         byte[] hash = ComputeSha256("Brainpool test"u8.ToArray());
         byte[] signature = managed.SignHash(hash);
@@ -234,6 +230,8 @@ public class EcDsaManagedTests
     [TestCase("1.3.36.3.3.2.8.1.1.13", "brainpoolP512r1")]
     public void BrainpoolManagedSignBclVerify(string oid, string name)
     {
+        PlatformCurve.Require(oid, name);
+
         var curve = ECCurve.CreateFromValue(oid);
         using var bclEcdsa = ECDsa.Create(curve);
         var p = bclEcdsa.ExportParameters(true);
@@ -254,6 +252,8 @@ public class EcDsaManagedTests
     [TestCase("1.3.36.3.3.2.8.1.1.13", "brainpoolP512r1")]
     public void BrainpoolBclSignManagedVerify(string oid, string name)
     {
+        PlatformCurve.Require(oid, name);
+
         var curve = ECCurve.CreateFromValue(oid);
         using var bclEcdsa = ECDsa.Create(curve);
         var p = bclEcdsa.ExportParameters(true);

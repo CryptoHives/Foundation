@@ -62,6 +62,8 @@ public sealed class ChainValidationTests : IDisposable
         /// <summary>Gets a value indicating whether another validator comes to another result on purpose.</summary>
         internal bool IsDifferentFromPlatform { get; set; }
 
+        internal bool IsDifferentOnLinux { get; set; }
+
         internal bool IsDifferentFromBouncyCastle { get; set; }
 
         internal bool IsValid => Array.TrueForAll(Expected, status => status == ChainValidationStatus.Valid);
@@ -89,10 +91,10 @@ public sealed class ChainValidationTests : IDisposable
         yield return new() { Name = "CA without CAs", Ca = [_caWithoutCas, _certSign] };
         yield return new() { Name = "CA for clients", Purpose = Server, Ca = [_ca, Purposes(Client)], Expected = [0, ChainValidationStatus.WrongPurpose, 0] };
         yield return new() { Name = "Root for clients", Purpose = Server, Root = [_ca, Purposes(Client)], Expected = [0, 0, ChainValidationStatus.WrongPurpose] };
-        yield return new() { Name = "CA for any purpose", Purpose = Server, Ca = [_ca, Purposes(AnyPurpose)] };
+        yield return new() { Name = "CA for any purpose", Purpose = Server, Ca = [_ca, Purposes(AnyPurpose)], IsDifferentOnLinux = true };
         yield return new() { Name = "Leaf for clients", Purpose = Server, Leaf = [Purposes(Client)], Expected = [ChainValidationStatus.WrongPurpose, 0, 0] };
         yield return new() { Name = "Leaf for both", Purpose = Server, Leaf = [Purposes(Client, Server)] };
-        yield return new() { Name = "Leaf for any purpose", Purpose = Server, Leaf = [Purposes(AnyPurpose)] };
+        yield return new() { Name = "Leaf for any purpose", Purpose = Server, Leaf = [Purposes(AnyPurpose)], IsDifferentOnLinux = true };
         yield return new() { Name = "Leaf without purposes", Purpose = Server };
         yield return new() { Name = "Code signing", Purpose = CodeSigning, Leaf = [Purposes(CodeSigning)] };
         yield return new() { Name = "Code signing for any purpose", Purpose = CodeSigning, Leaf = [Purposes(AnyPurpose)], Expected = [ChainValidationStatus.WrongPurpose, 0, 0], IsDifferentFromPlatform = true };
@@ -103,10 +105,10 @@ public sealed class ChainValidationTests : IDisposable
         yield return new() { Name = "Unknown critical extension", Leaf = [_unknownCritical], Expected = [ChainValidationStatus.UnknownCriticalExtension, 0, 0] };
         yield return new() { Name = "CA with unknown critical extension", Ca = [_ca, _unknownCritical], Expected = [0, ChainValidationStatus.UnknownCriticalExtension, 0] };
         yield return new() { Name = "Root with unknown critical extension", Root = [_ca, _unknownCritical], Expected = [0, 0, ChainValidationStatus.UnknownCriticalExtension], IsDifferentFromBouncyCastle = true };
-        yield return new() { Name = "Missing policies", Ca = [_ca, _policyConstraints], Expected = [ChainValidationStatus.PolicyViolation, 0, 0] };
+        yield return new() { Name = "Missing policies", Ca = [_ca, _policyConstraints], Expected = [ChainValidationStatus.PolicyViolation, 0, 0], IsDifferentOnLinux = true };
         yield return new() { Name = "Required policy", Ca = [_ca, _policyConstraints, Policies("1.2.3")], Leaf = [Policies("1.2.3")] };
-        yield return new() { Name = "Other policy", Ca = [_ca, _policyConstraints, Policies("1.2.3")], Leaf = [Policies("1.2.4")], Expected = [ChainValidationStatus.PolicyViolation, 0, 0] };
-        yield return new() { Name = "Required policy for the root", Root = [_ca, _policyConstraints], Expected = [0, ChainValidationStatus.PolicyViolation, 0], IsDifferentFromBouncyCastle = true };
+        yield return new() { Name = "Other policy", Ca = [_ca, _policyConstraints, Policies("1.2.3")], Leaf = [Policies("1.2.4")], Expected = [ChainValidationStatus.PolicyViolation, 0, 0], IsDifferentOnLinux = true };
+        yield return new() { Name = "Required policy for the root", Root = [_ca, _policyConstraints], Expected = [0, ChainValidationStatus.PolicyViolation, 0], IsDifferentFromBouncyCastle = true, IsDifferentOnLinux = true };
         yield return new() { Name = "Malformed policies", Leaf = [Malformed(X509CertificatePoliciesExtension.ExtensionOid)], Expected = [ChainValidationStatus.MalformedExtension, 0, 0], IsDifferentFromPlatform = true };
         yield return new() { Name = "Precertificate", Leaf = [_poison], Expected = [ChainValidationStatus.Precertificate, 0, 0] };
         yield return new() { Name = "Malformed names", Leaf = [Malformed(X509SubjectAlternativeNameExtension.ExtensionOid)], Expected = [ChainValidationStatus.MalformedExtension, 0, 0], IsDifferentFromPlatform = true };
@@ -167,9 +169,11 @@ public sealed class ChainValidationTests : IDisposable
 #if NET8_0_OR_GREATER
     /// <summary>
     /// Gets the scenarios that .NET decides in the same way. It does not check the key usage for a purpose, accepts code signing
-    /// without the purpose, and ignores malformed extensions.
+    /// without the purpose, and ignores malformed extensions. On Linux, it also rejects any purpose for a server and does not require
+    /// policies.
     /// </summary>
-    public static IEnumerable<Scenario> PlatformScenarios() => Scenarios().Where(scenario => !scenario.IsDifferentFromPlatform);
+    public static IEnumerable<Scenario> PlatformScenarios() => Scenarios().Where(scenario =>
+        !scenario.IsDifferentFromPlatform && !(scenario.IsDifferentOnLinux && OperatingSystem.IsLinux()));
 
     [TestCaseSource(nameof(PlatformScenarios))]
     public void ResultMatchesPlatform(Scenario scenario)

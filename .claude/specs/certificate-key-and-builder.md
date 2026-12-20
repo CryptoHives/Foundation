@@ -1366,10 +1366,8 @@ such as the maximum lifetime (step 21 checks them separately).
 Before the merge:
 
 - [ ] **Review:** the PR as a whole, by the user: the public API, as renaming is still free, and the decisions below.
-- [ ] **macOS:** the three Brainpool tests in `EcDsaManagedTests` compare with the platform, which does not support these
-      curves there. Skip them on macOS.
-- [ ] **Formatting:** `format-check` fails. Known are the import order in `EcDhManaged.cs`, `RsaNistVectorTests.cs` and
-      `DiffieHellmanTests.cs`, and IDE0056 in `CrlTests.cs` and `OcspResponseBuilderTests.cs`.
+- [x] **macOS:** the Brainpool tests that compare with the platform are skipped where it does not support the curve.
+- [x] **Formatting:** the whole solution passes `dotnet format`.
 - [ ] **Sign-off:** `33cc1d6`, `651535d` and `49582c0` have no `Signed-off-by`. Their author has to agree to the remediation commit.
 - [ ] **CI:** GitHub Actions does not run the Certificates tests, only Azure on .NET 8. Add them to `buildandtest.yml`, then
       look at the code coverage again.
