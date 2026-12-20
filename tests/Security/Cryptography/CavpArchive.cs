@@ -15,7 +15,7 @@ using System.Threading.Tasks;
 /// </summary>
 internal sealed class CavpArchive
 {
-    private const string MirrorUrl = "https://github.com/CryptoHives/Foundation/releases/download/test-data-1/";
+    private const string MirrorUrl = "https://github.com/CryptoHives/Foundation/releases/download/cavp-archive-1/";
     private const string NistUrl =
         "https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/";
 
