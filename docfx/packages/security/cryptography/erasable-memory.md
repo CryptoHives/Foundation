@@ -264,11 +264,14 @@ The same rule was applied to the implementation, not only the surface:
   `ReadOnlyMemory<byte>` and a span cannot supply one. Both copies are now cleared in a `finally`.
 - `PbePassword` no longer calls `ToArray()` on the password characters on the downlevel targets.
 
-### ASN.1 writers
+### The ASN.1 writer
 
-`AsnWriter` keeps an internal copy of everything written to it. `Reset()` and the growth of its buffer
-erase that copy, which is not documented, so a test checks it on every target framework. The library
-takes its writers from an internal pool that resets each writer on return, also after an exception.
+`AsnWriter` keeps an internal copy of everything written to it. `Reset()` erases that buffer, and so
+does the writer when it grows into a larger one. The documentation of `AsnWriter` does not promise
+this, so the tests check it on every framework they run on.
+
+`PooledAsnWriter` resets each writer when it is disposed, also after an exception. `Pkcs8.Write` and
+the ML-KEM/ML-DSA private-key CHOICE writer use it, so they leave no copy of the key in a writer.
 
 ## Reviewing the removed implementations
 

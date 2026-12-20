@@ -984,7 +984,7 @@ Each step is one commit, or PR, that builds on its own.
    `ExtensionParsers` members and `KeyEncoding`, which includes replacing the request builder. Nothing has been
    published, so no compatibility is needed.
 11. **OCSP:** decoding requests, verification and signing of responses, section 11.
-12. **Pooled writers:** `PooledAsnWriter` in `Cryptography/KeyFormats` is the one pool for both packages. Every
+12. **Pooled writers:** `PooledAsnWriter` in `Cryptography/Asn1` is the one pool for both packages. Every
    `AsnWriter` that is created per call comes from it. Writers for static tables stay as they are.
    - Get the writer with `using var`, so it is also returned after an exception, and never use it afterwards.
    - Returning erases the content. This relies on `Reset` and buffer growth erasing the old content, which a test

@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 
+using CryptoHives.Foundation.Security.Cryptography.Asn1;
 using CryptoHives.Foundation.Security.Cryptography.Cipher;
 using CryptoHives.Foundation.Security.Cryptography.Kdf;
 using CryptoHives.Foundation.Security.Cryptography.Mac;

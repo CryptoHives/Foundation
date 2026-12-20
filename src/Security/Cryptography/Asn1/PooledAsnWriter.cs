@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace CryptoHives.Foundation.Security.Cryptography.KeyFormats;
+namespace CryptoHives.Foundation.Security.Cryptography.Asn1;
 
 using Microsoft.Extensions.ObjectPool;
 using System;

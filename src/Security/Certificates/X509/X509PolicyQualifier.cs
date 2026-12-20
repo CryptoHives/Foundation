@@ -3,7 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
-using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
+using CryptoHives.Foundation.Security.Cryptography.Asn1;
 using System;
 using System.Formats.Asn1;
 

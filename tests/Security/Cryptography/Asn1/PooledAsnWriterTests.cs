@@ -1,9 +1,9 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace Cryptography.Tests.KeyFormats;
+namespace Cryptography.Tests.Asn1;
 
-using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
+using CryptoHives.Foundation.Security.Cryptography.Asn1;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
