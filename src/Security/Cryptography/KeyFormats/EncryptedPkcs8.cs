@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 
+using CryptoHives.Foundation.Security.Cryptography.Asn1;
 using CryptoHives.Foundation.Security.Cryptography.Cipher;
 using CryptoHives.Foundation.Security.Cryptography.Kdf;
 using CryptoHives.Foundation.Security.Cryptography.Mac;
@@ -89,7 +90,8 @@ internal static class EncryptedPkcs8
             Pbkdf2.DeriveKey(HmacFactoryFor(prfOid), passwordBytes, salt, pbeOptions.IterationCount, key);
             byte[] ciphertext = AesCbcEncrypt(key, iv, pkcs8);
 
-            var writer = new AsnWriter(AsnEncodingRules.DER);
+            using var pooled = PooledAsnWriter.Get();
+            AsnWriter writer = pooled.Writer;
             using (writer.PushSequence())
             {
                 WritePbes2AlgorithmIdentifier(writer, salt, pbeOptions.IterationCount, prfOid, cipherOid, iv);

@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 
+using CryptoHives.Foundation.Security.Cryptography.Asn1;
 using System;
 using System.Formats.Asn1;
 using OS = System.Security.Cryptography;
@@ -56,7 +57,8 @@ internal static class PqcPrivateKeyChoice
     /// <returns>The DER encoding of the CHOICE.</returns>
     public static byte[] WriteSeed(ReadOnlySpan<byte> seed)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         writer.WriteOctetString(seed, SeedTag);
         return writer.Encode();
     }
@@ -68,7 +70,8 @@ internal static class PqcPrivateKeyChoice
     /// <returns>The DER encoding of the CHOICE.</returns>
     public static byte[] WriteExpandedKey(ReadOnlySpan<byte> expandedKey)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using var pooled = PooledAsnWriter.Get();
+        AsnWriter writer = pooled.Writer;
         writer.WriteOctetString(expandedKey);
         return writer.Encode();
     }
