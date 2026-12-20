@@ -159,6 +159,7 @@ public class X509NameTests
         Assert.That(name, Is.EqualTo(X509Name.FromString("CN=Example\\, Inc,O=Test,C=US")));
     }
 
+#if !NET462
     [Test]
     public void LeafOfPlatformCaChainsInPlatform()
     {
@@ -188,7 +189,9 @@ public class X509NameTests
         Assert.That(chain.Build(platformLeaf), Is.True);
         Assert.That(chain.ChainElements, Has.Count.EqualTo(2));
     }
+#endif
 
+#if !NET462
     // We write UTF8String, so this shows whether the issuer name is copied.
     private static byte[] EncodePrintableName(string commonName)
     {
@@ -203,4 +206,5 @@ public class X509NameTests
 
         return writer.Encode();
     }
+#endif
 }

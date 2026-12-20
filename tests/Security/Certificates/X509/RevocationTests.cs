@@ -378,8 +378,8 @@ public class RevocationTests
     {
         X509Certificate leaf = UncheckedCertificate.Issue("CN=leaf", _crlIssuer.Key, _root, [new X509NoRevocationAvailableExtension(), .. extensions]);
         ChainValidationOptions options = Options();
-        options.Time = leaf.NotBefore;
         options.TrustAnchors = [UncheckedCertificate.Issue("CN=Root", _root.Key, _root, X509BasicConstraintsExtension.CreateForCertificateAuthority())];
+        options.Time = options.TrustAnchors[0].NotBefore;
 
         ChainElement element = X509ChainValidator.Validate(leaf, options).Elements[0];
 
@@ -393,8 +393,8 @@ public class RevocationTests
         X509Certificate leaf = UncheckedCertificate.Issue(
             "CN=leaf", _crlIssuer.Key, _root, new X509Extension(X509CrlDistributionPointsExtension.ExtensionOid, [0x30, 0x05], critical: false));
         ChainValidationOptions options = Options();
-        options.Time = leaf.NotBefore;
         options.TrustAnchors = [UncheckedCertificate.Issue("CN=Root", _root.Key, _root, X509BasicConstraintsExtension.CreateForCertificateAuthority())];
+        options.Time = options.TrustAnchors[0].NotBefore;
         options.Revocation = requirement;
 
         Assert.That(X509ChainValidator.Validate(leaf, options).Status, Is.EqualTo(requirement switch {

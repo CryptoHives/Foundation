@@ -57,6 +57,17 @@ internal sealed class TestKey : IDisposable
 
     public CertificateKey Key { get; }
 
+    public static CertificatePublicKey GetPublicKey(EcDsaCipher cipher)
+    {
+        (byte[] x, byte[] y) = cipher.ExportPublicKey();
+        WeierstrassCurve curve = cipher.KeySizeBits switch {
+            256 => WeierstrassCurve.P256,
+            384 => WeierstrassCurve.P384,
+            _ => WeierstrassCurve.P521
+        };
+        return CertificatePublicKey.FromPoint(curve, x, y);
+    }
+
     public static CertificateKey CreateNonSigning(CertificateKeyAlgorithm algorithm, out IDisposable owned)
     {
         switch (algorithm)

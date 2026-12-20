@@ -153,6 +153,15 @@ public class CertificateKeyTests
         }
     }
 
+#if NET462
+    [Test]
+    public void PlatformECDsaKeyCannotBeCopied()
+    {
+        using var ecdsa = new ECDsaCng();
+
+        Assert.Throws<PlatformNotSupportedException>(() => CertificateKey.Create(ecdsa));
+    }
+#else
     [Test]
     public void PlatformVerifiesECDsa()
     {
@@ -176,6 +185,7 @@ public class CertificateKeyTests
             }
         }
     }
+#endif
 
     [Test]
     public void BouncyCastleVerifiesMessageSignatures()
@@ -200,6 +210,7 @@ public class CertificateKeyTests
         Assert.That(mlDsaVerifier.VerifySignature(mlDsa.SignData(_data)), Is.True);
     }
 
+#if !NET462
     [Test]
     public void PlatformCertificatesVerify()
     {
@@ -223,6 +234,7 @@ public class CertificateKeyTests
             Assert.That(signed.EncodedAlgorithm.ToArray(), Is.EqualTo(algorithm.EncodedAlgorithmIdentifier.ToArray()), algorithm.Oid);
         }
     }
+#endif
 
     [Test]
     public void PssWithOneBitInTheFirstModulusByteRoundTrips()
@@ -327,14 +339,10 @@ public class CertificateKeyTests
     public void ExternalECDsaSignsInBothFormats(
         [Values("P-256", "P-384", "P-521")] string curve, [Values] ECDsaSignatureFormat format, [Values] ECDsaSignatureFormat declared)
     {
-        using var ecdsa = ECDsa.Create(curve switch {
-            "P-256" => ECCurve.NamedCurves.nistP256,
-            "P-384" => ECCurve.NamedCurves.nistP384,
-            _ => ECCurve.NamedCurves.nistP521
-        });
-        using CertificateKey local = CertificateKey.Create(ecdsa);
-        using CertificateKey key = CertificateKey.CreateExternal(local.PublicKey, (digest, _) => {
-            byte[] signature = ecdsa.SignHash(digest.ToArray());
+        using var ecdsa = new EcDsaCipher(curve);
+        CertificatePublicKey publicKey = TestKey.GetPublicKey(ecdsa);
+        using CertificateKey key = CertificateKey.CreateExternal(publicKey, (digest, _) => {
+            byte[] signature = ecdsa.SignHash(digest);
             int half = signature.Length / 2;
             return format == ECDsaSignatureFormat.Der
                 ? X509DerEncoding.EncodeEcdsaSignature(signature.AsSpan(0, half), signature.AsSpan(half))
@@ -342,7 +350,7 @@ public class CertificateKeyTests
         }, ecdsaFormat: declared);
 
         if (format == declared)
-            Assert.That(local.PublicKey.VerifyData(_data, key.SignData(_data), key.DefaultSignatureAlgorithm!), Is.True);
+            Assert.That(publicKey.VerifyData(_data, key.SignData(_data), key.DefaultSignatureAlgorithm!), Is.True);
         else
             Assert.Throws<CryptographicException>(() => key.SignData(_data));
     }
@@ -464,11 +472,9 @@ public class CertificateKeyTests
     public void CertificateWithKeyChecksAndOwnsKey()
     {
         using RSA rsa = ImportRsa();
-        using X509Certificate2 platform = new CertificateRequest("CN=Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
-            .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
-        X509Certificate certificate = X509CertificateParser.ParseDer(platform.RawData);
         using CertificateKey key = CertificateKey.Create(rsa);
         using CertificateKey other = CertificateKey.CreateEd25519(new byte[32]);
+        X509Certificate certificate = X509CertificateBuilder.ForSubject("CN=Test").ValidFor(days: 1).AsAuthority().SelfSign(key).Certificate;
 
         Assert.Throws<ArgumentException>(() => certificate.WithKey(other));
 

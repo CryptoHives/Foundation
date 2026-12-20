@@ -91,6 +91,7 @@ public class CertificateBuilderTests
         AssertPlatformChain(leaf, authority, root.Certificate);
     }
 
+#if !NET462
     [Test]
     public void IssuerNameOfPlatformCertificateIsCopied()
     {
@@ -108,6 +109,7 @@ public class CertificateBuilderTests
         Assert.That(leaf.Extensions.Get<X509AuthorityKeyIdentifierExtension>()!.KeyIdentifier!.Value.ToArray(), Is.EqualTo(new byte[] { 1, 2, 3 }));
         AssertPlatformChain(leaf, root);
     }
+#endif
 
 #if NET10_0_OR_GREATER
     [Test]
@@ -387,6 +389,7 @@ public class CertificateBuilderTests
             Assert.That(() => action(), Throws.InvalidOperationException.With.Message.Contains(message));
     }
 
+#if !NET462
     [Test]
     public void IssuerNeedsKeyCertSign()
     {
@@ -400,6 +403,7 @@ public class CertificateBuilderTests
 
         Assert.Throws<InvalidOperationException>(() => Leaf().WithKey(key.PublicKey).IssueFrom(issuer));
     }
+#endif
 
     [TestCaseSource(nameof(_signingKeys))]
     public async Task EveryKeySignsAsynchronously(string name)
@@ -416,9 +420,9 @@ public class CertificateBuilderTests
     public async Task ChangesWhileSigningHaveNoEffect()
     {
         var pending = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = new EcDsaCipher("P-256");
         ReadOnlyMemory<byte> digest = default;
-        using CertificateKey key = CertificateKey.CreateExternal(GetPublicKey(ecdsa), (d, _, _) => {
+        using CertificateKey key = CertificateKey.CreateExternal(TestKey.GetPublicKey(ecdsa), (d, _, _) => {
             digest = d;
             return pending.Task;
         });
@@ -428,7 +432,7 @@ public class CertificateBuilderTests
         Task<CertificateWithKey> task = builder.SelfSignAsync(key);
         Assert.That(task.IsCompleted, Is.False);
         builder.WithDnsName("b.example");
-        pending.SetResult(ecdsa.SignHash(digest.ToArray()));
+        pending.SetResult(ecdsa.SignHash(digest.Span));
         CertificateWithKey root = await task.ConfigureAwait(false);
 
         Assert.That(root.Certificate.VerifySelfSigned(), Is.True);
@@ -439,15 +443,15 @@ public class CertificateBuilderTests
     [Test]
     public void FailuresOfAsynchronousSignerReachCaller()
     {
-        using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = new EcDsaCipher("P-256");
         using var cancellation = new CancellationTokenSource();
-        using CertificateKey canceled = CertificateKey.CreateExternal(GetPublicKey(ecdsa), async (_, _, token) => {
+        using CertificateKey canceled = CertificateKey.CreateExternal(TestKey.GetPublicKey(ecdsa), async (_, _, token) => {
             await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);
             return [];
         });
         using CertificateKey failing = CertificateKey.CreateExternal(
-            GetPublicKey(ecdsa), (_, _, _) => Task.FromException<byte[]>(new TimeoutException()));
-        using CertificateKey wrong = CertificateKey.CreateExternal(GetPublicKey(ecdsa), (_, _) => new byte[64]);
+            TestKey.GetPublicKey(ecdsa), (_, _, _) => Task.FromException<byte[]>(new TimeoutException()));
+        using CertificateKey wrong = CertificateKey.CreateExternal(TestKey.GetPublicKey(ecdsa), (_, _) => new byte[64]);
 
         Task task = Root().SelfSignAsync(canceled, cancellation.Token);
         cancellation.Cancel();
@@ -482,12 +486,6 @@ public class CertificateBuilderTests
         Assert.That(chain.Build(loaded[0]), Is.True, () => string.Join(", ", chain.ChainStatus.Select(s => s.StatusInformation)));
         Assert.That(chain.ChainElements, Has.Count.EqualTo(certificates.Length));
         foreach (Platform.X509Certificate2 certificate in loaded) certificate.Dispose();
-    }
-
-    private static CertificatePublicKey GetPublicKey(ECDsa ecdsa)
-    {
-        ECParameters parameters = ecdsa.ExportParameters(false);
-        return CertificatePublicKey.FromPoint(WeierstrassCurve.P256, parameters.Q.X, parameters.Q.Y);
     }
 
     private static CertificatePublicKey CreateMLKemKey()

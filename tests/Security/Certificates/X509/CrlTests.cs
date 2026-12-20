@@ -372,10 +372,9 @@ public class CrlTests
     public async Task ChangesWhileSigningHaveNoEffect()
     {
         var pending = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        ECPoint point = ecdsa.ExportParameters(false).Q;
+        using var ecdsa = new EcDsaCipher("P-256");
         ReadOnlyMemory<byte> digest = default;
-        using CertificateKey key = CertificateKey.CreateExternal(CertificatePublicKey.FromPoint(WeierstrassCurve.P256, point.X, point.Y), (d, _, _) => {
+        using CertificateKey key = CertificateKey.CreateExternal(TestKey.GetPublicKey(ecdsa), (d, _, _) => {
             digest = d;
             return pending.Task;
         });
@@ -386,7 +385,7 @@ public class CrlTests
         Task<X509Crl> task = builder.IssueFromAsync(issuer.WithKey(key));
         Assert.That(task.IsCompleted, Is.False);
         builder.Revoke([2], _start);
-        pending.SetResult(ecdsa.SignHash(digest.ToArray()));
+        pending.SetResult(ecdsa.SignHash(digest.Span));
         X509Crl crl = await task.ConfigureAwait(false);
 
         Assert.That(crl.Verify(issuer, _start), Is.EqualTo(CrlVerificationStatus.Valid));
@@ -396,11 +395,10 @@ public class CrlTests
     [Test]
     public void CancellationReachesCaller()
     {
-        using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        ECPoint point = ecdsa.ExportParameters(false).Q;
+        using var ecdsa = new EcDsaCipher("P-256");
         using var cancellation = new CancellationTokenSource();
         using CertificateKey key = CertificateKey.CreateExternal(
-            CertificatePublicKey.FromPoint(WeierstrassCurve.P256, point.X, point.Y),
+            TestKey.GetPublicKey(ecdsa),
             async (_, _, token) => {
                 await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);
                 return [];

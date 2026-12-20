@@ -4,6 +4,7 @@
 namespace Cryptography.Tests.Asymmetric.X509;
 
 using CryptoHives.Foundation.Security.Certificates.X509;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using NUnit.Framework;
 using Org.BouncyCastle.Ocsp;
 using Org.BouncyCastle.Security;
@@ -304,11 +305,10 @@ public class OcspResponseBuilderTests
     [Test]
     public async Task AsynchronousKeyOnlySignsAsynchronously()
     {
-        using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using CertificateKey local = CertificateKey.Create(ecdsa);
-        using CertificateKey key = CertificateKey.CreateExternal(local.PublicKey, async (digest, _, _) => {
+        using var ecdsa = new EcDsaCipher("P-256");
+        using CertificateKey key = CertificateKey.CreateExternal(TestKey.GetPublicKey(ecdsa), async (digest, _, _) => {
             await Task.Yield();
-            return ecdsa.SignHash(digest.ToArray());
+            return ecdsa.SignHash(digest.Span);
         });
         CertificateWithKey responder = CreateResponder(_ca, key);
         IOcspResponseStage builder = Response().Good(_certId);

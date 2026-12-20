@@ -19,12 +19,11 @@ public class EcDhManagedTests
     public void SharedSecretAgreement(string curveName)
     {
 #if NET462 || NETSTANDARD2_0
-        var curve = ResolveCurve(curveName);
-
         using var alice = new EcDhManaged();
         using var bob = new EcDhManaged();
 
 #if NETSTANDARD2_0
+        var curve = ResolveCurve(curveName);
         alice.GenerateKey(curve);
         bob.GenerateKey(curve);
 #else

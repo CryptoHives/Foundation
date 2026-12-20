@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 #pragma warning disable CS0618 // The members of .NET that allocate are tested too
+#pragma warning disable SYSLIB0057 // The replacement does not exist on all targets
 #pragma warning disable IL2026, IL2075, IL2090, IL3050 // The tests are not trimmed or compiled ahead of time
 
 namespace Cryptography.Tests.Asymmetric.X509;
@@ -307,12 +308,14 @@ public class ExtensionTests
             Read<X509SubjectKeyIdentifierExtension>(new Platform.X509SubjectKeyIdentifierExtension([1, 2], false)).SubjectKeyIdentifierBytes.ToArray(),
             Is.EqualTo(new byte[] { 1, 2 }));
 
+#if !NET462
         var builder = new Platform.SubjectAlternativeNameBuilder();
         builder.AddIpAddress(IPAddress.IPv6Loopback);
         builder.AddUserPrincipalName("user@example.com");
         Assert.That(
             Read<X509SubjectAlternativeNameExtension>(builder.Build()).Names,
             Is.EqualTo(new[] { X509GeneralName.FromIPAddress(IPAddress.IPv6Loopback), X509GeneralName.FromUserPrincipalName("user@example.com") }));
+#endif
 
         static T Read<T>(Platform.X509Extension extension) where T : X509Extension => Decode<T>(extension.RawData);
     }
@@ -425,13 +428,11 @@ public class ExtensionTests
     [Test]
     public void MembersOfPlatformHaveTheSameValues()
     {
-        using RSA rsa = RSA.Create(2048);
-        var request = new Platform.CertificateRequest("CN=CA", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new Platform.X509SubjectKeyIdentifierExtension("0a0B", false));
-        using Platform.X509Certificate2 platform = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
-        X509Certificate certificate = X509CertificateParser.ParseDer(platform.RawData);
+        using var caKey = new TestKey("RSA");
+        X509Certificate certificate = X509CertificateBuilder.ForSubject("CN=CA").ValidFor(days: 1).AsAuthority().SelfSign(caKey.Key).Certificate;
+        using var platform = new Platform.X509Certificate2(certificate.RawDer.ToArray());
 
-        AssertSame(new X509SubjectKeyIdentifierExtension("0a0B", false), platform.Extensions[0]);
+        AssertSame(new X509SubjectKeyIdentifierExtension("0a0B", false), new Platform.X509SubjectKeyIdentifierExtension("0a0B", false));
         Assert.That(new X509SubjectKeyIdentifierExtension("0a0B", false).SubjectKeyIdentifier, Is.EqualTo("0A0B"));
         foreach (Platform.X509SubjectKeyIdentifierHashAlgorithm algorithm in Enum.GetValues(typeof(Platform.X509SubjectKeyIdentifierHashAlgorithm)))
         {
@@ -537,6 +538,7 @@ public class ExtensionTests
     }
 #endif
 
+#if !NET462
     [Test]
     public void PrecertificateIsNotValid()
     {
@@ -557,6 +559,7 @@ public class ExtensionTests
             return X509ChainValidator.Validate(certificate, options).Status;
         }
     }
+#endif
 
     private static T Decode<T>(string hex) where T : X509Extension => Decode<T>(Org.BouncyCastle.Utilities.Encoders.Hex.Decode(hex));
 
