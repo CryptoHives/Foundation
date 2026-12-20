@@ -18,6 +18,8 @@ permissions:
 
 jobs:
   sbom:
+    # Releases tagged test-data-* hold test vectors, not packages.
+    if: ${{ !startsWith(github.event.release.tag_name, 'test-data-') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
