@@ -41,6 +41,11 @@ internal readonly ref struct PbePassword
     }
 
     /// <summary>
+    /// Gets whether this is a character password without any characters.
+    /// </summary>
+    public bool IsEmptyText => !_isBytes && _chars.IsEmpty;
+
+    /// <summary>
     /// Wraps a character password, which each scheme encodes according to its own rules.
     /// </summary>
     /// <param name="password">The password.</param>

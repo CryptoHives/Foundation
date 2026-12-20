@@ -188,6 +188,12 @@
                       LogicalName="Cryptography.Tests.TestData.mgm-magma.json.gz" />
   </ItemGroup>
 
+  <!-- Private keys that OpenSSL and Windows encrypted with the legacy PKCS#12 schemes. -->
+  <ItemGroup>
+    <EmbeddedResource Include="TestData/legacy-pkcs8.json"
+                      LogicalName="Cryptography.Tests.TestData.legacy-pkcs8.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <Folder Include="Properties/" />
   </ItemGroup>

@@ -11,8 +11,8 @@ using System.Runtime.InteropServices;
 /// RC2 decryption in CBC mode (RFC 2268), only to read files that older software encrypted.
 /// </summary>
 /// <remarks>
-/// RC2 is obsolete and there is no encryption on purpose. The table lookups depend on the key, so this is not
-/// constant-time against cache attacks.
+/// RC2 is obsolete and there is no encryption on purpose. Every table lookup reads the whole table, so that the
+/// memory accesses do not depend on the key or the data.
 /// </remarks>
 internal static class Rc2Core
 {
@@ -50,7 +50,7 @@ internal static class Rc2Core
     /// <param name="effectiveKeyBits">The effective key length of 1 to 1024 bits.</param>
     /// <param name="iv">The initialization vector of 8 bytes.</param>
     /// <param name="source">The ciphertext, a multiple of 8 bytes long.</param>
-    /// <param name="destination">Receives the plaintext and is as long as the ciphertext. Must not overlap it.</param>
+    /// <param name="destination">Receives the plaintext and is as long as the ciphertext. May be the same memory, but must not overlap it otherwise.</param>
     /// <exception cref="ArgumentException">A length is invalid.</exception>
     public static void DecryptCbc(
         ReadOnlySpan<byte> key,
@@ -86,17 +86,17 @@ internal static class Rc2Core
 
         for (int i = key.Length; i < MaxKeySizeBytes; i++)
         {
-            expanded[i] = PiTable[(byte)(expanded[i - 1] + expanded[i - key.Length])];
+            expanded[i] = Substitute((byte)(expanded[i - 1] + expanded[i - key.Length]));
         }
 
         int effectiveBytes = (effectiveKeyBits + 7) / 8;
         int mask = 0xFF >> ((8 * effectiveBytes) - effectiveKeyBits);
         int first = MaxKeySizeBytes - effectiveBytes;
-        expanded[first] = PiTable[expanded[first] & mask];
+        expanded[first] = Substitute(expanded[first] & mask);
 
         for (int i = first - 1; i >= 0; i--)
         {
-            expanded[i] = PiTable[expanded[i + 1] ^ expanded[i + effectiveBytes]];
+            expanded[i] = Substitute(expanded[i + 1] ^ expanded[i + effectiveBytes]);
         }
 
         for (int i = 0; i < roundKeys.Length; i++)
@@ -125,14 +125,43 @@ internal static class Rc2Core
             // A mashing round follows the first 5 and the next 6 mixing rounds.
             if (round is 11 or 5)
             {
-                r3 -= roundKeys[r2 & 63];
-                r2 -= roundKeys[r1 & 63];
-                r1 -= roundKeys[r0 & 63];
-                r0 -= roundKeys[r3 & 63];
+                r3 -= SelectRoundKey(roundKeys, r2 & 63);
+                r2 -= SelectRoundKey(roundKeys, r1 & 63);
+                r1 -= SelectRoundKey(roundKeys, r0 & 63);
+                r0 -= SelectRoundKey(roundKeys, r3 & 63);
             }
         }
 
         return r0 | ((ulong)r1 << 16) | ((ulong)r2 << 32) | ((ulong)r3 << 48);
+    }
+
+    /// <summary>
+    /// Reads an entry of the table without a memory access that depends on the index.
+    /// </summary>
+    private static byte Substitute(int index)
+    {
+        ReadOnlySpan<byte> table = PiTable;
+        int result = 0;
+        for (int i = 0; i < table.Length; i++)
+        {
+            result |= table[i] & (((i ^ index) - 1) >> 31);
+        }
+
+        return (byte)result;
+    }
+
+    /// <summary>
+    /// Reads a round key without a memory access that depends on the index.
+    /// </summary>
+    private static ushort SelectRoundKey(ReadOnlySpan<ushort> roundKeys, int index)
+    {
+        int result = 0;
+        for (int i = 0; i < roundKeys.Length; i++)
+        {
+            result |= roundKeys[i] & (((i ^ index) - 1) >> 31);
+        }
+
+        return (ushort)result;
     }
 
     private static ushort ReverseMix(ushort value, int rotation, ushort roundKey, ushort previous1, ushort previous2, ushort previous3)

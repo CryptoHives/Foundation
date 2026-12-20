@@ -12,8 +12,8 @@ using System.Runtime.InteropServices;
 /// TripleDES decryption in CBC mode (NIST SP 800-67), only to read files that older software encrypted.
 /// </summary>
 /// <remarks>
-/// TripleDES is obsolete and there is no encryption on purpose. The table lookups depend on the key, so this is
-/// not constant-time against cache attacks.
+/// TripleDES is obsolete and there is no encryption on purpose. Every table lookup reads the whole table, so that the
+/// memory accesses do not depend on the key or the data.
 /// </remarks>
 internal static class TripleDesCore
 {
@@ -139,7 +139,7 @@ internal static class TripleDesCore
     /// <param name="key">The two or three DES keys, 16 or 24 bytes. The parity bits are ignored.</param>
     /// <param name="iv">The initialization vector of 8 bytes.</param>
     /// <param name="source">The ciphertext, a multiple of 8 bytes long.</param>
-    /// <param name="destination">Receives the plaintext and is as long as the ciphertext. Must not overlap it.</param>
+    /// <param name="destination">Receives the plaintext and is as long as the ciphertext. May be the same memory, but must not overlap it otherwise.</param>
     /// <exception cref="ArgumentException">A length is invalid.</exception>
     public static void DecryptCbc(
         ReadOnlySpan<byte> key,
@@ -213,8 +213,12 @@ internal static class TripleDesCore
         for (int i = 0; i < 8; i++)
         {
             // The rotation gives the 6 bits that the E table selects for this function.
-            uint input = (BitOperations.RotateLeft(value, (4 * i) + 5) ^ (uint)(roundKey >> (42 - (6 * i)))) & 0x3F;
-            result ^= _roundTable[(64 * i) + (int)input];
+            int input = (int)(BitOperations.RotateLeft(value, (4 * i) + 5) ^ (uint)(roundKey >> (42 - (6 * i)))) & 0x3F;
+            ReadOnlySpan<uint> function = _roundTable.AsSpan(64 * i, 64);
+            for (int j = 0; j < function.Length; j++)
+            {
+                result ^= function[j] & (uint)(((j ^ input) - 1) >> 31);
+            }
         }
 
         return result;

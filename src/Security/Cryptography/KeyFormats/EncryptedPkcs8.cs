@@ -40,6 +40,10 @@ internal static class EncryptedPkcs8
 {
     private const int SaltLength = 16;
     private const int AesBlockLength = 16;
+    private const int Sha1Length = 20;
+
+    // Counted over all blocks that a file derives.
+    private const int MaxTotalIterations = 10_000_000;
 
     /// <summary>
     /// Encrypts a PKCS#8 <c>PrivateKeyInfo</c> into an <c>EncryptedPrivateKeyInfo</c>.
@@ -49,6 +53,7 @@ internal static class EncryptedPkcs8
     /// <param name="pbeOptions">Selects the cipher, pseudorandom function and iteration count.</param>
     /// <returns>The DER encoding.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="pbeOptions"/> is null.</exception>
+    /// <exception cref="OS.CryptographicException">The iteration count is higher than <see cref="Read"/> accepts.</exception>
     public static byte[] Write(
         ReadOnlySpan<byte> pkcs8,
         PbePassword password,
@@ -68,6 +73,8 @@ internal static class EncryptedPkcs8
         };
 
         string prfOid = PrfOidFor(pbeOptions.Prf);
+        int iterationBudget = MaxTotalIterations;
+        SpendIterations(pbeOptions.IterationCount, ref iterationBudget, Pbkdf2Blocks(prfOid, keyLength));
 
         byte[] salt = new byte[SaltLength];
         byte[] iv = new byte[AesBlockLength];
@@ -107,7 +114,7 @@ internal static class EncryptedPkcs8
     /// <param name="password">The password.</param>
     /// <returns>The plaintext PKCS#8 encoding.</returns>
     /// <exception cref="OS.CryptographicException">
-    /// The structure is malformed, uses an unsupported scheme, or the password is wrong.
+    /// The structure is malformed, uses an unsupported scheme or too many iterations, or the password is wrong.
     /// </exception>
     public static byte[] Read(ReadOnlySpan<byte> source, PbePassword password)
     {
@@ -121,7 +128,7 @@ internal static class EncryptedPkcs8
             byte[] ciphertext = info.ReadOctetString();
             DerGuard.NoTrailingData(info);
 
-            int iterationBudget = int.MaxValue;
+            int iterationBudget = MaxTotalIterations;
             return Decrypt(algorithm, ciphertext, password, ref iterationBudget);
         }
         catch (AsnContentException e)
@@ -135,7 +142,7 @@ internal static class EncryptedPkcs8
     /// Decrypts data that is encrypted with a password.
     /// </summary>
     /// <param name="algorithm">The content of the <c>AlgorithmIdentifier</c>.</param>
-    /// <param name="ciphertext">The encrypted data.</param>
+    /// <param name="ciphertext">The encrypted data, which may be overwritten.</param>
     /// <param name="password">The password.</param>
     /// <param name="iterationBudget">The iterations that may still be used, which is reduced by those of this call.</param>
     /// <returns>The plaintext, which the caller must zero.</returns>
@@ -159,18 +166,28 @@ internal static class EncryptedPkcs8
     }
 
     /// <summary>
-    /// Takes the iterations of one key derivation from the budget.
+    /// Takes the iterations of a key derivation from the budget, which limits the time that a malicious file can take.
     /// </summary>
     /// <param name="iterations">The iteration count.</param>
     /// <param name="iterationBudget">The iterations that may still be used.</param>
+    /// <param name="derivedBlocks">The number of blocks that are derived with this count.</param>
     /// <exception cref="OS.CryptographicException">The count is less than 1 or exceeds the budget.</exception>
-    public static void SpendIterations(int iterations, ref int iterationBudget)
+    public static void SpendIterations(int iterations, ref int iterationBudget, int derivedBlocks = 1)
     {
-        if (iterations < 1 || iterations > iterationBudget)
+        if (iterations < 1 || iterations > iterationBudget / derivedBlocks)
             throw new OS.CryptographicException("The iteration count is invalid or too high.");
 
-        iterationBudget -= iterations;
+        iterationBudget -= iterations * derivedBlocks;
     }
+
+    /// <summary>
+    /// Creates the one error for everything that fails after decryption.
+    /// </summary>
+    /// <remarks>
+    /// The encryption is not authenticated: an error that tells wrong padding from wrong content is a padding oracle.
+    /// </remarks>
+    public static OS.CryptographicException DecryptionFailed() =>
+        new("The password is incorrect, or the encrypted key is corrupt or of another type.");
 
     /// <summary>
     /// Decrypts one of the legacy PKCS#12 password-based schemes (RFC 7292 Appendix C).
@@ -199,13 +216,10 @@ internal static class EncryptedPkcs8
         DerGuard.NoTrailingData(algorithm);
 
         byte[] salt = parameters.ReadOctetString();
-        if (!parameters.TryReadInt32(out int iterations) || iterations < 1)
+        if (!parameters.TryReadInt32(out int iterations))
         {
-            throw new OS.CryptographicException(
-                "The PKCS#12 PBE iteration count is missing or invalid.");
+            throw new OS.CryptographicException("The PKCS#12 PBE iteration count is invalid.");
         }
-
-        SpendIterations(iterations, ref iterationBudget);
 
         DerGuard.NoTrailingData(parameters);
 
@@ -220,6 +234,49 @@ internal static class EncryptedPkcs8
                 $"Unsupported PKCS#12 encryption scheme: {schemeOid}."),
         };
 
+        // The IV is one more block, and an empty password is tried twice.
+        int derivedBlocks = ((keyLength + Sha1Length - 1) / Sha1Length) + 1;
+        SpendIterations(iterations, ref iterationBudget, password.IsEmptyText ? 2 * derivedBlocks : derivedBlocks);
+
+        if (password.IsEmptyText)
+        {
+            try
+            {
+                byte[] plaintext = DecryptPkcs12Pbe(
+                    tripleDes, keyLength, salt, iterations, (byte[])ciphertext.Clone(), PbePassword.FromChars(default, terminatesEmpty: true));
+                if (IsSequence(plaintext))
+                {
+                    return plaintext;
+                }
+
+                CryptographicOperations.ZeroMemory(plaintext);
+            }
+            catch (OS.CryptographicException)
+            {
+                // The file may have been written without the terminator.
+            }
+        }
+
+        return DecryptPkcs12Pbe(tripleDes, keyLength, salt, iterations, ciphertext, password);
+    }
+
+    private static bool IsSequence(byte[] encoded)
+    {
+        try
+        {
+            var reader = new AsnReader(encoded, AsnEncodingRules.DER);
+            reader.ReadSequence();
+            return !reader.HasData;
+        }
+        catch (AsnContentException)
+        {
+            return false;
+        }
+    }
+
+    private static byte[] DecryptPkcs12Pbe(
+        bool tripleDes, int keyLength, byte[] salt, int iterations, byte[] ciphertext, PbePassword password)
+    {
         byte[] key = new byte[keyLength];
         byte[] iv = new byte[8];
         byte[] passwordBytes = password.ForPkcs12Kdf();
@@ -239,39 +296,39 @@ internal static class EncryptedPkcs8
         }
     }
 
-    private static byte[] DecryptLegacyCbc(bool tripleDes, byte[] key, byte[] iv, byte[] ciphertext)
+    private static byte[] DecryptLegacyCbc(bool tripleDes, byte[] key, byte[] iv, byte[] data)
     {
-        int blockLength = iv.Length;
-        if (ciphertext.Length == 0 || ciphertext.Length % blockLength != 0)
+        if (data.Length == 0 || data.Length % iv.Length != 0)
         {
             throw new OS.CryptographicException("The length of the encrypted data is invalid.");
         }
 
-        byte[] padded = new byte[ciphertext.Length];
         try
         {
             if (tripleDes)
             {
-                TripleDesCore.DecryptCbc(key, iv, ciphertext, padded);
+                TripleDesCore.DecryptCbc(key, iv, data, data);
             }
             else
             {
-                Rc2Core.DecryptCbc(key, key.Length * 8, iv, ciphertext, padded);
+                Rc2Core.DecryptCbc(key, key.Length * 8, iv, data, data);
             }
 
-            int paddingLength = BlockPadding.GetPaddingLength(padded.AsSpan(padded.Length - blockLength), PaddingMode.PKCS7);
-            return padded.AsSpan(0, padded.Length - paddingLength).ToArray();
+            int paddingLength = BlockPadding.GetPaddingLength(data.AsSpan(data.Length - iv.Length), PaddingMode.PKCS7);
+            return data.AsSpan(0, data.Length - paddingLength).ToArray();
         }
-        catch (OS.CryptographicException e)
+        catch (OS.CryptographicException)
         {
-            throw new OS.CryptographicException(
-                "The password is incorrect, or the encrypted key is corrupt.", e);
+            throw DecryptionFailed();
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(padded);
+            CryptographicOperations.ZeroMemory(data);
         }
     }
+
+    private static int Pbkdf2Blocks(string prfOid, int keyLength) =>
+        prfOid == PbeOids.HmacWithSha1 ? (keyLength + Sha1Length - 1) / Sha1Length : 1;
 
     private static byte[] ReadPbes2(
         AsnReader algorithm,
@@ -294,12 +351,10 @@ internal static class EncryptedPkcs8
         AsnReader pbkdf2 = kdf.ReadSequence();
         byte[] salt = pbkdf2.ReadOctetString();
 
-        if (!pbkdf2.TryReadInt32(out int iterations) || iterations < 1)
+        if (!pbkdf2.TryReadInt32(out int iterations))
         {
-            throw new OS.CryptographicException("The PBKDF2 iteration count is missing or invalid.");
+            throw new OS.CryptographicException("The PBKDF2 iteration count is invalid.");
         }
-
-        SpendIterations(iterations, ref iterationBudget);
 
         int? keyLengthHint = null;
         string prfOid = PbeOids.HmacWithSha1;
@@ -347,6 +402,8 @@ internal static class EncryptedPkcs8
             throw new OS.CryptographicException(
                 "The PBKDF2 key length does not match the encryption scheme.");
         }
+
+        SpendIterations(iterations, ref iterationBudget, Pbkdf2Blocks(prfOid, keyLength));
 
         byte[] passwordBytes = password.ForPbkdf2();
         byte[] key = new byte[keyLength];
@@ -462,12 +519,9 @@ internal static class EncryptedPkcs8
         {
             return aes.Decrypt(ciphertext);
         }
-        catch (OS.CryptographicException e)
+        catch (OS.CryptographicException)
         {
-            // A padding failure here almost always means a wrong password. Say so, and do not let
-            // the underlying message hint at how far the decryption got.
-            throw new OS.CryptographicException(
-                "The password is incorrect, or the encrypted key is corrupt.", e);
+            throw DecryptionFailed();
         }
     }
 

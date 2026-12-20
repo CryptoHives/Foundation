@@ -351,6 +351,10 @@ internal static class PqcKeyFormat
         {
             return ImportPkcs8(pkcs8, factory);
         }
+        catch (Exception e) when (e is OS.CryptographicException or ArgumentException)
+        {
+            throw EncryptedPkcs8.DecryptionFailed();
+        }
         finally
         {
             CryptographicOperations.ZeroMemory(pkcs8);
