@@ -80,45 +80,51 @@ internal static class PqcPrivateKeyChoice
     /// Decodes the CHOICE.
     /// </summary>
     /// <param name="source">The contents of the PKCS#8 <c>privateKey</c> OCTET STRING.</param>
-    /// <param name="seed">Receives the seed, or <see langword="null"/> when the arm carries none.</param>
+    /// <param name="seed">Receives the seed, or an empty value when the arm carries none.</param>
     /// <param name="expandedKey">
-    /// Receives the expanded key, or <see langword="null"/> when the arm carries none.
+    /// Receives the expanded key, or an empty value when the arm carries none.
     /// </param>
     /// <returns>Which arm was present.</returns>
     /// <exception cref="OS.CryptographicException">The structure is malformed.</exception>
+    /// <remarks>
+    /// The keys are slices of <paramref name="source"/>, not copies: erasing it erases them.
+    /// </remarks>
     public static PqcPrivateKeyForm Read(
-        ReadOnlyMemory<byte> source,
-        out byte[]? seed,
-        out byte[]? expandedKey)
+        ReadOnlySpan<byte> source,
+        out ReadOnlySpan<byte> seed,
+        out ReadOnlySpan<byte> expandedKey)
     {
+        seed = default;
+        expandedKey = default;
+
         try
         {
-            var reader = new AsnReader(source, AsnEncodingRules.DER);
-            Asn1Tag tag = reader.PeekTag();
+            Asn1Tag tag = Asn1Tag.Decode(source, out _);
+            int consumed;
 
             if (tag.TagClass == TagClass.ContextSpecific && tag.TagValue == 0)
             {
-                seed = reader.ReadOctetString(SeedTag);
-                expandedKey = null;
-                DerGuard.NoTrailingData(reader);
+                seed = ReadOctets(source, SeedTag, out consumed);
+                DerGuard.NoTrailingData(source.Slice(consumed));
                 return PqcPrivateKeyForm.Seed;
             }
 
             if (tag.TagClass == TagClass.Universal && tag.TagValue == (int)UniversalTagNumber.OctetString)
             {
-                seed = null;
-                expandedKey = reader.ReadOctetString();
-                DerGuard.NoTrailingData(reader);
+                expandedKey = ReadOctets(source, Asn1Tag.PrimitiveOctetString, out consumed);
+                DerGuard.NoTrailingData(source.Slice(consumed));
                 return PqcPrivateKeyForm.ExpandedKey;
             }
 
             if (tag.TagClass == TagClass.Universal && tag.TagValue == (int)UniversalTagNumber.Sequence)
             {
-                AsnReader both = reader.ReadSequence();
-                DerGuard.NoTrailingData(reader);
-                seed = both.ReadOctetString();
-                expandedKey = both.ReadOctetString();
-                DerGuard.NoTrailingData(both);
+                AsnDecoder.ReadSequence(source, AsnEncodingRules.DER, out int offset, out int length, out consumed);
+                DerGuard.NoTrailingData(source.Slice(consumed));
+                ReadOnlySpan<byte> both = source.Slice(offset, length);
+                seed = ReadOctets(both, Asn1Tag.PrimitiveOctetString, out consumed);
+                both = both.Slice(consumed);
+                expandedKey = ReadOctets(both, Asn1Tag.PrimitiveOctetString, out consumed);
+                DerGuard.NoTrailingData(both.Slice(consumed));
                 return PqcPrivateKeyForm.Both;
             }
 
@@ -129,5 +135,16 @@ internal static class PqcPrivateKeyChoice
         {
             throw new OS.CryptographicException("The private key structure is malformed.", e);
         }
+    }
+
+    private static ReadOnlySpan<byte> ReadOctets(ReadOnlySpan<byte> source, Asn1Tag tag, out int bytesConsumed)
+    {
+        if (!AsnDecoder.TryReadPrimitiveOctetString(
+            source, AsnEncodingRules.DER, out ReadOnlySpan<byte> value, out bytesConsumed, tag))
+        {
+            throw new OS.CryptographicException("The private key structure is malformed.");
+        }
+
+        return value;
     }
 }

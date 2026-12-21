@@ -33,9 +33,9 @@ internal static class PqcKeyFormat
     /// </summary>
     /// <typeparam name="T">The key type.</typeparam>
     /// <param name="algorithmOid">The OID read from the encoding.</param>
-    /// <param name="key">The decoded key bytes.</param>
+    /// <param name="key">The decoded key bytes, a slice of the caller's buffer for a private key.</param>
     /// <returns>The new instance.</returns>
-    internal delegate T KeyFactory<out T>(string algorithmOid, byte[] key);
+    internal delegate T KeyFactory<out T>(string algorithmOid, ReadOnlySpan<byte> key);
 
     // ========================================================================
     // SubjectPublicKeyInfo
@@ -226,16 +226,8 @@ internal static class PqcKeyFormat
     /// <returns>The imported key.</returns>
     public static T ImportPkcs8<T>(ReadOnlySpan<byte> source, KeyFactory<T> factory)
     {
-        byte[] blob = Pkcs8.Read(source, out string algorithmOid);
-
-        try
-        {
-            return factory(algorithmOid, blob);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(blob);
-        }
+        ReadOnlySpan<byte> privateKey = Pkcs8.Read(source, out string algorithmOid);
+        return factory(algorithmOid, privateKey);
     }
 
     // ========================================================================

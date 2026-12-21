@@ -74,6 +74,27 @@ internal static class KeyFormatAssert
         Assert.That(spki.HasData, Is.False);
     }
 
+    /// <summary>Encodes a PKCS#8 PrivateKeyInfo without algorithm parameters.</summary>
+    /// <param name="oid">The algorithm OID.</param>
+    /// <param name="privateKey">The contents of the <c>privateKey</c> OCTET STRING.</param>
+    /// <returns>The DER encoding.</returns>
+    public static byte[] WritePkcs8(string oid, byte[] privateKey)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            writer.WriteInteger(0);
+            using (writer.PushSequence())
+            {
+                writer.WriteObjectIdentifier(oid);
+            }
+
+            writer.WriteOctetString(privateKey);
+        }
+
+        return writer.Encode();
+    }
+
     /// <summary>
     /// Asserts that <paramref name="der"/> is a PKCS#8 PrivateKeyInfo for the expected algorithm,
     /// and returns the contents of its <c>privateKey</c> OCTET STRING.

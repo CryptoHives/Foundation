@@ -5,9 +5,11 @@ namespace Cryptography.Tests.KeyFormats;
 
 using CryptoHives.Foundation.Security.Cryptography;
 using CryptoHives.Foundation.Security.Cryptography.Kem;
+using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
+using System.Formats.Asn1;
 using OS = System.Security.Cryptography;
 
 /// <summary>
@@ -93,6 +95,84 @@ public class MLKemKeyFormatTests
 
         Assert.That(imported.Decapsulate(ciphertext), Is.EqualTo(sharedSecret),
             "a key that has been through PKCS#8 must still recover the same shared secret");
+    }
+
+    [Test]
+    [TestCaseSource(nameof(Algorithms))]
+    public void Pkcs8_BothArm_ImportsTheSeed(MLKemAlgorithm algorithm, string oid)
+    {
+        using var key = MLKem.GenerateKey(algorithm);
+        byte[] seed = key.ExportPrivateSeed();
+        byte[] expandedKey = key.ExportDecapsulationKey();
+
+        var choice = new AsnWriter(AsnEncodingRules.DER);
+        using (choice.PushSequence())
+        {
+            choice.WriteOctetString(seed);
+            choice.WriteOctetString(expandedKey);
+        }
+
+        byte[] pkcs8 = KeyFormatAssert.WritePkcs8(oid, choice.Encode());
+
+        using (var imported = MLKem.ImportPkcs8PrivateKey(pkcs8))
+        {
+            Assert.That(imported.ExportPrivateSeed(), Is.EqualTo(seed));
+            Assert.That(imported.ExportDecapsulationKey(), Is.EqualTo(expandedKey));
+        }
+
+        using var built = PqcKeyFormat.ImportPkcs8(pkcs8, (_, privateKey) => {
+            PqcPrivateKeyChoice.Read(privateKey, out ReadOnlySpan<byte> seedRead, out ReadOnlySpan<byte> expandedKeyRead);
+            Assert.That(pkcs8.AsSpan().Overlaps(seedRead), Is.True, "the seed must be read in place, not copied");
+            Assert.That(pkcs8.AsSpan().Overlaps(expandedKeyRead), Is.True, "the expanded key must be read in place, not copied");
+            Assert.That(seedRead.ToArray(), Is.EqualTo(seed));
+            return MLKem.ImportPrivateSeed(algorithm, seedRead);
+        });
+
+        CryptographicOperations.ZeroMemory(pkcs8);
+        Assert.That(built.ExportPrivateSeed(), Is.EqualTo(seed), "the key must not depend on the caller's buffer");
+    }
+
+    [Test]
+    [TestCaseSource(nameof(Algorithms))]
+    public void Pkcs8_BothArmWhoseHalvesDisagree_Throws(MLKemAlgorithm algorithm, string oid)
+    {
+        using var key = MLKem.GenerateKey(algorithm);
+        using var other = MLKem.GenerateKey(algorithm);
+        byte[] seed = key.ExportPrivateSeed();
+        byte[] expandedKey = key.ExportDecapsulationKey();
+
+        foreach (byte[] wrongKey in new[] { other.ExportDecapsulationKey(), expandedKey.AsSpan(1).ToArray() })
+        {
+            var choice = new AsnWriter(AsnEncodingRules.DER);
+            using (choice.PushSequence())
+            {
+                choice.WriteOctetString(seed);
+                choice.WriteOctetString(wrongKey);
+            }
+
+            Assert.That(
+                () => MLKem.ImportPkcs8PrivateKey(KeyFormatAssert.WritePkcs8(oid, choice.Encode())),
+                Throws.InstanceOf<OS.CryptographicException>());
+        }
+    }
+
+    /// <summary>Gets private key CHOICE encodings that are not valid DER for ML-KEM-512.</summary>
+    public static IEnumerable<TestCaseData> MalformedChoices()
+    {
+        yield return new TestCaseData("80 40" + Zeros(64) + "05 00").SetName("SeedFollowedByTrailingData");
+        yield return new TestCaseData("A0 42 04 40" + Zeros(64)).SetName("ConstructedSeed");
+        yield return new TestCaseData("30 48 04 40" + Zeros(64) + "04 02 00 00 05 00").SetName("BothWithTrailingData");
+        yield return new TestCaseData("30 42 04 40" + Zeros(64)).SetName("BothWithoutExpandedKey");
+        yield return new TestCaseData("30 46 04 40" + Zeros(64) + "02 02 01 00").SetName("BothWithIntegerForExpandedKey");
+    }
+
+    [Test]
+    [TestCaseSource(nameof(MalformedChoices))]
+    public void Pkcs8_MalformedChoice_Throws(string choiceHex)
+    {
+        byte[] pkcs8 = KeyFormatAssert.WritePkcs8("2.16.840.1.101.3.4.4.1", TestHelpers.FromHexString(choiceHex));
+
+        Assert.That(() => MLKem.ImportPkcs8PrivateKey(pkcs8), Throws.InstanceOf<OS.CryptographicException>());
     }
 
     [Test]
@@ -188,6 +268,8 @@ public class MLKemKeyFormatTests
             () => MLKem.ImportSubjectPublicKeyInfo(dsa.ExportSubjectPublicKeyInfo()),
             Throws.InstanceOf<OS.CryptographicException>());
     }
+
+    private static string Zeros(int count) => " " + string.Concat(System.Linq.Enumerable.Repeat("00 ", count)).TrimEnd() + " ";
 
     [Test]
     public void WrongPassword_Throws()
