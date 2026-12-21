@@ -3,6 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 
+using System;
 using System.Formats.Asn1;
 using OS = System.Security.Cryptography;
 
@@ -22,6 +23,20 @@ internal static class DerGuard
     public static void NoTrailingData(AsnReader reader)
     {
         if (reader.HasData)
+        {
+            throw new OS.CryptographicException(
+                "The ASN.1 structure is followed by unexpected trailing data.");
+        }
+    }
+
+    /// <summary>
+    /// Throws when bytes follow a decoded value.
+    /// </summary>
+    /// <param name="remaining">The bytes after the value.</param>
+    /// <exception cref="OS.CryptographicException"><paramref name="remaining"/> is not empty.</exception>
+    public static void NoTrailingData(ReadOnlySpan<byte> remaining)
+    {
+        if (!remaining.IsEmpty)
         {
             throw new OS.CryptographicException(
                 "The ASN.1 structure is followed by unexpected trailing data.");

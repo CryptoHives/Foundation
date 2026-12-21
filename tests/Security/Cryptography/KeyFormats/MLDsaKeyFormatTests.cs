@@ -8,6 +8,7 @@ using CryptoHives.Foundation.Security.Cryptography.Dsa;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
+using System.Formats.Asn1;
 using OS = System.Security.Cryptography;
 
 /// <summary>
@@ -210,6 +211,30 @@ public class MLDsaKeyFormatTests
         using var verifier = MLDsa.ImportMLDsaPublicKey(MLDsaAlgorithm.MLDsa44, key.ExportMLDsaPublicKey());
 
         Assert.That(verifier.ExportPkcs8PrivateKey, Throws.InstanceOf<OS.CryptographicException>());
+    }
+
+    [Test]
+    [TestCaseSource(nameof(Algorithms))]
+    public void Pkcs8_BothArmWhoseHalvesDisagree_Throws(MLDsaAlgorithm algorithm, string oid)
+    {
+        using var key = MLDsa.GenerateKey(algorithm);
+        using var other = MLDsa.GenerateKey(algorithm);
+        byte[] seed = key.ExportMLDsaPrivateSeed();
+        byte[] expandedKey = key.ExportMLDsaPrivateKey();
+
+        foreach (byte[] wrongKey in new[] { other.ExportMLDsaPrivateKey(), expandedKey.AsSpan(1).ToArray() })
+        {
+            var choice = new AsnWriter(AsnEncodingRules.DER);
+            using (choice.PushSequence())
+            {
+                choice.WriteOctetString(seed);
+                choice.WriteOctetString(wrongKey);
+            }
+
+            Assert.That(
+                () => MLDsa.ImportPkcs8PrivateKey(KeyFormatAssert.WritePkcs8(oid, choice.Encode())),
+                Throws.InstanceOf<OS.CryptographicException>());
+        }
     }
 
     [Test]

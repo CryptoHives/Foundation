@@ -759,7 +759,7 @@ public sealed partial class SlhDsa
     /// <summary>
     /// Builds an instance from a decoded SubjectPublicKeyInfo.
     /// </summary>
-    private static SlhDsa FromSpkiBlob(string algorithmOid, byte[] publicKey)
+    private static SlhDsa FromSpkiBlob(string algorithmOid, ReadOnlySpan<byte> publicKey)
     {
         SlhDsaAlgorithm algorithm = AlgorithmForOid(algorithmOid);
         DerGuard.KeyLength(
@@ -773,7 +773,7 @@ public sealed partial class SlhDsa
     /// <remarks>
     /// No CHOICE to decode: the OCTET STRING is the key.
     /// </remarks>
-    private static SlhDsa FromPkcs8Blob(string algorithmOid, byte[] privateKeyBlob)
+    private static SlhDsa FromPkcs8Blob(string algorithmOid, ReadOnlySpan<byte> privateKeyBlob)
     {
         SlhDsaAlgorithm algorithm = AlgorithmForOid(algorithmOid);
         DerGuard.KeyLength(
