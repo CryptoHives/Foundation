@@ -765,7 +765,7 @@ public sealed partial class MLDsa
     /// <summary>
     /// Builds an instance from a decoded SubjectPublicKeyInfo.
     /// </summary>
-    private static MLDsa FromSpkiBlob(string algorithmOid, byte[] publicKey)
+    private static MLDsa FromSpkiBlob(string algorithmOid, ReadOnlySpan<byte> publicKey)
     {
         MLDsaAlgorithm algorithm = AlgorithmForOid(algorithmOid);
         DerGuard.KeyLength(
@@ -776,40 +776,57 @@ public sealed partial class MLDsa
     /// <summary>
     /// Builds an instance from a decoded PKCS#8 <c>privateKey</c> OCTET STRING.
     /// </summary>
-    private static MLDsa FromPkcs8Blob(string algorithmOid, byte[] privateKeyBlob)
+    private static MLDsa FromPkcs8Blob(string algorithmOid, ReadOnlySpan<byte> privateKeyBlob)
     {
         MLDsaAlgorithm algorithm = AlgorithmForOid(algorithmOid);
 
         PqcPrivateKeyForm form = PqcPrivateKeyChoice.Read(
-            privateKeyBlob, out byte[]? seed, out byte[]? expandedKey);
+            privateKeyBlob, out ReadOnlySpan<byte> seed, out ReadOnlySpan<byte> expandedKey);
+
+        if (form is PqcPrivateKeyForm.Seed or PqcPrivateKeyForm.Both)
+        {
+            DerGuard.KeyLength(
+                seed.Length, algorithm.PrivateSeedSizeInBytes, "private seed", algorithm.Name);
+            MLDsa key = ImportMLDsaPrivateSeed(algorithm, seed);
+
+            if (form is PqcPrivateKeyForm.Both)
+            {
+                try
+                {
+                    RequireExpandedKeyOfSeed(key, expandedKey);
+                }
+                catch (OS.CryptographicException)
+                {
+                    key.Dispose();
+                    throw;
+                }
+            }
+
+            return key;
+        }
+
+        DerGuard.KeyLength(
+            expandedKey.Length, algorithm.PrivateKeySizeInBytes, "private key", algorithm.Name);
+        return ImportMLDsaPrivateKey(algorithm, expandedKey);
+    }
+
+    private static void RequireExpandedKeyOfSeed(MLDsa key, ReadOnlySpan<byte> expandedKey)
+    {
+        Span<byte> derived = stackalloc byte[key.Algorithm.PrivateKeySizeInBytes];
 
         try
         {
-            // The `both` arm carries a seed and an expanded key that are supposed to agree. Expand
-            // the seed and let ImportMLDsaPrivateSeed's own consistency checking apply, rather
-            // than trusting the expanded half of a structure a stranger produced.
-            if (form is PqcPrivateKeyForm.Seed or PqcPrivateKeyForm.Both)
-            {
-                DerGuard.KeyLength(
-                    seed!.Length, algorithm.PrivateSeedSizeInBytes, "private seed", algorithm.Name);
-                return ImportMLDsaPrivateSeed(algorithm, seed);
-            }
+            key.ExportMLDsaPrivateKey(derived);
 
-            DerGuard.KeyLength(
-                expandedKey!.Length, algorithm.PrivateKeySizeInBytes, "private key", algorithm.Name);
-            return ImportMLDsaPrivateKey(algorithm, expandedKey);
+            if (!CryptographicOperations.FixedTimeEquals(derived, expandedKey))
+            {
+                throw new OS.CryptographicException(
+                    "The expanded private key does not match the private seed.");
+            }
         }
         finally
         {
-            if (seed is not null)
-            {
-                CryptographicOperations.ZeroMemory(seed);
-            }
-
-            if (expandedKey is not null)
-            {
-                CryptographicOperations.ZeroMemory(expandedKey);
-            }
+            CryptographicOperations.ZeroMemory(derived);
         }
     }
 

@@ -66,7 +66,7 @@ public class AlgorithmParametersTests
     {
         byte[] expected = PrivateKeyInfoFactory.CreatePrivateKeyInfo(pair.Private).GetDerEncoded();
 
-        byte[] privateKey = Pkcs8.Read(expected, out string readOid, out byte[] readParameters);
+        byte[] privateKey = Pkcs8.Read(expected, out string readOid, out byte[] readParameters).ToArray();
 
         Assert.That(readOid, Is.EqualTo(oid));
         Assert.That(readParameters, Is.EqualTo(parameters));
@@ -98,7 +98,7 @@ public class AlgorithmParametersTests
 
         Assert.That(Spki.Read(Spki.Write("1.3.101.112", key), out _, out byte[] parameters), Is.EqualTo(key));
         Assert.That(parameters, Is.Empty);
-        Assert.That(Pkcs8.Read(Pkcs8.Write("1.3.101.112", key), out _, out parameters), Is.EqualTo(key));
+        Assert.That(Pkcs8.Read(Pkcs8.Write("1.3.101.112", key), out _, out parameters).ToArray(), Is.EqualTo(key));
         Assert.That(parameters, Is.Empty);
     }
 

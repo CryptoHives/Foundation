@@ -68,10 +68,10 @@ internal static class Pkcs8
     /// </summary>
     /// <param name="source">The DER encoding.</param>
     /// <param name="algorithmOid">Receives the algorithm OID.</param>
-    /// <returns>The contents of the <c>privateKey</c> OCTET STRING. Should be erased after use.</returns>
+    /// <returns>The contents of the <c>privateKey</c> OCTET STRING, as a slice of <paramref name="source"/>.</returns>
     /// <exception cref="OS.CryptographicException">The structure is malformed, carries unexpected
     /// algorithm parameters, or is followed by trailing data.</exception>
-    public static byte[] Read(ReadOnlySpan<byte> source, out string algorithmOid)
+    public static ReadOnlySpan<byte> Read(ReadOnlySpan<byte> source, out string algorithmOid)
         => Read(source, allowParameters: false, out algorithmOid, out _);
 
     /// <summary>
@@ -81,40 +81,52 @@ internal static class Pkcs8
     /// <param name="algorithmOid">Receives the algorithm OID.</param>
     /// <param name="parameters">Receives the algorithm parameters as one DER-encoded value, or empty if they are
     /// absent.</param>
-    /// <returns>The contents of the <c>privateKey</c> OCTET STRING. Should be erased after use.</returns>
+    /// <returns>The contents of the <c>privateKey</c> OCTET STRING, as a slice of <paramref name="source"/>.</returns>
     /// <exception cref="OS.CryptographicException">The structure is malformed, or is followed by trailing
     /// data.</exception>
-    public static byte[] Read(ReadOnlySpan<byte> source, out string algorithmOid, out byte[] parameters)
+    public static ReadOnlySpan<byte> Read(ReadOnlySpan<byte> source, out string algorithmOid, out byte[] parameters)
         => Read(source, allowParameters: true, out algorithmOid, out parameters);
 
-    private static byte[] Read(
+    private static ReadOnlySpan<byte> Read(
         ReadOnlySpan<byte> source, bool allowParameters, out string algorithmOid, out byte[] parameters)
     {
-        // AsnReader needs a ReadOnlyMemory<byte>
-        byte[] copy = source.ToArray();
+        const AsnEncodingRules Der = AsnEncodingRules.DER;
 
         try
         {
-            var reader = new AsnReader(copy, AsnEncodingRules.DER);
-            AsnReader info = reader.ReadSequence();
-            DerGuard.NoTrailingData(reader);
+            AsnDecoder.ReadSequence(source, Der, out int offset, out int length, out int consumed);
+            DerGuard.NoTrailingData(source.Slice(consumed));
+            ReadOnlySpan<byte> info = source.Slice(offset, length);
 
-            if (!info.TryReadInt32(out int version) || version > 1)
+            if (!AsnDecoder.TryReadInt32(info, Der, out int version, out consumed) || version > 1)
             {
                 throw new OS.CryptographicException(
                     "Unsupported PKCS#8 PrivateKeyInfo version.");
             }
 
-            algorithmOid = AlgorithmIdentifier.Read(info, allowParameters, out parameters);
+            info = info.Slice(consumed);
 
-            byte[] privateKey = info.ReadOctetString();
+            // The AlgorithmIdentifier holds no secret, so it is read from a copy.
+            AsnDecoder.ReadEncodedValue(info, Der, out _, out _, out consumed);
+            var algorithm = new AsnReader(info.Slice(0, consumed).ToArray(), Der);
+            algorithmOid = AlgorithmIdentifier.Read(algorithm, allowParameters, out parameters);
+            DerGuard.NoTrailingData(algorithm);
+            info = info.Slice(consumed);
+
+            if (!AsnDecoder.TryReadPrimitiveOctetString(info, Der, out ReadOnlySpan<byte> privateKey, out consumed))
+            {
+                throw new OS.CryptographicException("The PKCS#8 PrivateKeyInfo structure is malformed.");
+            }
+
+            info = info.Slice(consumed);
 
             // attributes [0] and publicKey [1] are optional and we do not use either. Skip them
             // rather than reject: a structure carrying them is still well formed, and the in-box
             // readers accept it.
-            while (info.HasData)
+            while (!info.IsEmpty)
             {
-                info.ReadEncodedValue();
+                AsnDecoder.ReadEncodedValue(info, Der, out _, out _, out consumed);
+                info = info.Slice(consumed);
             }
 
             return privateKey;
@@ -122,10 +134,6 @@ internal static class Pkcs8
         catch (AsnContentException e)
         {
             throw new OS.CryptographicException("The PKCS#8 PrivateKeyInfo structure is malformed.", e);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(copy);
         }
     }
 }
