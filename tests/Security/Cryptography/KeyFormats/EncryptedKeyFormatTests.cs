@@ -284,6 +284,23 @@ public class EncryptedKeyFormatTests
             Throws.InstanceOf<OS.CryptographicException>().With.Message.Contains("iteration"));
     }
 
+    [Test]
+    public void IterationBudgetIsSharedByDerivations()
+    {
+        int budget = 10_000_000;
+
+        EncryptedPkcs8.SpendIterations(4_000_000, ref budget);
+        EncryptedPkcs8.SpendIterations(2_000_000, ref budget, derivedBlocks: 2);
+        Assert.That(budget, Is.EqualTo(2_000_000));
+
+        Assert.Throws<OS.CryptographicException>(() => EncryptedPkcs8.SpendIterations(1_000_001, ref budget, derivedBlocks: 2));
+        Assert.Throws<OS.CryptographicException>(() => EncryptedPkcs8.SpendIterations(0, ref budget));
+        Assert.That(budget, Is.EqualTo(2_000_000));
+
+        EncryptedPkcs8.SpendIterations(2_000_000, ref budget);
+        Assert.That(budget, Is.Zero);
+    }
+
     [TestCase(Pbkdf2Prf.HmacSha256, 10_000_001)]
     [TestCase(Pbkdf2Prf.HmacSha1, 5_000_001)]
     public void ExportThatCouldNotBeImportedThrows(Pbkdf2Prf prf, int iterations)
