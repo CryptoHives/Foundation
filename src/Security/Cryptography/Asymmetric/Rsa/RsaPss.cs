@@ -62,10 +62,10 @@ internal static class RsaPss
         int hLen = GetHashLength(hashAlgorithm);
         if (saltLength < 0) saltLength = hLen;
 
-        byte[] em;
+        Span<byte> em = k <= CryptoHelper.MaxStackBytes ? stackalloc byte[k] : new byte[k];
         try
         {
-            em = RsaCore.PublicOp(signature, key);
+            RsaCore.PublicOp(signature, key, em);
         }
         catch (ArgumentException)
         {
@@ -76,7 +76,7 @@ internal static class RsaPss
         if (emBits % 8 == 0)
         {
             if (em[0] != 0) return false;
-            em = em.AsSpan(1).ToArray();
+            em = em.Slice(1);
         }
 
         return PssVerify(hash, em, emBits, hashAlgorithm, saltLength);
@@ -166,7 +166,7 @@ internal static class RsaPss
     /// </summary>
     private static bool PssVerify(
         ReadOnlySpan<byte> mHash,
-        byte[] em,
+        ReadOnlySpan<byte> em,
         int emBits,
         HashAlgorithmName hashAlgorithm,
         int sLen)
@@ -181,22 +181,20 @@ internal static class RsaPss
             return false;
 
         int dbLen = emLen - hLen - 1;
-        ReadOnlySpan<byte> maskedDb = em.AsSpan(0, dbLen);
-        ReadOnlySpan<byte> h = em.AsSpan(dbLen, hLen);
+        ReadOnlySpan<byte> maskedDb = em.Slice(0, dbLen);
+        ReadOnlySpan<byte> h = em.Slice(dbLen, hLen);
 
         // Check leftmost bits are zero
         int zeroBits = 8 * emLen - emBits;
         if (zeroBits > 0 && (maskedDb[0] & (0xFF << (8 - zeroBits))) != 0)
             return false;
 
-        // dbMask = MGF1(H, dbLen)
-        byte[] dbMask = RsaOaep.Mgf1(h, dbLen, hashAlgorithm);
-
-        // DB = maskedDB ⊕ dbMask
-        byte[] db = new byte[dbLen];
+        // DB = maskedDB ⊕ MGF1(H, dbLen)
+        Span<byte> db = dbLen <= CryptoHelper.MaxStackBytes ? stackalloc byte[dbLen] : new byte[dbLen];
+        RsaOaep.Mgf1(h, hashAlgorithm, db);
         for (int i = 0; i < dbLen; i++)
         {
-            db[i] = (byte)(maskedDb[i] ^ dbMask[i]);
+            db[i] ^= maskedDb[i];
         }
 
         // Set leftmost bits to zero
@@ -217,17 +215,20 @@ internal static class RsaPss
             return false;
 
         // Extract salt
-        ReadOnlySpan<byte> salt = db.AsSpan(dbLen - sLen, sLen);
+        ReadOnlySpan<byte> salt = db.Slice(dbLen - sLen, sLen);
 
         // M' = (0x)00 00 00 00 00 00 00 00 || mHash || salt
-        byte[] mPrime = new byte[8 + hLen + sLen];
-        mHash.CopyTo(mPrime.AsSpan(8));
-        salt.CopyTo(mPrime.AsSpan(8 + hLen));
+        int mPrimeLength = 8 + hLen + sLen;
+        Span<byte> mPrime = mPrimeLength <= CryptoHelper.MaxStackBytes ? stackalloc byte[mPrimeLength] : new byte[mPrimeLength];
+        mPrime.Slice(0, 8).Fill(0);
+        mHash.CopyTo(mPrime.Slice(8));
+        salt.CopyTo(mPrime.Slice(8 + hLen));
 
         // H' = Hash(M')
-        byte[] hPrime = HashData(hashAlgorithm, mPrime);
+        Span<byte> hPrime = stackalloc byte[CryptoHelper.MaxHashBytes];
+        int written = CryptoHelper.HashData(hashAlgorithm, mPrime, hPrime);
 
-        return CryptographicOperations.FixedTimeEquals(h, hPrime);
+        return CryptographicOperations.FixedTimeEquals(h, hPrime.Slice(0, written));
     }
 
     private static int GetHashLength(HashAlgorithmName hashAlgorithm) =>

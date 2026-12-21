@@ -188,7 +188,7 @@ public sealed class EcDsaManaged : ECDsa
         {
             return ResolveCurve(curve).FieldBits;
         }
-        catch
+        catch (CryptographicException)
         {
             return 256;
         }

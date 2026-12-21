@@ -33,7 +33,22 @@ internal static class RsaCore
     /// <exception cref="ArgumentException">Thrown if the message is not less than the modulus.</exception>
     public static byte[] PublicOp(ReadOnlySpan<byte> message, RsaKeyParameters key)
     {
+        byte[] output = new byte[key.Modulus.Length];
+        PublicOp(message, key, output);
+        return output;
+    }
+
+    /// <summary>
+    /// Performs RSA public-key operation into a buffer: result = message^e mod n.
+    /// </summary>
+    /// <param name="message">The message as big-endian bytes (must be less than n).</param>
+    /// <param name="key">The RSA key parameters (public exponent and modulus required).</param>
+    /// <param name="destination">Receives the result; exactly the length of the modulus.</param>
+    /// <exception cref="ArgumentException">Thrown if the message is not less than the modulus.</exception>
+    public static void PublicOp(ReadOnlySpan<byte> message, RsaKeyParameters key, Span<byte> destination)
+    {
         int nLen = key.Modulus.Length;
+        if (destination.Length != nLen) throw new ArgumentException("The destination must have the length of the modulus.", nameof(destination));
         int limbCount = (nLen + 7) / 8;
 
         Span<ulong> n = stackalloc ulong[limbCount];
@@ -51,10 +66,7 @@ internal static class RsaCore
 
         var ctx = new MontgomeryContext(n);
         ctx.ModExp(m, e, result);
-
-        byte[] output = new byte[nLen];
-        BigUInt.ToBigEndianBytes(result, output);
-        return output;
+        BigUInt.ToBigEndianBytes(result, destination);
     }
 
     /// <summary>

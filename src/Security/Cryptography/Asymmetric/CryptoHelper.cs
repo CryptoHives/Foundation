@@ -16,6 +16,16 @@ using CH = CryptoHives.Foundation.Security.Cryptography;
 internal static class CryptoHelper
 {
     /// <summary>
+    /// The largest buffer, in bytes, that the RSA operations take from the stack; it covers an 8192-bit modulus.
+    /// </summary>
+    internal const int MaxStackBytes = 1024;
+
+    /// <summary>
+    /// The largest hash, in bytes, that <see cref="GetHashLength"/> returns.
+    /// </summary>
+    internal const int MaxHashBytes = 64;
+
+    /// <summary>
     /// Gets the output size in bytes for a named hash algorithm.
     /// </summary>
     /// <param name="hashAlgorithm">The hash algorithm identifier.</param>
@@ -42,6 +52,22 @@ internal static class CryptoHelper
         byte[] result = new byte[hasher.HashSize / 8];
         hasher.TryComputeHash(data, result, out _);
         return result;
+    }
+
+    /// <summary>
+    /// Computes a hash of the given data into a buffer.
+    /// </summary>
+    /// <param name="hashAlgorithm">The hash algorithm identifier.</param>
+    /// <param name="data">The data to hash.</param>
+    /// <param name="destination">Receives the hash value; at least the hash length.</param>
+    /// <returns>The number of bytes written.</returns>
+    internal static int HashData(HashAlgorithmName hashAlgorithm, ReadOnlySpan<byte> data, Span<byte> destination)
+    {
+        using var hasher = CreateHash(hashAlgorithm);
+        if (!hasher.TryComputeHash(data, destination, out int written))
+            throw new ArgumentException("The destination is too short for the hash.", nameof(destination));
+
+        return written;
     }
 
     /// <summary>

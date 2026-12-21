@@ -74,20 +74,20 @@ internal static class RsaPkcs1
         int k = key.Modulus.Length;
         if (signature.Length != k) return false;
 
-        byte[] expected;
+        Span<byte> expected = k <= CryptoHelper.MaxStackBytes ? stackalloc byte[k] : new byte[k];
+        Span<byte> actual = k <= CryptoHelper.MaxStackBytes ? stackalloc byte[k] : new byte[k];
         try
         {
-            expected = EncodePkcs1Signature(hash, hashAlgorithm, k);
+            EncodePkcs1Signature(hash, hashAlgorithm, expected);
         }
         catch (CryptographicException)
         {
             return false;
         }
 
-        byte[] actual;
         try
         {
-            actual = RsaCore.PublicOp(signature, key);
+            RsaCore.PublicOp(signature, key, actual);
         }
         catch (ArgumentException)
         {
@@ -192,25 +192,33 @@ internal static class RsaPkcs1
     /// </summary>
     private static byte[] EncodePkcs1Signature(ReadOnlySpan<byte> hash, HashAlgorithmName hashAlgorithm, int emLen)
     {
+        byte[] em = new byte[emLen];
+        EncodePkcs1Signature(hash, hashAlgorithm, em);
+        return em;
+    }
+
+    /// <summary>
+    /// Creates the EMSA-PKCS1-v1_5 encoded message for signature operations in a buffer of the encoded length.
+    /// </summary>
+    private static void EncodePkcs1Signature(ReadOnlySpan<byte> hash, HashAlgorithmName hashAlgorithm, Span<byte> em)
+    {
         ReadOnlySpan<byte> digestInfo = GetDigestInfoPrefix(hashAlgorithm);
         int tLen = digestInfo.Length + hash.Length;
+        int emLen = em.Length;
 
         if (emLen < tLen + 11)
             throw new CryptographicException("Intended encoded message length too short.");
 
         // EM = 0x00 || 0x01 || PS || 0x00 || T
-        byte[] em = new byte[emLen];
         em[0] = 0x00;
         em[1] = 0x01;
 
         int psLen = emLen - tLen - 3;
-        em.AsSpan(2, psLen).Fill(0xFF);
+        em.Slice(2, psLen).Fill(0xFF);
         em[2 + psLen] = 0x00;
 
-        digestInfo.CopyTo(em.AsSpan(3 + psLen));
-        hash.CopyTo(em.AsSpan(3 + psLen + digestInfo.Length));
-
-        return em;
+        digestInfo.CopyTo(em.Slice(3 + psLen));
+        hash.CopyTo(em.Slice(3 + psLen + digestInfo.Length));
     }
 
     private static ReadOnlySpan<byte> GetDigestInfoPrefix(HashAlgorithmName hashAlgorithm)

@@ -436,6 +436,61 @@ public class BigUIntTests
     }
 
     [Test]
+    public void BigEndianRoundTripMatchesBigIntegerForEveryLength([Range(0, 33)] int length)
+    {
+        byte[] input = new byte[length];
+        for (int i = 0; i < length; i++) input[i] = (byte)((0xA5 ^ (i * 37)) & 0xFF);
+
+        ulong[] limbs = new ulong[5];
+        BigUInt.FromBigEndianBytes(input, limbs);
+        Assert.That(ToBigInteger(limbs), Is.EqualTo(FromBigEndian(input)));
+
+        byte[] output = new byte[length];
+        BigUInt.ToBigEndianBytes(limbs, output);
+        Assert.That(output, Is.EqualTo(input));
+    }
+
+    [Test]
+    public void FromBigEndianBytesAcceptsLeadingZerosBeyondTheLimbs()
+    {
+        byte[] input = new byte[19];
+        input[18] = 0x2A;
+        ulong[] limbs = [ulong.MaxValue];
+
+        BigUInt.FromBigEndianBytes(input, limbs);
+
+        Assert.That(limbs[0], Is.EqualTo(0x2AUL));
+    }
+
+    [Test]
+    public void FromBigEndianBytesThrowsWhenTheValueDoesNotFit()
+    {
+        byte[] input = new byte[9];
+        input[0] = 1;
+
+        Assert.Throws<ArgumentException>(() => BigUInt.FromBigEndianBytes(input, new ulong[1]));
+    }
+
+    [Test]
+    public void ToBigEndianBytesPadsWithLeadingZeros()
+    {
+        byte[] output = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+
+        BigUInt.ToBigEndianBytes([0x0102UL], output);
+
+        Assert.That(output, Is.EqualTo(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x02 }));
+    }
+
+    [TestCase(1, 0x0100UL, 0UL)]
+    [TestCase(7, 0x0100_0000_0000_0000UL, 0UL)]
+    [TestCase(8, 0UL, 1UL)]
+    [TestCase(9, 0UL, 0x100UL)]
+    public void ToBigEndianBytesThrowsWhenTheValueDoesNotFit(int length, ulong low, ulong high)
+    {
+        Assert.Throws<ArgumentException>(() => BigUInt.ToBigEndianBytes([low, high], new byte[length]));
+    }
+
+    [Test]
     public void FromBigEndianBytesKnownValue()
     {
         // 0x0100000000000000_00 = 2^64
@@ -569,6 +624,13 @@ public class BigUIntTests
     // ========================================================================
     // Helpers
     // ========================================================================
+
+    private static BigInteger FromBigEndian(byte[] bigEndian)
+    {
+        byte[] littleEndian = new byte[bigEndian.Length + 1];
+        for (int i = 0; i < bigEndian.Length; i++) littleEndian[i] = bigEndian[bigEndian.Length - 1 - i];
+        return new BigInteger(littleEndian);
+    }
 
     private static BigInteger ToBigInteger(ReadOnlySpan<ulong> limbs)
     {

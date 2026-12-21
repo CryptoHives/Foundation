@@ -5,6 +5,7 @@ namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 using System;
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 using RandomNumberGenerator = CryptoHives.Foundation.Security.Cryptography.Rng.RandomNumberGenerator;
@@ -196,30 +197,42 @@ internal static class RsaOaep
     /// </summary>
     internal static byte[] Mgf1(ReadOnlySpan<byte> seed, int maskLen, HashAlgorithmName hashAlgorithm)
     {
-        int hLen = GetHashLength(hashAlgorithm);
-        int iterations = (maskLen + hLen - 1) / hLen;
-
         byte[] mask = new byte[maskLen];
-        byte[] buffer = new byte[seed.Length + 4];
+        Mgf1(seed, hashAlgorithm, mask);
+        return mask;
+    }
+
+    /// <summary>
+    /// MGF1 mask generation function (RFC 8017 §B.2.1) into a buffer.
+    /// </summary>
+    /// <param name="seed">The seed, which can be secret.</param>
+    /// <param name="hashAlgorithm">The hash algorithm.</param>
+    /// <param name="mask">Receives the mask; its length is the mask length.</param>
+    internal static void Mgf1(ReadOnlySpan<byte> seed, HashAlgorithmName hashAlgorithm, Span<byte> mask)
+    {
+        int bufferLength = seed.Length + 4;
+        Span<byte> buffer = bufferLength <= CryptoHelper.MaxStackBytes ? stackalloc byte[bufferLength] : new byte[bufferLength];
+        Span<byte> hash = stackalloc byte[CryptoHelper.MaxHashBytes];
         seed.CopyTo(buffer);
 
-        int offset = 0;
-        for (int counter = 0; counter < iterations; counter++)
+        try
         {
-            // Append counter as big-endian 4 bytes
-            buffer[seed.Length] = (byte)(counter >> 24);
-            buffer[seed.Length + 1] = (byte)(counter >> 16);
-            buffer[seed.Length + 2] = (byte)(counter >> 8);
-            buffer[seed.Length + 3] = (byte)counter;
+            int offset = 0;
+            for (uint counter = 0; offset < mask.Length; counter++)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(buffer.Slice(seed.Length), counter);
+                int hLen = CryptoHelper.HashData(hashAlgorithm, buffer, hash);
 
-            byte[] hash = HashData(hashAlgorithm, buffer);
-
-            int copyLen = Math.Min(hLen, maskLen - offset);
-            Buffer.BlockCopy(hash, 0, mask, offset, copyLen);
-            offset += copyLen;
+                int copyLen = Math.Min(hLen, mask.Length - offset);
+                hash.Slice(0, copyLen).CopyTo(mask.Slice(offset));
+                offset += copyLen;
+            }
         }
-
-        return mask;
+        finally
+        {
+            CryptographicOperations.ZeroMemory(buffer);
+            CryptographicOperations.ZeroMemory(hash);
+        }
     }
 
     private static int GetHashLength(HashAlgorithmName hashAlgorithm) =>

@@ -4,6 +4,7 @@
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
 
 using System;
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 
 /// <summary>
@@ -551,19 +552,37 @@ internal static class BigUInt
     /// <summary>
     /// Copies a big-endian byte array into a little-endian limb span.
     /// </summary>
-    /// <param name="bigEndianBytes">Source bytes in big-endian order (MSB first).</param>
-    /// <param name="result">Destination limb span (little-endian, sufficient size).</param>
+    /// <param name="bigEndianBytes">Source bytes in big-endian order (MSB first); leading zero bytes are allowed.</param>
+    /// <param name="result">Destination limb span (little-endian); limbs above the value are set to zero.</param>
+    /// <exception cref="ArgumentException">The value does not fit in <paramref name="result"/>.</exception>
     public static void FromBigEndianBytes(ReadOnlySpan<byte> bigEndianBytes, Span<ulong> result)
     {
-        result.Clear();
-        int byteLen = bigEndianBytes.Length;
-        for (int i = 0; i < byteLen; i++)
+        int fullLimbs = bigEndianBytes.Length / 8;
+        int topLength = bigEndianBytes.Length % 8;
+        ReadOnlySpan<byte> top = bigEndianBytes.Slice(0, topLength);
+
+        ulong excess = 0;
+        for (int i = result.Length; i < fullLimbs; i++)
         {
-            int limbIndex = (byteLen - 1 - i) / 8;
-            int bitOffset = ((byteLen - 1 - i) % 8) * 8;
-            if (limbIndex < result.Length)
+            excess |= BinaryPrimitives.ReadUInt64BigEndian(bigEndianBytes.Slice(bigEndianBytes.Length - (8 * (i + 1)), 8));
+        }
+
+        if (topLength != 0 && fullLimbs >= result.Length) excess |= BinaryLoad.ReadUInt64BigEndianPadded(top);
+        if (excess != 0) throw new ArgumentException("The value does not fit in the destination.", nameof(result));
+
+        for (int i = 0; i < result.Length; i++)
+        {
+            if (i < fullLimbs)
             {
-                result[limbIndex] |= (ulong)bigEndianBytes[i] << bitOffset;
+                result[i] = BinaryPrimitives.ReadUInt64BigEndian(bigEndianBytes.Slice(bigEndianBytes.Length - (8 * (i + 1)), 8));
+            }
+            else if (i == fullLimbs && topLength != 0)
+            {
+                result[i] = BinaryLoad.ReadUInt64BigEndianPadded(top) >> ((8 - topLength) * 8);
+            }
+            else
+            {
+                result[i] = 0;
             }
         }
     }
@@ -573,18 +592,32 @@ internal static class BigUInt
     /// </summary>
     /// <param name="a">Source limbs (little-endian).</param>
     /// <param name="bigEndianBytes">Destination bytes in big-endian order. Length determines output size (left-padded with zeros).</param>
+    /// <exception cref="ArgumentException">The value does not fit in <paramref name="bigEndianBytes"/>.</exception>
     public static void ToBigEndianBytes(ReadOnlySpan<ulong> a, Span<byte> bigEndianBytes)
     {
-        bigEndianBytes.Clear();
-        int byteLen = bigEndianBytes.Length;
-        for (int i = 0; i < byteLen; i++)
+        int fullLimbs = bigEndianBytes.Length / 8;
+        int topLength = bigEndianBytes.Length % 8;
+        int writtenLimbs = topLength == 0 ? fullLimbs : fullLimbs + 1;
+
+        ulong excess = 0;
+        for (int i = writtenLimbs; i < a.Length; i++)
         {
-            int limbIndex = (byteLen - 1 - i) / 8;
-            int bitOffset = ((byteLen - 1 - i) % 8) * 8;
-            if (limbIndex < a.Length)
-            {
-                bigEndianBytes[i] = (byte)(a[limbIndex] >> bitOffset);
-            }
+            excess |= a[i];
+        }
+
+        ulong topLimb = topLength != 0 && fullLimbs < a.Length ? a[fullLimbs] : 0;
+        if (topLength != 0) excess |= topLimb >> (topLength * 8);
+        if (excess != 0) throw new ArgumentException("The value does not fit in the destination.", nameof(bigEndianBytes));
+
+        for (int i = 0; i < fullLimbs; i++)
+        {
+            ulong limb = i < a.Length ? a[i] : 0;
+            BinaryPrimitives.WriteUInt64BigEndian(bigEndianBytes.Slice(bigEndianBytes.Length - (8 * (i + 1)), 8), limb);
+        }
+
+        if (topLength != 0)
+        {
+            BinaryStore.WriteUInt64BigEndianTruncated(topLimb << ((8 - topLength) * 8), bigEndianBytes.Slice(0, topLength));
         }
     }
 

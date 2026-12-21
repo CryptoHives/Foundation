@@ -402,14 +402,14 @@ public sealed partial class X25519DiffieHellman
         return ImportFromEncryptedPem(source.AsSpan(), new ReadOnlySpan<byte>(passwordBytes));
     }
 
-    private static X25519DiffieHellman FromSpki(string algorithmOid, byte[] publicKey)
+    private static X25519DiffieHellman FromSpki(string algorithmOid, ReadOnlySpan<byte> publicKey)
     {
         CheckAlgorithm(algorithmOid);
         DerGuard.KeyLength(publicKey.Length, PublicKeySizeInBytes, "public key", "X25519");
         return ImportPublicKey(publicKey);
     }
 
-    private static X25519DiffieHellman FromPkcs8(string algorithmOid, byte[] privateKey)
+    private static X25519DiffieHellman FromPkcs8(string algorithmOid, ReadOnlySpan<byte> privateKey)
     {
         CheckAlgorithm(algorithmOid);
         return ImportPrivateKey(CurvePrivateKey.Read(privateKey, PrivateKeySizeInBytes));

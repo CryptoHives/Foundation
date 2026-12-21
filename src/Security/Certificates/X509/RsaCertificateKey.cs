@@ -56,6 +56,7 @@ internal sealed class RsaCertificateKey : CertificateKey
         // The exported arrays belong to this object from here on.
         var parameters = new RsaKeyParameters(
             source.Modulus!, source.Exponent!, source.D, source.P, source.Q, source.DP, source.DQ, source.InverseQ);
+        bool created = false;
         try
         {
             CertificatePublicKey publicKey = CertificatePublicKey.FromRsa(source.Modulus, source.Exponent);
@@ -63,12 +64,13 @@ internal sealed class RsaCertificateKey : CertificateKey
             if (publicKey.KeySizeBits < minimumBits)
                 throw new ArgumentException($"An RSA key needs at least {minimumBits} bits to sign.", nameof(key));
 
-            return Create(publicKey, parameters, allowLegacy);
+            RsaCertificateKey result = Create(publicKey, parameters, allowLegacy);
+            created = true;
+            return result;
         }
-        catch
+        finally
         {
-            parameters.Dispose();
-            throw;
+            if (!created) parameters.Dispose();
         }
     }
 
@@ -81,15 +83,17 @@ internal sealed class RsaCertificateKey : CertificateKey
     /// <exception cref="CryptographicException">The private key is not valid.</exception>
     internal static RsaCertificateKey Create(CertificatePublicKey publicKey, RsaKeyParameters parameters, bool allowLegacy)
     {
+        bool created = false;
         try
         {
             CheckKeyPair(parameters);
-            return new RsaCertificateKey(publicKey, parameters, allowLegacy);
+            var result = new RsaCertificateKey(publicKey, parameters, allowLegacy);
+            created = true;
+            return result;
         }
-        catch
+        finally
         {
-            parameters.Dispose();
-            throw;
+            if (!created) parameters.Dispose();
         }
     }
 

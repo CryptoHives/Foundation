@@ -9,7 +9,6 @@ using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
-using CH = CryptoHives.Foundation.Security.Cryptography;
 using MLDsa = CryptoHives.Foundation.Security.Cryptography.Dsa.MLDsa;
 using MLKem = CryptoHives.Foundation.Security.Cryptography.Kem.MLKem;
 using SlhDsa = CryptoHives.Foundation.Security.Cryptography.Dsa.SlhDsa;
@@ -28,6 +27,8 @@ internal static class CertificateKeyFormat
     private const string OidX25519 = "1.3.101.110";
     private const string OidX448 = "1.3.101.111";
 
+    private const AsnEncodingRules Der = AsnEncodingRules.DER;
+
     private static readonly Asn1Tag _curveTag = X509DerEncoding.ContextTag(0, isConstructed: true);
     private static readonly Asn1Tag _publicKeyTag = X509DerEncoding.ContextTag(1, isConstructed: true);
 
@@ -38,7 +39,7 @@ internal static class CertificateKeyFormat
     /// <exception cref="CryptographicException">The key is malformed, not valid or not supported.</exception>
     public static CertificateKey Read(ReadOnlySpan<byte> source)
     {
-        byte[] content = Pkcs8.Read(source, out string oid, out byte[] parameters);
+        ReadOnlySpan<byte> content = Pkcs8.Read(source, out string oid, out byte[] parameters);
         try
         {
             switch (oid)
@@ -67,10 +68,6 @@ internal static class CertificateKeyFormat
         catch (Exception e) when (e is AsnContentException or ArgumentException or NotSupportedException)
         {
             throw new CryptographicException("The private key is not valid or not supported.", e);
-        }
-        finally
-        {
-            CH.CryptographicOperations.ZeroMemory(content);
         }
     }
 
@@ -178,14 +175,15 @@ internal static class CertificateKeyFormat
         }
     }
 
-    private static RsaCertificateKey ReadRsa(byte[] content)
+    private static RsaCertificateKey ReadRsa(ReadOnlySpan<byte> content)
     {
-        AsnReader sequence = ReadSequence(content);
-        if (!sequence.TryReadInt32(out int version) || version != 0)
+        ReadOnlySpan<byte> sequence = ReadSequence(content);
+        if (!AsnDecoder.TryReadInt32(sequence, Der, out int version, out int consumed) || version != 0)
             throw new CryptographicException("RSA keys with more than two primes are not supported.");
 
-        byte[] modulus = sequence.ReadUnsignedInteger().ToArray();
-        byte[] exponent = sequence.ReadUnsignedInteger().ToArray();
+        sequence = sequence.Slice(consumed);
+        byte[] modulus = ReadUnsignedInteger(ref sequence).ToArray();
+        byte[] exponent = ReadUnsignedInteger(ref sequence).ToArray();
         CertificatePublicKey publicKey = CertificatePublicKey.FromRsa(modulus, exponent);
         if (publicKey.KeySizeBits < CertificatePublicKey.MinRsaSigningBits)
             throw new CryptographicException($"An RSA key needs at least {CertificatePublicKey.MinRsaSigningBits} bits to sign.");
@@ -200,46 +198,63 @@ internal static class CertificateKeyFormat
             new byte[primeLength],
             new byte[primeLength],
             new byte[primeLength]);
+        bool read = false;
         try
         {
-            foreach (byte[]? value in new[] { key.PrivateExponent, key.P, key.Q, key.Dp, key.Dq, key.QInv })
-            {
-                ReadOnlySpan<byte> integer = sequence.ReadUnsignedInteger().Span;
-                if (integer.Length > value!.Length) throw new CryptographicException("The RSA private key is not valid.");
-                integer.CopyTo(value.AsSpan(value.Length - integer.Length));
-            }
-
-            sequence.ThrowIfNotEmpty();
+            ReadPrivateInteger(ref sequence, key.PrivateExponent!);
+            ReadPrivateInteger(ref sequence, key.P!);
+            ReadPrivateInteger(ref sequence, key.Q!);
+            ReadPrivateInteger(ref sequence, key.Dp!);
+            ReadPrivateInteger(ref sequence, key.Dq!);
+            ReadPrivateInteger(ref sequence, key.QInv!);
+            NoTrailingData(sequence);
+            read = true;
         }
-        catch
+        finally
         {
-            key.Dispose();
-            throw;
+            if (!read) key.Dispose();
         }
 
         return RsaCertificateKey.Create(publicKey, key, allowLegacy: false);
     }
 
-    private static ECDsaCertificateKey ReadECDsa(byte[] content, byte[] parameters)
+    private static void ReadPrivateInteger(scoped ref ReadOnlySpan<byte> sequence, byte[] destination)
     {
-        var parameterReader = new AsnReader(parameters, AsnEncodingRules.DER);
+        ReadOnlySpan<byte> integer = ReadUnsignedInteger(ref sequence);
+        if (integer.Length > destination.Length) throw new CryptographicException("The RSA private key is not valid.");
+        integer.CopyTo(destination.AsSpan(destination.Length - integer.Length));
+    }
+
+    private static ECDsaCertificateKey ReadECDsa(ReadOnlySpan<byte> content, byte[] parameters)
+    {
+        var parameterReader = new AsnReader(parameters, Der);
         string curve = parameterReader.ReadObjectIdentifier();
         parameterReader.ThrowIfNotEmpty();
 
-        AsnReader sequence = ReadSequence(content);
-        if (!sequence.TryReadInt32(out int version) || version != 1) throw new CryptographicException("The version of the EC private key is not 1.");
+        ReadOnlySpan<byte> sequence = ReadSequence(content);
+        if (!AsnDecoder.TryReadInt32(sequence, Der, out int version, out int consumed) || version != 1)
+            throw new CryptographicException("The version of the EC private key is not 1.");
 
-        ReadOnlyMemory<byte> privateKey = sequence.ReadOctets();
-        if (sequence.IsNext(_curveTag) && !sequence.ReadSequence(_curveTag).ReadEncodedValue().Span.SequenceEqual(parameters))
+        sequence = sequence.Slice(consumed);
+        ReadOnlySpan<byte> privateKey = ReadOctetString(ref sequence);
+        if (IsNext(sequence, _curveTag) && !ReadExplicit(ref sequence, _curveTag).SequenceEqual(parameters))
             throw new CryptographicException("The EC private key names two curves.");
 
-        ReadOnlyMemory<byte>? publicKey = null;
-        if (sequence.IsNext(_publicKeyTag)) publicKey = sequence.ReadSequence(_publicKeyTag).ReadBitStringBytes();
-        sequence.ThrowIfNotEmpty();
+        bool hasPoint = IsNext(sequence, _publicKeyTag);
+        ReadOnlySpan<byte> point = default;
+        if (hasPoint)
+        {
+            ReadOnlySpan<byte> field = ReadExplicit(ref sequence, _publicKeyTag);
+            if (!AsnDecoder.TryReadPrimitiveBitString(field, Der, out int unusedBitCount, out point, out consumed) || unusedBitCount != 0)
+                throw new AsnContentException("The bit string is malformed.");
 
-        return publicKey is { } point
-            ? ECDsaCertificateKey.Import(curve, privateKey.Span, point.Span)
-            : ECDsaCertificateKey.Import(curve, privateKey.Span);
+            NoTrailingData(field.Slice(consumed));
+        }
+
+        NoTrailingData(sequence);
+        return hasPoint
+            ? ECDsaCertificateKey.Import(curve, privateKey, point)
+            : ECDsaCertificateKey.Import(curve, privateKey);
     }
 
     private static CertificateKey ReadPqc(ReadOnlySpan<byte> source, string oid)
@@ -256,20 +271,52 @@ internal static class CertificateKeyFormat
         throw new CryptographicException($"The private key algorithm {oid} is not supported.");
     }
 
-    private static AsnReader ReadSequence(byte[] content)
+    private static ReadOnlySpan<byte> ReadSequence(ReadOnlySpan<byte> content)
     {
-        var reader = new AsnReader(content, AsnEncodingRules.DER);
-        AsnReader sequence = reader.ReadSequence();
-        reader.ThrowIfNotEmpty();
-        return sequence;
+        AsnDecoder.ReadSequence(content, Der, out int offset, out int length, out int consumed);
+        NoTrailingData(content.Slice(consumed));
+        return content.Slice(offset, length);
     }
 
-    private static ReadOnlySpan<byte> ReadOctets(byte[] content)
+    private static ReadOnlySpan<byte> ReadOctets(ReadOnlySpan<byte> content)
     {
-        var reader = new AsnReader(content, AsnEncodingRules.DER);
-        ReadOnlyMemory<byte> value = reader.ReadOctets();
-        reader.ThrowIfNotEmpty();
-        return value.Span;
+        ReadOnlySpan<byte> value = ReadOctetString(ref content);
+        NoTrailingData(content);
+        return value;
+    }
+
+    private static ReadOnlySpan<byte> ReadOctetString(scoped ref ReadOnlySpan<byte> source)
+    {
+        if (!AsnDecoder.TryReadPrimitiveOctetString(source, Der, out ReadOnlySpan<byte> value, out int consumed))
+            throw new AsnContentException("The octet string is malformed.");
+
+        source = source.Slice(consumed);
+        return value;
+    }
+
+    private static ReadOnlySpan<byte> ReadUnsignedInteger(scoped ref ReadOnlySpan<byte> source)
+    {
+        ReadOnlySpan<byte> value = AsnDecoder.ReadIntegerBytes(source, Der, out int consumed);
+        source = source.Slice(consumed);
+        if ((value[0] & 0x80) != 0) throw new AsnContentException("The integer must not be negative.");
+
+        return value.Length > 1 && value[0] == 0 ? value.Slice(1) : value;
+    }
+
+    private static ReadOnlySpan<byte> ReadExplicit(scoped ref ReadOnlySpan<byte> source, Asn1Tag tag)
+    {
+        AsnDecoder.ReadSequence(source, Der, out int offset, out int length, out int consumed, tag);
+        ReadOnlySpan<byte> content = source.Slice(offset, length);
+        source = source.Slice(consumed);
+        return content;
+    }
+
+    private static bool IsNext(ReadOnlySpan<byte> source, Asn1Tag tag) =>
+        Asn1Tag.TryDecode(source, out Asn1Tag next, out _) && next == tag;
+
+    private static void NoTrailingData(ReadOnlySpan<byte> rest)
+    {
+        if (!rest.IsEmpty) throw new AsnContentException("The value is followed by unexpected data.");
     }
 
     private static void WriteInteger(AsnWriter writer, byte[] value) =>
