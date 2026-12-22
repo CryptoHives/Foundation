@@ -13,7 +13,7 @@ using System.Linq;
 using System.Threading.Tasks;
 
 /// <summary>
-/// AES modes, GCM and CMAC with the vectors of the NIST CAVP.
+/// AES modes, GCM, CCM, key wrap and CMAC with the vectors of the NIST CAVP.
 /// </summary>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -24,6 +24,11 @@ internal class AesCavpTests
     private static IEnumerable<CipherAlgorithmRegistry.CipherImplementation> GcmImplementations() =>
         new[] { 128, 192, 256 }
             .SelectMany(bits => CipherAlgorithmRegistry.ByFamily($"AES-{bits}-GCM"))
+            .Where(i => i.Source == CipherAlgorithmRegistry.Source.Managed);
+
+    private static IEnumerable<CipherAlgorithmRegistry.CipherImplementation> CcmImplementations() =>
+        new[] { 128, 192, 256 }
+            .SelectMany(bits => CipherAlgorithmRegistry.ByFamily($"AES-{bits}-CCM"))
             .Where(i => i.Source == CipherAlgorithmRegistry.Source.Managed);
 
     [Test]
@@ -112,6 +117,74 @@ internal class AesCavpTests
 
             bool isValid = !vector.Has("Result") || vector.Text("Result").StartsWith("P", StringComparison.Ordinal);
             Assert.That(mac, isValid ? Is.EqualTo(vector.Bytes("Mac")) : Is.Not.EqualTo(vector.Bytes("Mac")));
+        }
+    }
+
+    [TestCaseSource(nameof(CcmImplementations))]
+    public async Task CcmEncrypt(CipherAlgorithmRegistry.CipherImplementation implementation)
+    {
+        foreach (string kind in new[] { "VADT", "VNT", "VPT", "VTT" })
+        {
+            foreach (CavpVector vector in await CavpArchive.AesCcm.Read($"{kind}{implementation.KeySizeBits}").ConfigureAwait(false))
+            {
+                using var ccm = (IAeadCipher)implementation.Create(vector.Bytes("Key"));
+                byte[] plaintext = vector.Bytes("Payload", vector.Number("Plen"));
+                byte[] ciphertext = new byte[plaintext.Length];
+                byte[] tag = new byte[vector.Number("Tlen")];
+
+                ccm.Encrypt(vector.Bytes("Nonce"), plaintext, ciphertext, tag, vector.Bytes("Adata", vector.Number("Alen")));
+
+                Assert.That(ciphertext.Concat(tag), Is.EqualTo(vector.Bytes("CT")), $"{kind} {vector.Text("Count")}");
+            }
+        }
+    }
+
+    [TestCaseSource(nameof(CcmImplementations))]
+    public async Task CcmDecrypt(CipherAlgorithmRegistry.CipherImplementation implementation)
+    {
+        foreach (CavpVector vector in await CavpArchive.AesCcm.Read($"DVPT{implementation.KeySizeBits}").ConfigureAwait(false))
+        {
+            using var ccm = (IAeadCipher)implementation.Create(vector.Bytes("Key"));
+            byte[] ciphertextAndTag = vector.Bytes("CT");
+            int length = vector.Number("Plen");
+            byte[] plaintext = new byte[length];
+
+            bool authentic = ccm.Decrypt(
+                vector.Bytes("Nonce"),
+                ciphertextAndTag.AsSpan(0, length),
+                ciphertextAndTag.AsSpan(length),
+                plaintext,
+                vector.Bytes("Adata", vector.Number("Alen")));
+
+            Assert.That(authentic, Is.EqualTo(vector.Text("Result") == "Pass"), vector.Text("Count"));
+            if (authentic) Assert.That(plaintext, Is.EqualTo(vector.Bytes("Payload", length)));
+        }
+    }
+
+    [Test]
+    public async Task KeyWrap(
+        [Values("KW", "KWP")] string kind,
+        [Values(128, 192, 256)] int keySize,
+        [ValueSource(nameof(_tiers))] SimdSupport tier)
+    {
+        bool padded = kind == "KWP";
+
+        foreach (CavpVector vector in await CavpArchive.AesKeyWrap.Read($"{kind}_AE_{keySize}.txt").ConfigureAwait(false))
+        {
+            using var wrap = new AesKeyWrapPad(tier, vector.Bytes("K"));
+            byte[] plaintext = vector.Bytes("P");
+
+            Assert.That(padded ? wrap.EncryptKeyWrapPadded(plaintext) : wrap.EncryptKeyWrap(plaintext), Is.EqualTo(vector.Bytes("C")));
+        }
+
+        foreach (CavpVector vector in await CavpArchive.AesKeyWrap.Read($"{kind}_AD_{keySize}.txt").ConfigureAwait(false))
+        {
+            using var wrap = new AesKeyWrapPad(tier, vector.Bytes("K"));
+            byte[] ciphertext = vector.Bytes("C");
+            Func<byte[]> unwrap = () => padded ? wrap.DecryptKeyWrapPadded(ciphertext) : wrap.DecryptKeyWrap(ciphertext);
+
+            if (vector.Has("FAIL")) Assert.That(unwrap, Throws.InstanceOf<System.Security.Cryptography.CryptographicException>(), vector.Text("COUNT"));
+            else Assert.That(unwrap(), Is.EqualTo(vector.Bytes("P")));
         }
     }
 }
