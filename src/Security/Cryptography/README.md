@@ -58,10 +58,13 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 | Cipher (regional) | SM4, ARIA (128/192/256), Camellia (128/192/256), Kuznyechik, Magma, Kalyna (128/256/512), SEED |
 | KDF | HKDF, KBKDF, ConcatKDF, PBKDF2, BLAKE3 DeriveKey |
 | Key wrap | AES-KW (RFC 3394), AES-KWP (RFC 5649), with the key wrap API of the in-box `Aes` type |
+| Key agreement | X25519, X448 (RFC 7748) |
 | Post-quantum KEM | ML-KEM-512, ML-KEM-768, ML-KEM-1024 (FIPS 203) |
 | Post-quantum signatures | ML-DSA-44/65/87 (FIPS 204); SLH-DSA-{SHA2,SHAKE}-{128,192,256}{s,f} (FIPS 205); the HashML-DSA and HashSLH-DSA pre-hash variants |
 
 `MLKem`, `MLDsa` and `SlhDsa` deliberately mirror the names and signatures of .NET 10's in-box types, so moving from them is a `using` swap for everything but the encrypted key exports, which take a `PbeOptions` — and unlike them, `IsSupported` is always `true` on every target down to net462, because nothing here depends on Windows CNG or OpenSSL.
+
+`X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both are in the `Asymmetric.EC` namespace and have the same key formats (RFC 8410). An all-zero shared secret, the result of an invalid public key, throws `CryptographicException`.
 
 `AesKeyWrapPad` has the key wrap API of the in-box `Aes` type (KWP from .NET 10, KW from .NET 11) on every target, and `Aes128/192/256.Create(key)` creates an instance whose key is fixed and cannot be read back, as with the AEAD types.
 
@@ -146,6 +149,21 @@ byte[] ciphertext = aes.Encrypt(plaintext);
 using var kw = new AesKeyWrapPad(kek);
 byte[] wrapped = kw.EncryptKeyWrapPadded(keyToWrap);
 byte[] unwrapped = kw.DecryptKeyWrapPadded(wrapped); // throws CryptographicException if tampered
+```
+
+### Key Agreement (`X25519`)
+
+```csharp
+using CryptoHives.Foundation.Security.Cryptography;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+
+using var key = X25519DiffieHellman.GenerateKey();
+byte[] publicKey = key.ExportPublicKey();   // send this to the other party
+
+Span<byte> secret = stackalloc byte[X25519DiffieHellman.SecretAgreementSizeInBytes];
+key.DeriveRawSecretAgreement(otherPartyPublicKey, secret);
+// Derive keys from the secret, for example with HKDF. Do not use it directly.
+CryptographicOperations.ZeroMemory(secret);
 ```
 
 ### Post-Quantum Key Encapsulation (`ML-KEM`)
@@ -260,6 +278,12 @@ cshake.Squeeze(derived);
 | Source repository | [github.com/CryptoHives/Foundation](https://github.com/CryptoHives/Foundation) |
 
 ---
+
+## ⏱️ Side Channels
+
+The managed X25519 and X448 private-key operations are written to avoid branches and memory accesses
+that depend on secrets. They are not proven to run in constant time: the JIT compiler gives no such
+guarantee.
 
 ## 🚨 Security Policy
 
