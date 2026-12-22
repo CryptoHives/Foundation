@@ -1388,3 +1388,20 @@ To decide in the review:
 - [ ] Whether the Certificates package becomes packable with this PR.
 
 Proposed for later PRs: step 22, then 23, 20, 21, and 24 last.
+
+### NIST vectors for the algorithm PRs of #396
+
+The algorithm PRs that come to `main` ahead of this PR are tested with the RFC vectors, BouncyCastle and the platform.
+NIST publishes ACVP sample vectors for each of them in `usnistgov/ACVP-Server`, under `gen-val/json-files/`. They are
+not used yet. Add them in a later PR, downloaded on first use through `TestDownload` with a pinned SHA-256 from a mirror
+release `acvp-archive-<number>`, NIST second, and not checked in:
+
+- **X25519, X448:** `XECDH-SSC-RFC7748` (shared secret), `XECDH-keyGen-RFC7748` and `XECDH-keyVer-RFC7748`. `keyVer`
+  rejects a public key with the most significant bit set, which RFC 7748 §5 says to clear and accept. Keep the RFC
+  behaviour in `DeriveRawSecretAgreement`, and expect these cases to be accepted, with a comment, or pass them through a
+  separate strict check.
+- **Ed25519, Ed448:** `EDDSA-KeyGen-1.0`, `EDDSA-KeyVer-1.0`, `EDDSA-SigGen-1.0` and `EDDSA-SigVer-1.0`.
+- **RSA:** `RSA-SigGen-FIPS186-5`, `RSA-SigVer-FIPS186-5` and `RSA-SignaturePrimitive-2.0`; `RSA-KeyGen-FIPS186-5` only
+  if key generation follows FIPS 186-5 Appendix A.1.
+- **ECDSA, ECDH:** `ECDSA-KeyGen/KeyVer/SigGen/SigVer-FIPS186-5` and `KAS-ECC-SSC-Sp800-56Ar3` for the NIST curves.
+  secp256k1 and Brainpool are not in them.
