@@ -36,6 +36,10 @@ internal sealed class CavpArchive
     public static CavpArchive AesMultiBlock { get; } =
         new("aes/aesmmt.zip", "12d1616f7a713e807714055973f04efc402f46a14e3d81869717c7ace4ecbaf0");
 
+    /// <summary>Monte Carlo runs for AES in the ECB, CBC, CFB and OFB modes.</summary>
+    public static CavpArchive AesMonteCarlo { get; } =
+        new("aes/aesmct.zip", "6a2a72c00b1daacb9a7d20ab92617d322fa1c5dee493968660990e3f4571426b");
+
     /// <summary>AES-GCM.</summary>
     public static CavpArchive AesGcm { get; } =
         new("mac/gcmtestvectors.zip", "f9fc479e134cde2980b3bb7cddbcb567b2cd96fd753835243ed067699f26a023");
@@ -79,6 +83,10 @@ internal sealed class CavpArchive
     /// <summary>KBKDF in counter mode.</summary>
     public static CavpArchive KbkdfCounter { get; } =
         new("KBKDF800-108/CounterMode.zip", "7252501f27bf108be6eb8f1c8451879a1883dce14853aec48cf23613d62b58d0");
+
+    /// <summary>Monte Carlo runs for TripleDES in the ECB, CBC, CFB and OFB modes.</summary>
+    public static CavpArchive TripleDesMonteCarlo { get; } =
+        new("des/tdesmct.zip", "c7d13bd6a2fefed4dbfff802eb178807c4f4d2a71ebdffffc805280c97cc4534");
 
     /// <summary>
     /// Reads the vectors of one response file.

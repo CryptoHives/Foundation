@@ -112,9 +112,9 @@ public static class SlhDsaPreHashAcvpVectors
     /// data file.
     /// </summary>
     /// <remarks>
-    /// Cases for the <c>s</c> parameter sets are categorized <c>Slow</c>. Signing with those
-    /// costs on the order of a million hash invocations, so a run that only needs a quick pass
-    /// can exclude them with <c>--filter "TestCategory!=Slow"</c>. They still run by default.
+    /// Cases for the <c>s</c> parameter sets are explicit and categorized <c>Slow</c>: signing with
+    /// those costs on the order of a million hash invocations, so they run only when selected, as
+    /// the weekly full run does.
     /// </remarks>
     /// <param name="rows">The parsed rows, each already in test-argument order.</param>
     /// <param name="prefix">The test name prefix.</param>
@@ -131,7 +131,7 @@ public static class SlhDsaPreHashAcvpVectors
 
             if (parameterSet[^1] == 's')
             {
-                data = data.SetCategory("Slow");
+                data = data.SetCategory("Slow").Explicit("Slow: an s parameter set.");
             }
 
             yield return data;

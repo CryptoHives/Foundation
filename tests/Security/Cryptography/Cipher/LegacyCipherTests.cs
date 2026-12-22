@@ -10,6 +10,8 @@ using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Crypto.Modes;
 using Org.BouncyCastle.Crypto.Parameters;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using OS = System.Security.Cryptography;
 
@@ -92,6 +94,33 @@ public class LegacyCipherTests
                 TripleDesCore.DecryptCbc(key.AsSpan(0, 16), iv, ciphertext, result);
                 Assert.That(result, Is.EqualTo(plaintext), "two keys");
             }
+        }
+    }
+
+    // Only the decryption of the CBC files applies, as TripleDES only decrypts in CBC mode. Each record starts from its
+    // own values, so a few of them are enough for a quick run.
+    [TestCase("TCBCMonte2", 3)]
+    [TestCase("TCBCMonte3", 3)]
+    [TestCase("TCBCMonte2", int.MaxValue, Explicit = true, Reason = "Slow: every record.", Category = "Slow")]
+    [TestCase("TCBCMonte3", int.MaxValue, Explicit = true, Reason = "Slow: every record.", Category = "Slow")]
+    public async Task TripleDesCbc_NistCavpMonteCarlo_Decrypt(string file, int records)
+    {
+        IReadOnlyList<CavpVector> vectors = await CavpArchive.TripleDesMonteCarlo.Read(file).ConfigureAwait(false);
+        foreach (CavpVector vector in vectors.Where(v => v.Has("DECRYPT")).Take(records))
+        {
+            byte[] key = [.. vector.Bytes("KEY1"), .. vector.Bytes("KEY2"), .. vector.Bytes("KEY3")];
+            byte[] chaining = vector.Bytes("IV");
+            byte[] ciphertext = vector.Bytes("CIPHERTEXT");
+            byte[] plaintext = new byte[TripleDesCore.BlockSizeBytes];
+
+            // Each plaintext is the next ciphertext, and each ciphertext the next chaining value.
+            for (int step = 0; step < 10_000; step++)
+            {
+                TripleDesCore.DecryptCbc(key, chaining, ciphertext, plaintext);
+                (chaining, ciphertext, plaintext) = (ciphertext, plaintext, chaining);
+            }
+
+            Assert.That(ciphertext, Is.EqualTo(vector.Bytes("PLAINTEXT")), vector.Text("COUNT"));
         }
     }
 
