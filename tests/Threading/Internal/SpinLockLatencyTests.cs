@@ -6,6 +6,7 @@ namespace Threading.Tests.Internal;
 using NUnit.Framework;
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 using SpinLock = CryptoHives.Foundation.Threading.Internal.SpinLock;
@@ -183,6 +184,7 @@ public class SpinLockLatencyTests
     public void WaiterLatencyTracksTheCriticalSectionNotTheTimerQuantum(double holdMicroseconds)
     {
         RequireEnoughProcessors();
+        RequireDedicatedMachine();
 
         double granularityMs = MeasureSleep1GranularityMilliseconds();
         double bandMs = QuantumBandLowerBound(granularityMs);
@@ -228,6 +230,7 @@ public class SpinLockLatencyTests
     public void DefaultSpinWaitBackoffParksWhereSpinLockDoesNot()
     {
         RequireEnoughProcessors();
+        RequireDedicatedMachine();
 
         double granularityMs = MeasureSleep1GranularityMilliseconds();
         double bandMs = QuantumBandLowerBound(granularityMs);
@@ -472,6 +475,19 @@ public class SpinLockLatencyTests
             Assert.Ignore(
                 "A controlled handoff needs a core for the holder and one per waiter. With fewer, a waiter " +
                 "cannot spin without starving the holder, and backing off is the correct behaviour.");
+        }
+    }
+
+    private static void RequireDedicatedMachine()
+    {
+        bool isBuildServer = Array.Exists(
+            ["CI", "TF_BUILD", "GITHUB_ACTIONS"], name => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(name)));
+
+        if (isBuildServer && RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        {
+            Assert.Ignore(
+                "Hosted macOS agents are shared virtual machines whose preemption stalls exceed the asserted " +
+                "bounds, and their Sleep(1) granularity is below the quantum band, so there is no cliff to detect.");
         }
     }
 
