@@ -155,7 +155,7 @@ public abstract class AesCcm : IAeadCipher
 
         if (!success)
         {
-            plaintext.Slice(0, ciphertext.Length).Clear();
+            CryptographicOperations.ZeroMemory(plaintext.Slice(0, ciphertext.Length));
         }
 
         return success;

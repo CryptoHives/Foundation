@@ -68,60 +68,101 @@ internal sealed class CavpArchive
     public static CavpArchive TripleDesMultiBlock { get; } =
         new("des/TDESMMT.zip", "04db93728ebf994330b0ba4555d397f8f03c29fd8547d9d586219fabe00e8c78");
 
+    /// <summary>AES-CCM.</summary>
+    public static CavpArchive AesCcm { get; } =
+        new("mac/ccmtestvectors.zip", "0e3c96761bd8f1a0b4dfe666146c32f7d367a49968375ff091b8da9ecaa673aa");
+
+    /// <summary>AES key wrap with and without padding.</summary>
+    public static CavpArchive AesKeyWrap { get; } =
+        new("mac/kwtestvectors.zip", "04a4a82e4de65bca505125295003f9c75a5a815afda046dc83661b8b580dfdf3");
+
+    /// <summary>KBKDF in counter mode.</summary>
+    public static CavpArchive KbkdfCounter { get; } =
+        new("KBKDF800-108/CounterMode.zip", "7252501f27bf108be6eb8f1c8451879a1883dce14853aec48cf23613d62b58d0");
+
     /// <summary>
     /// Reads the vectors of one response file.
     /// </summary>
-    /// <param name="name">The file name without folder and extension.</param>
+    /// <param name="name">The file name without folder; without extension for a <c>.rsp</c> file.</param>
     /// <returns>At least one vector.</returns>
     /// <exception cref="InvalidDataException">The file is missing or has no vectors.</exception>
     public async Task<IReadOnlyList<CavpVector>> Read(string name)
     {
+        string fileName = Path.HasExtension(name) ? name : name + ".rsp";
         byte[] archive = await _download.Get().ConfigureAwait(false);
         using var zip = new ZipArchive(new MemoryStream(archive, writable: false), ZipArchiveMode.Read);
-        ZipArchiveEntry entry = zip.Entries.SingleOrDefault(e => e.Name == name + ".rsp")
-            ?? throw new InvalidDataException($"The archive has no file {name}.rsp.");
+        ZipArchiveEntry entry = zip.Entries.SingleOrDefault(e => e.Name == fileName)
+            ?? throw new InvalidDataException($"The archive has no file {fileName}.");
 
         using var reader = new StreamReader(entry.Open());
-        List<CavpVector> vectors = Parse(reader);
-        return vectors.Count > 0 ? vectors : throw new InvalidDataException($"{name}.rsp has no vectors.");
+        List<CavpVector> vectors = Parse(reader.ReadToEnd().Split('\n'));
+        return vectors.Count > 0 ? vectors : throw new InvalidDataException($"{fileName} has no vectors.");
     }
 
-    private static List<CavpVector> Parse(TextReader reader)
+    private static List<CavpVector> Parse(string[] lines)
     {
-        var vectors = new List<CavpVector>();
-        var section = new Dictionary<string, string>();
-        Dictionary<string, string>? current = null;
-        bool inSectionHeader = false;
+        // In a file with numbered vectors, a group of lines without a number holds values of the vectors that
+        // follow it, such as a key that several vectors share.
+        bool isNumbered = lines.Any(line => IsCount(line.Trim()));
 
-        while (reader.ReadLine() is string text)
+        var vectors = new List<CavpVector>();
+        var shared = new Dictionary<string, string>();
+        var section = new Dictionary<string, string>();
+        var group = new List<string>();
+        bool inSectionHeader = false;
+        bool sectionSeen = false;
+
+        foreach (string text in lines)
         {
             string line = text.Trim();
-            if (line.Length == 0 || line[0] is '#' or '[') current = null;
+            if (line.Length == 0 || line[0] is '#' or '[') EndGroup();
             if (line.Length == 0 || line[0] == '#') continue;
 
             if (line[0] == '[')
             {
-                if (!inSectionHeader) section = [];
+                if (!inSectionHeader) section = new Dictionary<string, string>(shared);
                 inSectionHeader = true;
-                Add(section, line.Trim('[', ']'));
+                sectionSeen = true;
+                foreach (string value in line.Trim('[', ']').Split(',')) Add(section, value);
                 continue;
             }
 
             inSectionHeader = false;
-            if (current is null)
-            {
-                current = new Dictionary<string, string>(section);
-                vectors.Add(new CavpVector(current));
-            }
-
-            Add(current, line);
+            group.Add(line);
         }
 
+        EndGroup();
         return vectors;
+
+        void EndGroup()
+        {
+            if (group.Count == 0) return;
+
+            if (isNumbered && !group.Any(IsCount))
+            {
+                foreach (string line in group)
+                {
+                    Add(section, line);
+                    if (!sectionSeen) Add(shared, line);
+                }
+            }
+            else
+            {
+                var values = new Dictionary<string, string>(section);
+                foreach (string line in group) Add(values, line);
+                vectors.Add(new CavpVector(values));
+            }
+
+            group.Clear();
+        }
     }
 
-    private static void Add(Dictionary<string, string> values, string line)
+    private static bool IsCount(string line) =>
+        line.StartsWith("count", StringComparison.OrdinalIgnoreCase) && line.Substring(5).TrimStart().StartsWith("=", StringComparison.Ordinal);
+
+    private static void Add(Dictionary<string, string> values, string text)
     {
+        string line = text.Trim();
         int separator = line.IndexOf('=');
         string name = separator < 0 ? line : line.Substring(0, separator).Trim();
         values[name] = separator < 0 ? "" : line.Substring(separator + 1).Trim();

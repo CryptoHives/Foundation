@@ -159,7 +159,7 @@ public abstract class AesGcm : IAeadCipher
         bool authentic = CryptographicOperations.FixedTimeEquals(tag, expectedTag.Slice(0, tag.Length));
         if (!authentic)
         {
-            plaintext.Slice(0, ciphertext.Length).Clear();
+            CryptographicOperations.ZeroMemory(plaintext.Slice(0, ciphertext.Length));
             return false;
         }
         return true;
