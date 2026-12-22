@@ -62,6 +62,8 @@ public class Sm4Tests
     /// GB/T 32907-2016 Appendix A: SM4 1,000,000 iterations encryption.
     /// </summary>
     [Test]
+    [Explicit("Slow: a million encryptions.")]
+    [Category("Slow")]
     [CancelAfter(30000)]
     public void Sm4EcbEncrypt1MIterations()
     {

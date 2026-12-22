@@ -153,7 +153,6 @@ public class SlhDsaKeyFormatTests
     }
 
     [Test]
-    [Category("Slow")]
     public void RoundTrippedKey_StillSigns()
     {
         // One f set is enough: this is about the key surviving the encoding, not about signing,
