@@ -45,7 +45,7 @@
     published package.
   -->
   <ItemGroup Label="Tests">
-    <PackageVersion Include="AsyncKeyedLock" Version="8.1.7" />
+    <PackageVersion Include="AsyncKeyedLock" Version="9.0.0" />
     <PackageVersion Include="AsyncUtilities" Version="1.1.1" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
     <PackageVersion Include="Blake3" Version="3.0.2" />
