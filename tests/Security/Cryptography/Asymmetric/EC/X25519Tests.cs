@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace Cryptography.Tests.Asymmetric;
+namespace Cryptography.Tests.Asymmetric.EC;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;

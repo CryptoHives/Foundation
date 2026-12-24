@@ -34,6 +34,7 @@ paths:
 - Pre-hash benchmarks live in the existing `MLDsaBenchmark`/`SlhDsaBenchmark` as `Sign (pre-hash)`/`Verify (pre-hash)` rows rather than separate classes, so each sits beside its pure counterpart. **The pre-hash function is not a free choice**: BouncyCastle binds one into each parameter set (`ml_dsa_65_with_sha512`, `slh_dsa_shake_256f_with_shake256`, …), so `DsaPreHash` makes the same choice for every implementation, and BouncyCastle's rows include the message-hashing cost because its signers take the message, not a digest
 
 **Key agreement (`src/Security/Cryptography/Asymmetric/`):**
+- Algorithms go in subfolders (`EC/`), but the namespace stays `.Asymmetric`, as with `Cipher/Aes` in `.Cipher`; only the internal `Arithmetic/` has its own
 - `X25519DiffieHellman` (shape of the .NET 11 type) and `X448DiffieHellman` (same members) hold keys; `X25519`/`X448` are the internal RFC 7748 functions. Keep the two types identical except for sizes, names and OIDs
 - `Arithmetic/`: `BigUInt` (little-endian `ulong` limbs) and `MontgomeryContext`, internal and shared by all classical algorithms. Take buffers for secrets from `SecretBuffer` (`shared/`), which erases them on dispose. Describe the code as avoiding secret-dependent branches and memory accesses, never as constant time
 - The key formats use `KeyFormat` like the PQC types; the RFC 8410 private key is written by `CurvePrivateKey`
