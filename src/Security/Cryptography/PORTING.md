@@ -6,11 +6,11 @@ against the shipped source. Do not invent members. Human-oriented docs live in `
 - **Package:** `CryptoHives.Foundation.Security.Cryptography` (0.x — the API is pre-1.0
   and may still change between minor versions)
 - **Root namespace:** `CryptoHives.Foundation.Security.Cryptography` with sub-namespaces
-  `.Hash`, `.Mac`, `.Kdf`, `.Cipher`, `.Kem`, `.Dsa`, `.Rng`. The root namespace itself holds
+  `.Hash`, `.Mac`, `.Kdf`, `.Cipher`, `.Asymmetric`, `.Kem`, `.Dsa`, `.Rng`. The root namespace itself holds
   `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) and the `PbeOptions` family;
   `.Rng` holds `RandomNumberGenerator` (see *Random numbers* below)
 - **What it is:** fully managed, deterministic, cross-platform implementations of hashes,
-  MACs, KDFs, ciphers, and post-quantum KEMs and signatures. Hash and cipher types **extend the
+  MACs, KDFs, ciphers, X25519/X448 key agreement, and post-quantum KEMs and signatures. Hash and cipher types **extend the
   `System.Security.Cryptography` base types**, and `.Kem` / `.Dsa` **mirror their names and
   signatures**, so they are drop-in where those are expected — with the deliberate exceptions
   listed under *Key formats*, which are compile errors rather than silent behaviour changes.
@@ -168,6 +168,38 @@ work it was created for.
 
 ---
 
+## Key Agreement — `…Asymmetric`
+
+`using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`
+
+X25519 and X448 (RFC 7748). `X25519DiffieHellman` mirrors the type of the same name in .NET 11,
+except for the key formats below, and `X448DiffieHellman` has the same members. `IsSupported` is
+always `true`.
+
+```csharp
+using var key = X25519DiffieHellman.GenerateKey();
+byte[] publicKey = key.ExportPublicKey();                  // send this to the other party
+
+byte[] secret = key.DeriveRawSecretAgreement(otherPartyPublicKey);
+```
+
+Members (`X` = `X25519DiffieHellman` or `X448DiffieHellman`):
+
+- `static X GenerateKey()`; `static X ImportPrivateKey | ImportPublicKey(ReadOnlySpan<byte>)`, each
+  with a `byte[]` overload; `bool HasPrivateKey { get; }`.
+- `byte[] ExportPrivateKey() | ExportPublicKey()`, each with a `(Span<byte> destination)` overload.
+- `byte[] DeriveRawSecretAgreement(X | byte[])` and
+  `void DeriveRawSecretAgreement(X | ReadOnlySpan<byte>, Span<byte> destination)`.
+- Constants `PrivateKeySizeInBytes`, `PublicKeySizeInBytes`, `SecretAgreementSizeInBytes`:
+  32 bytes for X25519, 56 for X448.
+- `Dispose()` zeroizes the private key.
+
+**Hard rules:** the shared secret is *not* a key — run it through a KDF (`Hkdf`) and erase it with
+`CryptographicOperations.ZeroMemory`. An invalid public key that gives an all-zero secret throws
+`CryptographicException`.
+
+---
+
 ## Post-Quantum KEM — `…Kem`
 
 `using CryptoHives.Foundation.Security.Cryptography.Kem;`
@@ -279,7 +311,8 @@ verification to succeed.
 
 ## Key formats — PKCS#8, SPKI, PEM
 
-Applies to **`MLKem`** (`.Kem`), **`MLDsa`** and **`SlhDsa`** (`.Dsa`). All three carry the same
+Applies to **`MLKem`** (`.Kem`), **`MLDsa`** and **`SlhDsa`** (`.Dsa`), **`X25519DiffieHellman`** and
+**`X448DiffieHellman`** (`.Asymmetric`). All carry the same
 27-member block, on every target framework down to net462. Most of it matches the in-box
 signatures exactly and ports as a `using` swap:
 

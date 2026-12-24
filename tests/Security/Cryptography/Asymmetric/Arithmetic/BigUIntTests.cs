@@ -1,9 +1,9 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace Cryptography.Tests.Asymmetric.BigInt;
+namespace Cryptography.Tests.Asymmetric.Arithmetic;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using CryptoHives.Foundation.Security.Cryptography.Rng;
 using NUnit.Framework;
 using System;
@@ -147,7 +147,7 @@ public class BigUIntTests
     }
 
     // ========================================================================
-    // Compare (constant-time)
+    // Compare
     // ========================================================================
 
     [Test]

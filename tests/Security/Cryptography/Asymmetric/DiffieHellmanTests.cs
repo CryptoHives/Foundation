@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace Cryptography.Tests.Asymmetric.EC;
+namespace Cryptography.Tests.Asymmetric;
 
 using Cryptography.Tests.KeyFormats;
 using CryptoHives.Foundation.Security.Cryptography;
@@ -18,8 +18,8 @@ using System.Security.Cryptography;
 using System.Text;
 using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 using PbeEncryptionAlgorithm = CryptoHives.Foundation.Security.Cryptography.PbeEncryptionAlgorithm;
-using X25519DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC.X25519DiffieHellman;
-using X448DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC.X448DiffieHellman;
+using X25519DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.X25519DiffieHellman;
+using X448DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.X448DiffieHellman;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]

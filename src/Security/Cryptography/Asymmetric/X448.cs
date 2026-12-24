@@ -1,9 +1,9 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using System;
 
 /// <summary>
@@ -21,6 +21,11 @@ internal static class X448
 
     private const int N = 7;
     private const ulong A24 = 39081; // (A-2)/4 for A = 156326
+
+    // p = 2⁴⁴⁸ − 2²²⁴ − 1
+    private static readonly MontgomeryContext Field = new([
+        0xFFFFFFFFFFFFFFFFUL, 0xFFFFFFFFFFFFFFFFUL, 0xFFFFFFFFFFFFFFFFUL, 0xFFFFFFFEFFFFFFFFUL,
+        0xFFFFFFFFFFFFFFFFUL, 0xFFFFFFFFFFFFFFFFUL, 0xFFFFFFFFFFFFFFFFUL]);
 
     /// <summary>
     /// Computes the X448 function: result = clamp(k) · u on Curve448.
@@ -41,19 +46,9 @@ internal static class X448
 
         // Decode u-coordinate (no masking needed — 448 bits fills 56 bytes exactly)
         Span<ulong> uLimbs = stackalloc ulong[N];
-        X25519.FromLittleEndianBytes(u[..KeySize], uLimbs);
+        BigUInt.FromLittleEndianBytes(u[..KeySize], uLimbs);
 
-        // Field setup: p = 2⁴⁴⁸ − 2²²⁴ − 1
-        Span<ulong> pLimbs = stackalloc ulong[N];
-        pLimbs[0] = 0xFFFFFFFFFFFFFFFFUL;
-        pLimbs[1] = 0xFFFFFFFFFFFFFFFFUL;
-        pLimbs[2] = 0xFFFFFFFFFFFFFFFFUL;
-        pLimbs[3] = 0xFFFFFFFEFFFFFFFFUL;
-        pLimbs[4] = 0xFFFFFFFFFFFFFFFFUL;
-        pLimbs[5] = 0xFFFFFFFFFFFFFFFFUL;
-        pLimbs[6] = 0xFFFFFFFFFFFFFFFFUL;
-
-        var field = new MontgomeryContext(pLimbs);
+        MontgomeryContext field = Field;
 
         // This also reduces u if it is not less than p
         Span<ulong> uMont = stackalloc ulong[N];
@@ -141,7 +136,7 @@ internal static class X448
         field.FromMontgomery(z2, z2Norm);
 
         Span<ulong> pMinus2 = stackalloc ulong[N];
-        BigUInt.SubWord(pLimbs, 2, pMinus2);
+        BigUInt.SubWord(field.Modulus, 2, pMinus2);
 
         Span<ulong> z2Inv = secrets.Take(N);
         field.ModExp(z2Norm, pMinus2, z2Inv);
@@ -155,7 +150,7 @@ internal static class X448
         Span<ulong> resNorm = secrets.Take(N);
         field.FromMontgomery(resMont, resNorm);
 
-        X25519.ToLittleEndianBytes(resNorm, result[..KeySize]);
+        BigUInt.ToLittleEndianBytes(resNorm, result[..KeySize]);
     }
 
     /// <summary>

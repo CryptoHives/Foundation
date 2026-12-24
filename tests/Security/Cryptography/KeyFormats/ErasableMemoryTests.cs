@@ -4,7 +4,7 @@
 namespace Cryptography.Tests.KeyFormats;
 
 using CryptoHives.Foundation.Security.Cryptography;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using CryptoHives.Foundation.Security.Cryptography.Dsa;
 using CryptoHives.Foundation.Security.Cryptography.Kem;
 using NUnit.Framework;

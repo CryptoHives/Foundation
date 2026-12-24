@@ -1,11 +1,10 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using System;
-using System.Buffers.Binary;
 
 /// <summary>
 /// Implements the X25519 Diffie-Hellman function per RFC 7748.
@@ -20,8 +19,12 @@ internal static class X25519
     /// </summary>
     public const int KeySize = 32;
 
-    private const int LimbCount = 4;
+    private const int N = 4;
     private const ulong A24 = 121665; // (A-2)/4 for A = 486662, used with AA in the ladder step
+
+    // p = 2²⁵⁵ − 19
+    private static readonly MontgomeryContext Field = new([
+        0xFFFFFFFFFFFFFFEDUL, 0xFFFFFFFFFFFFFFFFUL, 0xFFFFFFFFFFFFFFFFUL, 0x7FFFFFFFFFFFFFFFUL]);
 
     /// <summary>
     /// Computes the X25519 function: result = clamp(k) · u on Curve25519.
@@ -31,9 +34,8 @@ internal static class X25519
     /// <param name="result">The 32-byte shared secret (little-endian).</param>
     public static void ScalarMult(ReadOnlySpan<byte> k, ReadOnlySpan<byte> u, Span<byte> result)
     {
-        const int n = LimbCount;
         using var secretBytes = new SecretBuffer<byte>(stackalloc byte[KeySize]);
-        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[19 * n]);
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[19 * N]);
 
         // Clamp scalar per RFC 7748 §5
         Span<byte> scalar = secretBytes.Take(KeySize);
@@ -47,39 +49,32 @@ internal static class X25519
         u[..KeySize].CopyTo(uBytes);
         uBytes[31] &= 127;
 
-        Span<ulong> uLimbs = stackalloc ulong[n];
-        FromLittleEndianBytes(uBytes, uLimbs);
+        Span<ulong> uLimbs = stackalloc ulong[N];
+        BigUInt.FromLittleEndianBytes(uBytes, uLimbs);
 
-        // Field setup: p = 2²⁵⁵ − 19
-        Span<ulong> pLimbs = stackalloc ulong[n];
-        pLimbs[0] = 0xFFFFFFFFFFFFFFEDUL;
-        pLimbs[1] = 0xFFFFFFFFFFFFFFFFUL;
-        pLimbs[2] = 0xFFFFFFFFFFFFFFFFUL;
-        pLimbs[3] = 0x7FFFFFFFFFFFFFFFUL;
-
-        var field = new MontgomeryContext(pLimbs);
+        MontgomeryContext field = Field;
 
         // This also reduces u if it is not less than p
-        Span<ulong> uMont = stackalloc ulong[n];
+        Span<ulong> uMont = stackalloc ulong[N];
         field.ToMontgomery(uLimbs, uMont);
 
-        Span<ulong> oneMont = stackalloc ulong[n];
-        Span<ulong> oneNorm = stackalloc ulong[n];
+        Span<ulong> oneMont = stackalloc ulong[N];
+        Span<ulong> oneNorm = stackalloc ulong[N];
         oneNorm.Clear();
         oneNorm[0] = 1;
         field.ToMontgomery(oneNorm, oneMont);
 
-        Span<ulong> a24Norm = stackalloc ulong[n];
+        Span<ulong> a24Norm = stackalloc ulong[N];
         a24Norm.Clear();
         a24Norm[0] = A24;
-        Span<ulong> a24Mont = stackalloc ulong[n];
+        Span<ulong> a24Mont = stackalloc ulong[N];
         field.ToMontgomery(a24Norm, a24Mont);
 
         // Montgomery ladder state: x2:z2 = 1:0, x3:z3 = u:1
-        Span<ulong> x2 = secrets.Take(n);
-        Span<ulong> z2 = secrets.Take(n);
-        Span<ulong> x3 = secrets.Take(n);
-        Span<ulong> z3 = secrets.Take(n);
+        Span<ulong> x2 = secrets.Take(N);
+        Span<ulong> z2 = secrets.Take(N);
+        Span<ulong> x3 = secrets.Take(N);
+        Span<ulong> z3 = secrets.Take(N);
 
         oneMont.CopyTo(x2);
         z2.Clear();
@@ -87,16 +82,16 @@ internal static class X25519
         oneMont.CopyTo(z3);
 
         // Temporaries for the ladder step
-        Span<ulong> a = secrets.Take(n);
-        Span<ulong> aa = secrets.Take(n);
-        Span<ulong> b = secrets.Take(n);
-        Span<ulong> bb = secrets.Take(n);
-        Span<ulong> e = secrets.Take(n);
-        Span<ulong> c = secrets.Take(n);
-        Span<ulong> d = secrets.Take(n);
-        Span<ulong> da = secrets.Take(n);
-        Span<ulong> cb = secrets.Take(n);
-        Span<ulong> t0 = secrets.Take(n);
+        Span<ulong> a = secrets.Take(N);
+        Span<ulong> aa = secrets.Take(N);
+        Span<ulong> b = secrets.Take(N);
+        Span<ulong> bb = secrets.Take(N);
+        Span<ulong> e = secrets.Take(N);
+        Span<ulong> c = secrets.Take(N);
+        Span<ulong> d = secrets.Take(N);
+        Span<ulong> da = secrets.Take(N);
+        Span<ulong> cb = secrets.Take(N);
+        Span<ulong> t0 = secrets.Take(N);
 
         ulong swap = 0;
 
@@ -141,25 +136,25 @@ internal static class X25519
         BigUInt.ConditionalSwap(swap, z2, z3);
 
         // Result = x2 · z2⁻¹ mod p
-        Span<ulong> z2Norm = secrets.Take(n);
+        Span<ulong> z2Norm = secrets.Take(N);
         field.FromMontgomery(z2, z2Norm);
 
-        Span<ulong> pMinus2 = stackalloc ulong[n];
-        BigUInt.SubWord(pLimbs, 2, pMinus2);
+        Span<ulong> pMinus2 = stackalloc ulong[N];
+        BigUInt.SubWord(field.Modulus, 2, pMinus2);
 
-        Span<ulong> z2Inv = secrets.Take(n);
+        Span<ulong> z2Inv = secrets.Take(N);
         field.ModExp(z2Norm, pMinus2, z2Inv);
 
-        Span<ulong> z2InvMont = secrets.Take(n);
+        Span<ulong> z2InvMont = secrets.Take(N);
         field.ToMontgomery(z2Inv, z2InvMont);
 
-        Span<ulong> resMont = secrets.Take(n);
+        Span<ulong> resMont = secrets.Take(N);
         field.MontMul(x2, z2InvMont, resMont);
 
-        Span<ulong> resNorm = secrets.Take(n);
+        Span<ulong> resNorm = secrets.Take(N);
         field.FromMontgomery(resMont, resNorm);
 
-        ToLittleEndianBytes(resNorm, result[..KeySize]);
+        BigUInt.ToLittleEndianBytes(resNorm, result[..KeySize]);
     }
 
     /// <summary>
@@ -173,47 +168,5 @@ internal static class X25519
         basePoint.Clear();
         basePoint[0] = 9; // u(G) = 9
         ScalarMult(privateKey, basePoint, publicKey);
-    }
-
-    // ========================================================================
-    // Little-Endian Byte Helpers
-    // ========================================================================
-
-    internal static void FromLittleEndianBytes(ReadOnlySpan<byte> bytes, Span<ulong> limbs)
-    {
-        limbs.Clear();
-        int limbCount = Math.Min(limbs.Length, (bytes.Length + 7) / 8);
-        for (int i = 0; i < limbCount; i++)
-        {
-            int offset = i * 8;
-            int remaining = bytes.Length - offset;
-            if (remaining >= 8)
-            {
-                limbs[i] = BinaryPrimitives.ReadUInt64LittleEndian(bytes.Slice(offset, 8));
-            }
-            else
-            {
-                limbs[i] = BinaryLoad.ReadUInt64LittleEndianPadded(bytes[offset..]);
-            }
-        }
-    }
-
-    internal static void ToLittleEndianBytes(ReadOnlySpan<ulong> limbs, Span<byte> bytes)
-    {
-        bytes.Clear();
-        int limbCount = Math.Min(limbs.Length, (bytes.Length + 7) / 8);
-        for (int i = 0; i < limbCount; i++)
-        {
-            int offset = i * 8;
-            int remaining = bytes.Length - offset;
-            if (remaining >= 8)
-            {
-                BinaryPrimitives.WriteUInt64LittleEndian(bytes.Slice(offset, 8), limbs[i]);
-            }
-            else
-            {
-                BinaryStore.WriteUInt64LittleEndianTruncated(limbs[i], bytes[offset..]);
-            }
-        }
     }
 }

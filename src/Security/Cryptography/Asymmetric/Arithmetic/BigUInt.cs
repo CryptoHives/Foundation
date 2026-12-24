@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 
 using System;
 using System.Buffers.Binary;
@@ -159,11 +159,11 @@ internal static class BigUInt
     }
 
     // ========================================================================
-    // Comparison (constant-time)
+    // Comparison
     // ========================================================================
 
     /// <summary>
-    /// Compares two multi-precision integers in constant time.
+    /// Compares two multi-precision integers.
     /// </summary>
     /// <param name="a">First operand (little-endian limbs).</param>
     /// <param name="b">Second operand (same length as <paramref name="a"/>).</param>
@@ -196,7 +196,7 @@ internal static class BigUInt
     }
 
     /// <summary>
-    /// Checks whether two multi-precision integers are equal in constant time.
+    /// Checks whether two multi-precision integers are equal, reading every limb.
     /// </summary>
     /// <param name="a">First operand.</param>
     /// <param name="b">Second operand (same length).</param>
@@ -213,7 +213,7 @@ internal static class BigUInt
     }
 
     /// <summary>
-    /// Returns whether the value is zero in constant time.
+    /// Returns whether the value is zero, reading every limb.
     /// </summary>
     /// <param name="a">The value to check.</param>
     /// <returns><see langword="true"/> if all limbs are zero.</returns>
@@ -245,7 +245,7 @@ internal static class BigUInt
     }
 
     // ========================================================================
-    // Reduction (constant-time)
+    // Reduction
     // ========================================================================
 
     /// <summary>
@@ -420,7 +420,7 @@ internal static class BigUInt
     /// <remarks>
     /// Optimized squaring uses the symmetry a[i]×a[j] = a[j]×a[i], computing
     /// off-diagonal products once and doubling, then adding diagonal products.
-    /// This saves ~25% of multiplications compared to generic <see cref="Mul"/>.
+    /// This needs fewer multiplications than <see cref="Mul"/>.
     /// </remarks>
     public static void Square(ReadOnlySpan<ulong> a, Span<ulong> result)
     {
@@ -475,7 +475,7 @@ internal static class BigUInt
     }
 
     // ========================================================================
-    // Conditional Operations (constant-time)
+    // Conditional Operations
     // ========================================================================
 
     /// <summary>
@@ -485,7 +485,7 @@ internal static class BigUInt
     /// <param name="dst">Destination buffer.</param>
     /// <param name="src">Source buffer (same length as <paramref name="dst"/>).</param>
     /// <remarks>
-    /// Executes in constant time regardless of <paramref name="condition"/>.
+    /// Executes the same operations regardless of <paramref name="condition"/>.
     /// </remarks>
     public static void ConditionalCopy(ulong condition, Span<ulong> dst, ReadOnlySpan<ulong> src)
     {
@@ -621,13 +621,60 @@ internal static class BigUInt
         }
     }
 
+    /// <summary>
+    /// Copies little-endian bytes into a limb span.
+    /// </summary>
+    /// <param name="littleEndianBytes">Source bytes in little-endian order (LSB first).</param>
+    /// <param name="result">Destination limb span (little-endian); limbs above the value are set to zero, bytes beyond it are ignored.</param>
+    public static void FromLittleEndianBytes(ReadOnlySpan<byte> littleEndianBytes, Span<ulong> result)
+    {
+        result.Clear();
+        int limbCount = Math.Min(result.Length, (littleEndianBytes.Length + 7) / 8);
+        for (int i = 0; i < limbCount; i++)
+        {
+            int offset = i * 8;
+            int remaining = littleEndianBytes.Length - offset;
+            if (remaining >= 8)
+            {
+                result[i] = BinaryPrimitives.ReadUInt64LittleEndian(littleEndianBytes.Slice(offset, 8));
+            }
+            else
+            {
+                result[i] = BinaryLoad.ReadUInt64LittleEndianPadded(littleEndianBytes[offset..]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Exports a limb span to little-endian bytes.
+    /// </summary>
+    /// <param name="a">Source limbs (little-endian).</param>
+    /// <param name="littleEndianBytes">Destination bytes in little-endian order, padded with zeros; a value that does not fit is truncated.</param>
+    public static void ToLittleEndianBytes(ReadOnlySpan<ulong> a, Span<byte> littleEndianBytes)
+    {
+        littleEndianBytes.Clear();
+        int limbCount = Math.Min(a.Length, (littleEndianBytes.Length + 7) / 8);
+        for (int i = 0; i < limbCount; i++)
+        {
+            int offset = i * 8;
+            int remaining = littleEndianBytes.Length - offset;
+            if (remaining >= 8)
+            {
+                BinaryPrimitives.WriteUInt64LittleEndian(littleEndianBytes.Slice(offset, 8), a[i]);
+            }
+            else
+            {
+                BinaryStore.WriteUInt64LittleEndianTruncated(a[i], littleEndianBytes[offset..]);
+            }
+        }
+    }
+
     // ========================================================================
     // Internal Helpers
     // ========================================================================
 
     /// <summary>
-    /// Returns 1 if <paramref name="a"/> &gt; <paramref name="b"/>, 0 otherwise.
-    /// Constant-time.
+    /// Returns 1 if <paramref name="a"/> &gt; <paramref name="b"/>, 0 otherwise, without a branch.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong ConstantTimeGt(ulong a, ulong b)

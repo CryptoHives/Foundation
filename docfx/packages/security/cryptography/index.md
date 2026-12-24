@@ -1,13 +1,13 @@
 ---
 title: Security.Cryptography Package
-_description: CryptoHives.Foundation.Security.Cryptography — fully managed, OS-independent implementations of hashes, MACs, ciphers, AEAD, KDFs, ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), with hash and cipher types that drop in for the System.Security.Cryptography base types, with optional hardware acceleration. Targets net462 through net11.0.
+_description: CryptoHives.Foundation.Security.Cryptography — fully managed, OS-independent implementations of hashes, MACs, ciphers, AEAD, KDFs, X25519 and X448 key agreement, ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), with hash and cipher types that drop in for the System.Security.Cryptography base types, with optional hardware acceleration. Targets net462 through net11.0.
 ---
 
 # CryptoHives.Foundation.Security.Cryptography Package
 
 ## Overview
 
-Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. No OS crypto dependency means deterministic results on every platform. Where the hardware supports it, intrinsics are used automatically — AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64; ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64 — in some cases outperforming the OS-provided implementation.
+Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. No OS crypto dependency means deterministic results on every platform. Where the hardware supports it, intrinsics are used automatically — AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64; ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64 — in some cases outperforming the OS-provided implementation.
 
 ## Key Features
 
@@ -17,9 +17,10 @@ Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, and pos
 - **Broad coverage** — SHA-1/2/3, BLAKE2/3, KMAC, AES-GCM/CCM, ChaCha20-Poly1305, Ascon-AEAD128, and more
 - **AEAD support** — AES-GCM, AES-CCM, AES-GCM-SIV, ChaCha20-Poly1305, XChaCha20-Poly1305, Ascon-AEAD128, GCM/CCM over the regional block ciphers (SM4, ARIA, Camellia, SEED, Kuznyechik), and Kuznyechik-MGM and Magma-MGM
 - **Key management** — AES Key Wrap (RFC 3394) and AES Key Wrap with Padding (RFC 5649), with the key wrap API of the in-box `Aes` type
+- **Key agreement** — X25519 and X448 (RFC 7748) on every target framework, mirroring the .NET 11 `X25519DiffieHellman` API
 - **Post-quantum KEM** — ML-KEM-512/768/1024 (FIPS 203) on every target framework, mirroring the .NET 10 `MLKem` API
 - **Post-quantum signatures** — ML-DSA-44/65/87 (FIPS 204) and SLH-DSA (FIPS 205, all 12 parameter sets) on every target framework, mirroring the .NET 10 `MLDsa`/`SlhDsa` APIs — the complete NIST PQC trio
-- **Key formats** — PKCS#8, SubjectPublicKeyInfo and PEM import/export for ML-KEM, ML-DSA and SLH-DSA keys, including PBES2-encrypted PKCS#8, matching .NET 10 byte for byte
+- **Key formats** — PKCS#8, SubjectPublicKeyInfo and PEM import/export for ML-KEM, ML-DSA, SLH-DSA, X25519 and X448 keys, including PBES2-encrypted PKCS#8; the post-quantum formats match .NET 10 byte for byte
 - **Erasable memory** — no member takes a password or returns a plaintext private key as a `string`; secrets stay in spans the caller can wipe with the public `CryptographicOperations.ZeroMemory` (see [Erasable Memory](erasable-memory.md))
 - **Variable-length output** — XOF support for SHAKE, cSHAKE, TurboSHAKE, KT128/256, KMAC, BLAKE3 and Ascon-XOF128
 - **Keyed hashing** — built-in MAC modes for BLAKE2, BLAKE3, and KMAC
@@ -139,6 +140,16 @@ using CryptoHives.Foundation.Security.Cryptography.Rng;
 | Concat KDF | NIST SP 800-56A/56C | [Details](kdf-algorithms.md#concat-kdf--one-step-sp-800-56a--sp-800-56c) |
 | PBKDF2 | RFC 8018 | [Details](kdf-algorithms.md#pbkdf2-password-based-kdf) |
 | BLAKE3 DeriveKey | BLAKE3 Spec | [Details](hash-algorithms.md#blake3) |
+
+### Key Agreement
+
+The types are `X25519DiffieHellman` and `X448DiffieHellman` in the `Asymmetric` namespace. Use the shared secret only as
+input of a KDF such as HKDF.
+
+| Algorithm | Standard | Key and secret size | Key formats |
+|-----------|----------|---------------------|-------------|
+| X25519 | RFC 7748 | 32 bytes | RFC 8410 |
+| X448 | RFC 7748 | 56 bytes | RFC 8410 |
 
 ### Key Encapsulation Mechanisms (KEM)
 
@@ -437,6 +448,7 @@ Every implementation is verified against its official test vectors:
 - **NIST SP 800-185**: cSHAKE, KMAC
 - **NIST SP 800-232**: Ascon-Hash256, Ascon-XOF128
 - **RFC 2104**: HMAC
+- **RFC 7748**: X25519, X448 (BouncyCastle interop)
 - **RFC 3610**: AES-CCM
 - **RFC 4231**: HMAC-SHA-2 test vectors
 - **RFC 5869**: HKDF (HMAC-based Key Derivation)
@@ -496,6 +508,8 @@ Every implementation uses fixed-size internal buffers sized to its block size �
 | AES Key Wrap (KW/KWP) | Yes (all TFMs, managed + AES-NI) | KWP .NET 10+, KW .NET 11+ (OS-dependent) |
 | ChaCha20 stream cipher | Yes (managed + SSSE3/AVX2) | No |
 | HKDF | Yes (all TFMs, pluggable HMAC) | .NET Core 3.0+ only |
+| X25519 (RFC 7748) | Yes (all TFMs, fully managed) | .NET 11+ only (OS-dependent) |
+| X448 (RFC 7748) | Yes (all TFMs, fully managed) | No |
 | ML-KEM (FIPS 203) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
 | ML-DSA (FIPS 204) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
 | SLH-DSA (FIPS 205) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
