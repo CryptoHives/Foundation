@@ -502,6 +502,49 @@ public class BigUIntTests
         Assert.That(limbs[1], Is.EqualTo(1UL));
     }
 
+    [Test]
+    public void LittleEndianRoundTripMatchesBigIntegerForEveryLength([Range(0, 33)] int length)
+    {
+        byte[] input = new byte[length];
+        for (int i = 0; i < length; i++) input[i] = (byte)((0xA5 ^ (i * 37)) & 0xFF);
+        byte[] reversed = (byte[])input.Clone();
+        Array.Reverse(reversed);
+
+        ulong[] limbs = [ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue];
+        BigUInt.FromLittleEndianBytes(input, limbs);
+        Assert.That(ToBigInteger(limbs), Is.EqualTo(FromBigEndian(reversed)));
+
+        byte[] output = new byte[length];
+        BigUInt.ToLittleEndianBytes(limbs, output);
+        Assert.That(output, Is.EqualTo(input));
+    }
+
+    [Test]
+    public void FromLittleEndianBytesThrowsWhenTheInputIsLongerThanTheLimbs()
+    {
+        Assert.Throws<ArgumentException>(() => BigUInt.FromLittleEndianBytes(new byte[9], new ulong[1]));
+    }
+
+    [Test]
+    public void ToLittleEndianBytesPadsWithTrailingZeros()
+    {
+        byte[] output = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+
+        BigUInt.ToLittleEndianBytes([0x0102UL], output);
+
+        Assert.That(output, Is.EqualTo(new byte[] { 0x02, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0 }));
+    }
+
+    [Test]
+    public void ToLittleEndianBytesTruncatesAValueThatDoesNotFit()
+    {
+        byte[] output = new byte[3];
+
+        BigUInt.ToLittleEndianBytes([0x0807_0605_0403_0201UL, 1UL], output);
+
+        Assert.That(output, Is.EqualTo(new byte[] { 0x01, 0x02, 0x03 }));
+    }
+
     // ========================================================================
     // BitLength
     // ========================================================================
