@@ -78,6 +78,7 @@
   <!-- LLM/agent usage + porting guide, shipped at the package root -->
   <ItemGroup>
     <None Include="PORTING.md" Pack="true" PackagePath="" />
+    <None Include="../../THIRD-PARTY-NOTICES.txt" Pack="true" Visible="false" PackagePath="" />
     <None Update="README.md" Visible="true" />
   </ItemGroup>
 
