@@ -1282,7 +1282,7 @@ These steps follow those of section 13:
 16. **Revocation:** CRLs and OCSP.
 17. **Policies:** RFC 9618, with trust anchors as in RFC 5937.
 
-The last steps add what is still missing. They do not depend on each other, except that step 24 comes last:
+The last steps add what is still missing. They do not depend on each other, except that step 24 comes last. Step 25 is optional and may also follow it:
 
 18. **Older PEM private keys:** read `RSA PRIVATE KEY` (RFC 8017 Appendix A.1.2) and `EC PRIVATE KEY` (RFC 5915 §4). Encrypted
     files with a `DEK-Info` header are rejected, as their key derivation is weak. New files always use PKCS#8.
@@ -1327,6 +1327,20 @@ The last steps add what is still missing. They do not depend on each other, exce
     - Check that key agreement works with these curves too, as the OPC UA policies need it.
 24. **Interoperability layer:** the parts of the .NET API that the other steps left out, on top of this package (section 1).
     It also maps `ChainValidationStatus` to `X509ChainStatusFlags`. The list of members is agreed with the user first.
+25. **SM2, optional:** only if Chinese certificates are needed, for example TLCP or the TLS 1.3 suites of RFC 8998. It comes
+    after the Weierstrass PR of #396, whose field and point code it uses. Written from GB/T 32918 and ISO/IEC 14888-3 only;
+    other implementations, such as CryptoBase, are not opened.
+    - The curve `sm2p256v1` (OID 1.2.156.10197.1.301) is a prime curve with `a` = -3, so the rules for the NIST curves apply.
+    - Signatures: the digest is SM3 over Z_A and the message, where Z_A is SM3 over the length and value of the signer ID,
+      the curve parameters and the public key. The default ID is `1234567812345678` (RFC 8998); a different ID is an
+      option. The signature formula differs from ECDSA, so it gets its own code, with nonces as in section 5.
+    - Certificates: SM2 with SM3 (OID 1.2.156.10197.1.501) for certificates, CRLs, OCSP and requests, with the
+      parameter encoding of GM/T 0015, which is checked first. `CertificateKey` creates, imports and exports such keys
+      with PKCS#8, PEM and PFX. External keys sign Z_A and the message through the callback that gets the whole message
+      (step 22).
+    - Key exchange and encryption (GB/T 32918.3 and .4) are left out until a user needs them.
+    - Tests: the examples in GB/T 32918, and comparison with BouncyCastle, which supports SM2.
+    - Not planned: SM9, as identity-based keys replace certificates and need pairings, and ZUC, which certificates do not use.
 
 ### Tests
 
@@ -1345,6 +1359,7 @@ The last steps add what is still missing. They do not depend on each other, exce
 - Nearly all PKITS files use RSA 2048 with SHA-256 and end on 2030-12-31, so the tests set `Time`. The few tests with
   DSA cannot pass, as DSA is not supported; for them the test expects `InvalidSignature`. Two certificates cannot be parsed,
   because their wrong signature does not consist of whole bytes. The same is true for one CRL.
+- The x509-limbo suite covers path validation beyond PKITS, see section 16.
 
 ### Out of scope
 
@@ -1386,8 +1401,9 @@ To decide in the review:
 - [ ] Whether a helper that downloads CRLs and OCSP responses is wanted. Today the caller does it, see section 15.
 - [ ] The temporary values that `MontgomeryContext` leaves on the stack, see section 5.
 - [ ] Whether the Certificates package becomes packable with this PR.
+- [ ] Whether the x509-limbo tests come with this PR or right after it.
 
-Proposed for later PRs: step 22, then 23, 20, 21, and 24 last.
+Proposed for later PRs: step 22, then 23, 20, 21, and 24 last. Step 25 only if Chinese certificates are needed.
 
 ### NIST vectors for the algorithm PRs of #396
 
@@ -1405,3 +1421,33 @@ release `acvp-archive-<number>`, NIST second, and not checked in:
   if key generation follows FIPS 186-5 Appendix A.1.
 - **ECDSA, ECDH:** `ECDSA-KeyGen/KeyVer/SigGen/SigVer-FIPS186-5` and `KAS-ECC-SSC-Sp800-56Ar3` for the NIST curves.
   secp256k1 and Brainpool are not in them.
+
+### Wycheproof and x509-limbo
+
+Two more suites, both maintained by C2SP under Apache-2.0. They hold test data only. Use the JSON files and nothing
+else: do not open their tools, generators or harness code, and not the published results of other implementations.
+Download each file on first use through `TestDownload`, from `raw.githubusercontent.com` at a pinned commit with a pinned
+SHA-256, keep it in the cache outside the repository and do not check it in. Without a network the tests are skipped
+with a message, but in CI they fail.
+
+**Wycheproof** (`C2SP/wycheproof`, `testvectors_v1/`): edge cases and known attacks, such as invalid points, small-order
+keys, signature malleability and wrong encodings. They go with the algorithm PRs of #396:
+
+- **X25519, X448:** `x25519_test`, `x448_test`, and `x25519_asn_test`, `x448_asn_test`, `x25519_pem_test`,
+  `x448_pem_test` for the key formats.
+- **Ed25519, Ed448:** `ed25519_test`, `ed448_test`.
+- **RSA:** `rsa_signature_*`, `rsa_pkcs1_*` and `rsa_pss_*`; `rsa_oaep_*` for encryption.
+- **ECDSA, ECDH:** `ecdsa_secp{256,384,521}r1_*`, `ecdsa_brainpoolP*_*` and `ecdsa_secp256k1_*` (verify only), with
+  both DER and `_p1363` signatures; `ecdh_secp{256,384,521}r1_*` and `ecdh_brainpoolP*_*`. This is where Brainpool
+  and secp256k1, which ACVP lacks, get vectors. Leave out the curves we do not support (`secp160*`, `secp192*`,
+  `secp224k1`, `sect*`) and the `_webcrypto` and `_jwk` files.
+
+Each case has a `result` of `valid`, `invalid` or `acceptable`, and flags. A `valid` case must pass and an `invalid` one
+must fail. For `acceptable`, decide per flag; list the decision with a reason in the test.
+
+**x509-limbo** (`C2SP/x509-limbo`, `limbo.json`): path validation cases for RFC 5280 and the CA/Browser Forum rules,
+for example name constraints, path length, key usage, extended key usage and host names. It goes with the chain
+validation of section 15. Each case gives the trusted and untrusted certificates, the leaf, a validation time, the
+expected peer name and purpose, and whether the path is valid. Map each case to the API of section 15 and compare only
+with its expected result. Cases that the API cannot express, and intended differences, are listed in the test with a
+reason, like the PKITS exceptions. The file is large, so download it once and share it between the tests.
