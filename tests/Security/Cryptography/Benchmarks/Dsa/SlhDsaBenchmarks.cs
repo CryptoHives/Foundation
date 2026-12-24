@@ -5,7 +5,7 @@ namespace Cryptography.Tests.Benchmarks.Dsa;
 
 using BenchmarkDotNet.Attributes;
 using Cryptography.Tests.Adapter.Dsa;
-using Cryptography.Tests.Dsa.SlhDsa;
+using Cryptography.Tests.Dsa;
 using CryptoHives.Foundation.Security.Cryptography.Dsa;
 using NUnit.Framework;
 using System;
@@ -246,7 +246,7 @@ public class SlhDsaBenchmark
     /// <param name="privateKey">Receives the 4n-byte private key.</param>
     internal static void ExpandSharedKey(string category, out byte[] publicKey, out byte[] privateKey)
     {
-        SlhDsaParams p = SlhDsaAcvpVectors.AlgorithmFor(category).Parameters;
+        SlhDsaParams p = PreHashTestUtil.SlhDsaParamsFor(category);
 
         // Three n-byte seeds from one fixed pattern, so the material is stable across runs and
         // machines but the three seeds are not equal to each other.
