@@ -45,21 +45,21 @@
     published package.
   -->
   <ItemGroup Label="Tests">
-    <PackageVersion Include="AsyncKeyedLock" Version="8.1.7" />
+    <PackageVersion Include="AsyncKeyedLock" Version="9.0.0" />
     <PackageVersion Include="AsyncUtilities" Version="1.1.1" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
-    <PackageVersion Include="Blake3" Version="3.0.2" />
-    <PackageVersion Include="Blake3.Managed" Version="1.10.0" />
-    <PackageVersion Include="Blake3.Native" Version="3.0.2" />
+    <PackageVersion Include="Blake3" Version="3.1.0" />
+    <PackageVersion Include="Blake3.Managed" Version="1.13.0" />
+    <PackageVersion Include="Blake3.Native" Version="3.1.0" />
     <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="Dao.IndividualLock" Version="3.1.1" />
-    <PackageVersion Include="DotNext.Threading" Version="6.12.1" />
+    <PackageVersion Include="DotNext.Threading" Version="6.18.1" />
     <PackageVersion Include="HashifyNET" Version="7.1.1" />
     <PackageVersion Include="IndexRange" Version="1.1.1" />
-    <PackageVersion Include="KeyedSemaphores" Version="6.1.0" />
+    <PackageVersion Include="KeyedSemaphores" Version="6.2.1" />
     <PackageVersion Include="Konscious.Security.Cryptography.Blake2" Version="1.1.1" />
-    <PackageVersion Include="KyberNET" Version="1.0.3" />
+    <PackageVersion Include="KyberNET" Version="1.0.4" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.CodeFix.Testing" Version="1.1.4" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />

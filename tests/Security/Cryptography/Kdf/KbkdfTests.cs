@@ -7,7 +7,9 @@ using CryptoHives.Foundation.Security.Cryptography.Kdf;
 using CryptoHives.Foundation.Security.Cryptography.Mac;
 using NUnit.Framework;
 using System;
+using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -251,5 +253,31 @@ public sealed class KbkdfTests
 
         Assert.That(r1, Is.EqualTo(r2));
     }
-}
 
+    // TripleDES CMAC and HMAC with SHA-224 are not implemented, and the counter is always 32 bits before the fixed data.
+    [Test]
+    public async Task CounterModeMatchesNistCavp(
+        [Values("CMAC_AES128", "CMAC_AES192", "CMAC_AES256", "HMAC_SHA1", "HMAC_SHA256", "HMAC_SHA384", "HMAC_SHA512")]
+        string prf)
+    {
+        HmacFactory factory = prf switch {
+            "HMAC_SHA1" => key => HmacSha1.Create(key),
+            "HMAC_SHA256" => key => HmacSha256.Create(key),
+            "HMAC_SHA384" => key => HmacSha384.Create(key),
+            "HMAC_SHA512" => key => HmacSha512.Create(key),
+            _ => key => AesCmac.Create(key),
+        };
+
+        var vectors = (await CavpArchive.KbkdfCounter.Read("KDFCTR_gen").ConfigureAwait(false))
+            .Where(v => v.Text("PRF") == prf && v.Text("CTRLOCATION") == "BEFORE_FIXED" && v.Text("RLEN") == "32_BITS")
+            .ToList();
+        Assert.That(vectors, Is.Not.Empty);
+
+        foreach (CavpVector vector in vectors)
+        {
+            byte[] output = new byte[vector.Number("L") / 8];
+            Kbkdf.CounterMode(factory, vector.Bytes("KI"), output, vector.Bytes("FixedInputData"));
+            Assert.That(output, Is.EqualTo(vector.Bytes("KO")));
+        }
+    }
+}
