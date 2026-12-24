@@ -13,7 +13,7 @@ using System.Linq;
 using System.Threading.Tasks;
 
 /// <summary>
-/// AES modes, GCM, CCM, key wrap and CMAC with the vectors of the NIST CAVP.
+/// AES modes, Monte Carlo runs, GCM, CCM, key wrap and CMAC with the vectors of the NIST CAVP.
 /// </summary>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -45,28 +45,58 @@ internal class AesCavpTests
 
         foreach (CavpVector vector in vectors)
         {
-            using SymmetricCipher aes = keySize switch {
-                128 => Aes128.Create(tier),
-                192 => Aes192.Create(tier),
-                _ => Aes256.Create(tier),
-            };
-            aes.Padding = PaddingMode.None;
+            using SymmetricCipher aes = CreateAes(mode, keySize, tier);
             aes.Key = vector.Bytes("KEY");
             aes.IV = vector.Has("IV") ? vector.Bytes("IV") : new byte[16];
-            if (mode.StartsWith("CFB", StringComparison.Ordinal))
-            {
-                aes.Mode = CipherMode.CFB;
-                aes.FeedbackSize = mode == "CFB8" ? 8 : 128;
-            }
-            else
-            {
-                aes.Mode = mode switch { "ECB" => CipherMode.ECB, "CBC" => CipherMode.CBC, _ => CipherMode.OFB };
-            }
 
             byte[] plaintext = vector.Bytes("PLAINTEXT");
             byte[] ciphertext = vector.Bytes("CIPHERTEXT");
             Assert.That(aes.Encrypt(plaintext), Is.EqualTo(ciphertext));
             Assert.That(aes.Decrypt(ciphertext), Is.EqualTo(plaintext));
+        }
+    }
+
+    [Test]
+    public async Task MonteCarlo(
+        [Values("ECB", "CBC", "CFB8", "CFB128", "OFB")] string mode,
+        [Values(128, 192, 256)] int keySize,
+        [ValueSource(nameof(_tiers))] SimdSupport tier)
+    {
+        const int Steps = 1000;
+        int unit = mode == "CFB8" ? 1 : 16;
+
+        foreach (CavpVector vector in await CavpArchive.AesMonteCarlo.Read($"{mode}MCT{keySize}").ConfigureAwait(false))
+        {
+            bool encrypt = vector.Has("ENCRYPT");
+            using SymmetricCipher aes = CreateAes(mode, keySize, tier);
+            aes.Key = vector.Bytes("KEY");
+            byte[] iv = mode == "ECB" ? [] : vector.Bytes("IV");
+            aes.IV = mode == "ECB" ? new byte[16] : iv;
+            using ICipherTransform transform = encrypt ? aes.CreateEncryptor() : aes.CreateDecryptor();
+
+            // Each input after the first is the unit of the IV and the outputs that is 16 bytes back, or without an IV
+            // the previous output. No input of a 16-byte chunk depends on an output of the same chunk.
+            int length = ((Steps * unit) + 15) / 16 * 16;
+            byte[] chain = new byte[iv.Length + length];
+            iv.CopyTo(chain, 0);
+            byte[] first = vector.Bytes(encrypt ? "PLAINTEXT" : "CIPHERTEXT");
+            byte[] input = new byte[16];
+
+            for (int offset = 0; offset < length; offset += 16)
+            {
+                for (int k = 0; k < 16; k += unit)
+                {
+                    int step = (offset + k) / unit;
+                    (step == 0 ? first : chain.AsSpan((step - 1) * unit, unit)).CopyTo(input.AsSpan(k));
+                }
+
+                transform.TransformBlock(input, chain.AsSpan(iv.Length + offset, 16));
+            }
+
+            Assert.That(
+                chain.AsSpan(iv.Length + ((Steps - 1) * unit), unit).ToArray(),
+                Is.EqualTo(vector.Bytes(encrypt ? "CIPHERTEXT" : "PLAINTEXT")),
+                $"{(encrypt ? "encrypt" : "decrypt")} {vector.Text("COUNT")}");
         }
     }
 
@@ -186,5 +216,26 @@ internal class AesCavpTests
             if (vector.Has("FAIL")) Assert.That(unwrap, Throws.InstanceOf<System.Security.Cryptography.CryptographicException>(), vector.Text("COUNT"));
             else Assert.That(unwrap(), Is.EqualTo(vector.Bytes("P")));
         }
+    }
+
+    private static SymmetricCipher CreateAes(string mode, int keySize, SimdSupport tier)
+    {
+        SymmetricCipher aes = keySize switch {
+            128 => Aes128.Create(tier),
+            192 => Aes192.Create(tier),
+            _ => Aes256.Create(tier),
+        };
+        aes.Padding = PaddingMode.None;
+        if (mode.StartsWith("CFB", StringComparison.Ordinal))
+        {
+            aes.Mode = CipherMode.CFB;
+            aes.FeedbackSize = mode == "CFB8" ? 8 : 128;
+        }
+        else
+        {
+            aes.Mode = mode switch { "ECB" => CipherMode.ECB, "CBC" => CipherMode.CBC, _ => CipherMode.OFB };
+        }
+
+        return aes;
     }
 }

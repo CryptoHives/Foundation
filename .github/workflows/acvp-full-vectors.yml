@@ -17,6 +17,10 @@ name: ACVP Full Vector Sets
 #
 # See the two fetch scripts for the stratification rules, and the *AcvpVectors classes for how the
 # CRYPTOHIVES_*_ACVP_VECTORS variables override the embedded resources.
+#
+# Tests that take minutes are [Explicit] and categorized Slow, so pull requests and Test Explorer skip them.
+# A filter runs explicit tests only if it selects nothing else and negates nothing, so each job runs its slow
+# cases in a step of their own, and the slow job runs every slow test on the committed selections.
 
 on:
   schedule:
@@ -72,6 +76,15 @@ jobs:
         --filter "FullyQualifiedName~SlhDsaAcvpTests"
         --logger "console;verbosity=normal"
 
+    - name: Run the slow SLH-DSA conformance cases
+      env:
+        CRYPTOHIVES_SLHDSA_ACVP_VECTORS: ${{ github.workspace }}/tests/Security/Cryptography/TestData/slhdsa-acvp-fips205.full.json.gz
+      run: >
+        dotnet test tests/Security/Cryptography/Cryptography.Tests.csproj
+        -c Release --framework net11.0 --no-build
+        --filter "TestCategory=Slow&FullyQualifiedName~SlhDsaAcvpTests"
+        --logger "console;verbosity=normal"
+
     - name: Confirm the committed selection still regenerates identically
       # Regenerating the stratified profile must reproduce the committed JSON exactly. A difference
       # here means either NIST republished a vector file or the script's selection rule drifted —
@@ -117,6 +130,16 @@ jobs:
         --filter "FullyQualifiedName~PreHashAcvpTests"
         --logger "console;verbosity=normal"
 
+    - name: Run the slow pre-hash conformance cases
+      env:
+        CRYPTOHIVES_MLDSA_PREHASH_ACVP_VECTORS: ${{ github.workspace }}/tests/Security/Cryptography/TestData/mldsa-prehash-acvp-fips204.full.json.gz
+        CRYPTOHIVES_SLHDSA_PREHASH_ACVP_VECTORS: ${{ github.workspace }}/tests/Security/Cryptography/TestData/slhdsa-prehash-acvp-fips205.full.json.gz
+      run: >
+        dotnet test tests/Security/Cryptography/Cryptography.Tests.csproj
+        -c Release --framework net11.0 --no-build
+        --filter "TestCategory=Slow&FullyQualifiedName~PreHashAcvpTests"
+        --logger "console;verbosity=normal"
+
     - name: Confirm the committed selections still regenerate identically
       run: |
         python scripts/fetch-mldsa-acvp-vectors.py --profile prehash
@@ -125,3 +148,24 @@ jobs:
                  tests/Security/Cryptography/TestData/slhdsa-prehash-acvp-fips205.json.gz; do
           cmp <(git show "HEAD:$f" | gunzip) <(gunzip -c "$f")
         done
+
+  slow:
+    name: Slow tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.ref }}
+
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: '11.0.x'
+
+    - name: Run the slow tests
+      run: >
+        dotnet test tests/Security/Cryptography/Cryptography.Tests.csproj
+        -c Release --framework net11.0
+        --filter "TestCategory=Slow"
+        --logger "console;verbosity=normal"
