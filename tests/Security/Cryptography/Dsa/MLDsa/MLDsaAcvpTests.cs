@@ -6,169 +6,138 @@ namespace Cryptography.Tests.Dsa.MLDsa;
 using CryptoHives.Foundation.Security.Cryptography.Dsa;
 using NUnit.Framework;
 using System;
+using System.Linq;
+using System.Threading.Tasks;
 
 /// <summary>
 /// Known-answer tests for ML-DSA (FIPS 204) using official NIST ACVP test vectors.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Vectors come from the NIST ACVP-Server validation files (gen-val/json-files/
-/// ML-DSA-keyGen-FIPS204, ML-DSA-sigGen-FIPS204 and ML-DSA-sigVer-FIPS204,
-/// https://github.com/usnistgov/ACVP-Server) and are loaded by <see cref="MLDsaAcvpVectors"/>
-/// from an embedded, gzip-compressed data file. Every test case is named after the parameter
-/// set and the original <c>tcId</c>, so a failure points straight back at the NIST source.
-/// </para>
-/// <para>
-/// Covers key generation, deterministic and hedged signing (byte-exact signatures), and
-/// verification including the modified commitment/z/hint/message rejection cases, for all
-/// parameter sets — external interface, pure ML-DSA (no pre-hash, no external μ).
-/// </para>
-/// <para>
-/// Each operation is exercised twice where the API allows it: once through the stateless
-/// <see cref="IDsa"/> interface and once through the key-holding <see cref="MLDsa"/> API that
-/// mirrors <c>System.Security.Cryptography.MLDsa</c>. The one asymmetry is deliberate and
-/// called out on <see cref="SigGen_AcvpSignatureVerifies_MLDsaApi"/>.
-/// </para>
+/// Each operation runs through the stateless <see cref="IDsa"/> interface and through the
+/// key-holding <see cref="MLDsa"/> API that mirrors <c>System.Security.Cryptography.MLDsa</c>.
+/// The one asymmetry is explained on <see cref="SigGen_AcvpSignaturesVerify_MLDsaApi"/>.
 /// </remarks>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
 public class MLDsaAcvpTests
 {
-    // ========================================================================
-    // Key generation
-    // ========================================================================
-
-    [Test]
-    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.KeyGen))]
-    public void KeyGen_MatchesAcvpVector(string parameterSet, int tcId, string seedHex, string pkHex, string skHex)
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task KeyGen_MatchesAcvpVectors(string parameterSet)
     {
         using IDsa dsa = CreateDsa(parameterSet);
-
-        byte[] pk = new byte[dsa.PublicKeySizeBytes];
-        byte[] sk = new byte[dsa.SecretKeySizeBytes];
-        dsa.GenerateKeyPair(FromHex(seedHex), pk, sk);
-
-        using (Assert.EnterMultipleScope())
+        foreach (MLDsaAcvpVectors.KeyGenCase v in await MLDsaAcvpVectors.KeyGen(parameterSet).ConfigureAwait(false))
         {
-            Assert.That(pk, Is.EqualTo(FromHex(pkHex)), $"{parameterSet} tcId {tcId}: public key mismatch.");
-            Assert.That(sk, Is.EqualTo(FromHex(skHex)), $"{parameterSet} tcId {tcId}: secret key mismatch.");
+            byte[] pk = new byte[dsa.PublicKeySizeBytes];
+            byte[] sk = new byte[dsa.SecretKeySizeBytes];
+            dsa.GenerateKeyPair(FromHex(v.Seed), pk, sk);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(pk, Is.EqualTo(FromHex(v.Pk)), $"{parameterSet} tcId {v.TcId}: public key mismatch.");
+                Assert.That(sk, Is.EqualTo(FromHex(v.Sk)), $"{parameterSet} tcId {v.TcId}: secret key mismatch.");
+            }
         }
     }
 
-    [Test]
-    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.KeyGen))]
-    public void KeyGen_MatchesAcvpVector_MLDsaApi(string parameterSet, int tcId, string seedHex, string pkHex, string skHex)
+    /// <remarks>
+    /// The pairwise consistency test is skipped: it dominates the cost of expanding a seed, and
+    /// <c>MLDsaApiTests</c> covers it.
+    /// </remarks>
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task KeyGen_MatchesAcvpVectors_MLDsaApi(string parameterSet)
     {
-        // The pairwise consistency test is skipped here: it signs and verifies a message, which
-        // for ML-DSA is a rejection loop and by far the dominant cost of expanding a seed. The
-        // ACVP vector is a stronger check than the round trip, and the consistency test has its
-        // own coverage in MLDsaApiTests.
-        using var dsa = MLDsa.ImportMLDsaPrivateSeed(
-            AlgorithmFor(parameterSet), FromHex(seedHex), pairwiseConsistencyTest: false);
-
-        using (Assert.EnterMultipleScope())
+        foreach (MLDsaAcvpVectors.KeyGenCase v in await MLDsaAcvpVectors.KeyGen(parameterSet).ConfigureAwait(false))
         {
-            Assert.That(dsa.ExportMLDsaPublicKey(), Is.EqualTo(FromHex(pkHex)),
-                $"{parameterSet} tcId {tcId}: public key mismatch.");
-            Assert.That(dsa.ExportMLDsaPrivateKey(), Is.EqualTo(FromHex(skHex)),
-                $"{parameterSet} tcId {tcId}: private key mismatch.");
-            Assert.That(dsa.ExportMLDsaPrivateSeed(), Is.EqualTo(FromHex(seedHex)),
-                $"{parameterSet} tcId {tcId}: the seed must survive the round trip.");
+            using var dsa = MLDsa.ImportMLDsaPrivateSeed(
+                AlgorithmFor(parameterSet), FromHex(v.Seed), pairwiseConsistencyTest: false);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(dsa.ExportMLDsaPublicKey(), Is.EqualTo(FromHex(v.Pk)), $"{parameterSet} tcId {v.TcId}: public key mismatch.");
+                Assert.That(dsa.ExportMLDsaPrivateKey(), Is.EqualTo(FromHex(v.Sk)), $"{parameterSet} tcId {v.TcId}: private key mismatch.");
+                Assert.That(dsa.ExportMLDsaPrivateSeed(), Is.EqualTo(FromHex(v.Seed)), $"{parameterSet} tcId {v.TcId}: the seed must survive the round trip.");
+            }
         }
     }
 
-    // ========================================================================
-    // Signature generation
-    // ========================================================================
-
-    [Test]
-    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.SigGenDeterministic))]
-    public void SigGenDeterministic_MatchesAcvpVector(string parameterSet, int tcId, string skHex, string messageHex, string contextHex, string signatureHex)
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task SigGenDeterministic_MatchesAcvpVectors(string parameterSet)
     {
         using IDsa dsa = CreateDsa(parameterSet);
+        foreach (AcvpSigGenCase v in (await MLDsaAcvpVectors.SigGen(parameterSet).ConfigureAwait(false)).Where(c => c.Deterministic))
+        {
+            byte[] signature = new byte[dsa.SignatureSizeBytes];
+            dsa.SignDeterministic(FromHex(v.Sk), FromHex(v.Message), FromHex(v.Context), signature);
 
-        byte[] signature = new byte[dsa.SignatureSizeBytes];
-        dsa.SignDeterministic(FromHex(skHex), FromHex(messageHex), FromHex(contextHex), signature);
-
-        Assert.That(signature, Is.EqualTo(FromHex(signatureHex)), $"{parameterSet} tcId {tcId}: signature mismatch.");
+            Assert.That(signature, Is.EqualTo(FromHex(v.Signature)), $"{parameterSet} tcId {v.TcId}: signature mismatch.");
+        }
     }
 
-    [Test]
-    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.SigGenHedged))]
-    public void SigGenHedged_MatchesAcvpVector(string parameterSet, int tcId, string skHex, string messageHex, string contextHex, string rndHex, string signatureHex)
+    /// <remarks>Signs through the internal interface, so that the ACVP randomness can be injected.</remarks>
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task SigGenHedged_MatchesAcvpVectors(string parameterSet)
     {
-        // The hedged variant is exercised through the internal interface so the
-        // ACVP-provided randomness can be injected.
         MLDsaParams p = ParamsFor(parameterSet);
-
-        byte[] context = FromHex(contextHex);
-        byte[] prefix = new byte[2 + context.Length];
-        MLDsaCore.BuildExternalPrefix(context, prefix);
-
-        byte[] signature = new byte[p.SignatureBytes];
-        MLDsaCore.Sign(p, FromHex(skHex), prefix, FromHex(messageHex), FromHex(rndHex), signature);
-
-        Assert.That(signature, Is.EqualTo(FromHex(signatureHex)), $"{parameterSet} tcId {tcId}: signature mismatch.");
-    }
-
-    [Test]
-    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.SigGen))]
-    public void SigGen_AcvpSignatureVerifies_MLDsaApi(string parameterSet, int tcId, string skHex, string messageHex, string contextHex, string signatureHex)
-    {
-        // This test verifies the ACVP signature rather than reproducing it, and that is a
-        // deliberate limit rather than a gap in coverage. Reproducing a sigGen vector byte for
-        // byte needs either deterministic signing (rnd = 0³²) or an injected rnd, and MLDsa
-        // signs hedged-only — matching System.Security.Cryptography.MLDsa, which exposes no
-        // deterministic mode either. Byte-exactness therefore lives on the IDsa path above;
-        // what this adds is that the key-holding API agrees with NIST about which signatures
-        // are valid, over a key imported from an expanded private key.
-        byte[] message = FromHex(messageHex);
-        byte[] context = FromHex(contextHex);
-
-        using var dsa = MLDsa.ImportMLDsaPrivateKey(AlgorithmFor(parameterSet), FromHex(skHex));
-
-        using (Assert.EnterMultipleScope())
+        foreach (AcvpSigGenCase v in (await MLDsaAcvpVectors.SigGen(parameterSet).ConfigureAwait(false)).Where(c => !c.Deterministic))
         {
-            Assert.That(dsa.VerifyData(message, FromHex(signatureHex), context), Is.True,
-                $"{parameterSet} tcId {tcId}: the ACVP signature must verify.");
+            byte[] context = FromHex(v.Context);
+            byte[] prefix = new byte[2 + context.Length];
+            MLDsaCore.BuildExternalPrefix(context, prefix);
 
-            // And a signature this key produces itself round-trips over the same input.
-            Assert.That(dsa.VerifyData(message, dsa.SignData(message, context), context), Is.True,
-                $"{parameterSet} tcId {tcId}: freshly signed data must verify.");
+            byte[] signature = new byte[p.SignatureBytes];
+            MLDsaCore.Sign(p, FromHex(v.Sk), prefix, FromHex(v.Message), FromHex(v.Randomness), signature);
+
+            Assert.That(signature, Is.EqualTo(FromHex(v.Signature)), $"{parameterSet} tcId {v.TcId}: signature mismatch.");
         }
     }
 
-    // ========================================================================
-    // Signature verification
-    // ========================================================================
+    /// <remarks>
+    /// <see cref="MLDsa"/> signs hedged only, like the in-box type, so it cannot reproduce an ACVP
+    /// signature; it verifies it, and its own signature, over a key imported in expanded form.
+    /// </remarks>
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task SigGen_AcvpSignaturesVerify_MLDsaApi(string parameterSet)
+    {
+        foreach (AcvpSigGenCase v in await MLDsaAcvpVectors.SigGen(parameterSet).ConfigureAwait(false))
+        {
+            byte[] message = FromHex(v.Message);
+            byte[] context = FromHex(v.Context);
+            using var dsa = MLDsa.ImportMLDsaPrivateKey(AlgorithmFor(parameterSet), FromHex(v.Sk));
 
-    [Test]
-    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.SigVer))]
-    public void SigVer_MatchesAcvpVector(string parameterSet, int tcId, string reason, bool expectedValid,
-        string pkHex, string messageHex, string contextHex, string signatureHex)
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(dsa.VerifyData(message, FromHex(v.Signature), context), Is.True,
+                    $"{parameterSet} tcId {v.TcId}: the ACVP signature must verify.");
+                Assert.That(dsa.VerifyData(message, dsa.SignData(message, context), context), Is.True,
+                    $"{parameterSet} tcId {v.TcId}: freshly signed data must verify.");
+            }
+        }
+    }
+
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task SigVer_MatchesAcvpVectors(string parameterSet)
     {
         using IDsa dsa = CreateDsa(parameterSet);
+        foreach (AcvpSigVerCase v in await MLDsaAcvpVectors.SigVer(parameterSet).ConfigureAwait(false))
+        {
+            bool valid = dsa.Verify(FromHex(v.Pk), FromHex(v.Message), FromHex(v.Context), FromHex(v.Signature));
 
-        bool valid = dsa.Verify(FromHex(pkHex), FromHex(messageHex), FromHex(contextHex), FromHex(signatureHex));
-
-        Assert.That(valid, Is.EqualTo(expectedValid), $"{parameterSet} tcId {tcId} ({reason}): verification result mismatch.");
+            Assert.That(valid, Is.EqualTo(v.Passed), $"{parameterSet} tcId {v.TcId} ({v.Reason}): verification result mismatch.");
+        }
     }
 
-    [Test]
-    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.SigVer))]
-    public void SigVer_MatchesAcvpVector_MLDsaApi(string parameterSet, int tcId, string reason, bool expectedValid,
-        string pkHex, string messageHex, string contextHex, string signatureHex)
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task SigVer_MatchesAcvpVectors_MLDsaApi(string parameterSet)
     {
-        using var verifier = MLDsa.ImportMLDsaPublicKey(AlgorithmFor(parameterSet), FromHex(pkHex));
+        foreach (AcvpSigVerCase v in await MLDsaAcvpVectors.SigVer(parameterSet).ConfigureAwait(false))
+        {
+            using var verifier = MLDsa.ImportMLDsaPublicKey(AlgorithmFor(parameterSet), FromHex(v.Pk));
 
-        bool valid = verifier.VerifyData(FromHex(messageHex), FromHex(signatureHex), FromHex(contextHex));
+            bool valid = verifier.VerifyData(FromHex(v.Message), FromHex(v.Signature), FromHex(v.Context));
 
-        Assert.That(valid, Is.EqualTo(expectedValid), $"{parameterSet} tcId {tcId} ({reason}): verification result mismatch.");
+            Assert.That(valid, Is.EqualTo(v.Passed), $"{parameterSet} tcId {v.TcId} ({v.Reason}): verification result mismatch.");
+        }
     }
-
-    // ========================================================================
-    // Helpers
-    // ========================================================================
 
     private static IDsa CreateDsa(string parameterSet) => parameterSet switch {
         "ML-DSA-44" => MLDsa44.Create(),
@@ -177,19 +146,9 @@ public class MLDsaAcvpTests
         _ => throw new ArgumentException($"Unknown parameter set: {parameterSet}", nameof(parameterSet)),
     };
 
-    private static MLDsaAlgorithm AlgorithmFor(string parameterSet) => parameterSet switch {
-        "ML-DSA-44" => MLDsaAlgorithm.MLDsa44,
-        "ML-DSA-65" => MLDsaAlgorithm.MLDsa65,
-        "ML-DSA-87" => MLDsaAlgorithm.MLDsa87,
-        _ => throw new ArgumentException($"Unknown parameter set: {parameterSet}", nameof(parameterSet)),
-    };
+    private static MLDsaAlgorithm AlgorithmFor(string parameterSet) => PreHashTestUtil.MLDsaAlgorithmFor(parameterSet);
 
-    private static MLDsaParams ParamsFor(string parameterSet) => parameterSet switch {
-        "ML-DSA-44" => MLDsaParams.MLDsa44,
-        "ML-DSA-65" => MLDsaParams.MLDsa65,
-        "ML-DSA-87" => MLDsaParams.MLDsa87,
-        _ => throw new ArgumentException($"Unknown parameter set: {parameterSet}", nameof(parameterSet)),
-    };
+    private static MLDsaParams ParamsFor(string parameterSet) => PreHashTestUtil.MLDsaParamsFor(parameterSet);
 
     private static byte[] FromHex(string hex) => MLDsaAcvpVectors.FromHex(hex);
 }

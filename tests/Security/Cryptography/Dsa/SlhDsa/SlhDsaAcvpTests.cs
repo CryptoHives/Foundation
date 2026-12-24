@@ -6,203 +6,143 @@ namespace Cryptography.Tests.Dsa.SlhDsa;
 using CryptoHives.Foundation.Security.Cryptography.Dsa;
 using NUnit.Framework;
 using System;
+using System.Linq;
+using System.Threading.Tasks;
 using CH = CryptoHives.Foundation.Security.Cryptography.Dsa;
 
 /// <summary>
 /// Known-answer tests for SLH-DSA (FIPS 205) using official NIST ACVP test vectors.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Vectors come from the NIST ACVP-Server validation files (gen-val/json-files/
-/// SLH-DSA-keyGen-FIPS205, SLH-DSA-sigGen-FIPS205 and SLH-DSA-sigVer-FIPS205,
-/// https://github.com/usnistgov/ACVP-Server) and are loaded by <see cref="SlhDsaAcvpVectors"/>
-/// from a gzip-compressed data file. Every test case is named after the parameter set and the
-/// original <c>tcId</c>, so a failure points straight back at the NIST source.
-/// </para>
-/// <para>
-/// Covers key generation, deterministic and hedged signing (byte-exact signatures), and
-/// verification including the modified R/SIGFORS/SIGHT/message and wrong-length rejection
-/// cases — external interface, pure SLH-DSA (no pre-hash, no internal interface).
-/// </para>
-/// <para>
-/// Each operation is exercised twice where the API allows it: once through the internal
-/// <see cref="SlhDsaCore"/> for byte-exactness, and once through the key-holding
-/// <see cref="CH.SlhDsa"/> API that mirrors <c>System.Security.Cryptography.SlhDsa</c>. The one
-/// asymmetry is deliberate and called out on <see cref="SigGen_AcvpSignatureVerifies_SlhDsaApi"/>.
-/// </para>
-/// <para>
-/// The embedded set is stratified; see <see cref="SlhDsaAcvpVectors"/> for why, and for how to
-/// run the complete set instead.
-/// </para>
+/// Each operation runs through the internal <see cref="SlhDsaCore"/> for byte-exactness and
+/// through the key-holding <see cref="CH.SlhDsa"/> API that mirrors
+/// <c>System.Security.Cryptography.SlhDsa</c>. <see cref="SlhDsaAcvpVectors"/> says which cases run.
 /// </remarks>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
 public class SlhDsaAcvpTests
 {
-    // ========================================================================
-    // Key generation
-    // ========================================================================
-
-    [Test]
-    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.KeyGen))]
-    public void KeyGen_MatchesAcvpVector(string parameterSet, int tcId, string skSeedHex, string skPrfHex,
-        string pkSeedHex, string pkHex, string skHex)
+    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.KeyGenCases))]
+    public async Task KeyGen_MatchesAcvpVectors(string parameterSet)
     {
         SlhDsaParams p = ParamsFor(parameterSet);
-
-        byte[] pk = new byte[p.PublicKeyBytes];
-        byte[] sk = new byte[p.SecretKeyBytes];
-        SlhDsaCore.KeyGenFromSeeds(p, FromHex(skSeedHex), FromHex(skPrfHex), FromHex(pkSeedHex), pk, sk);
-
-        using (Assert.EnterMultipleScope())
+        foreach (SlhDsaAcvpVectors.KeyGenCase v in await SlhDsaAcvpVectors.KeyGen(parameterSet).ConfigureAwait(false))
         {
-            Assert.That(pk, Is.EqualTo(FromHex(pkHex)), $"{parameterSet} tcId {tcId}: public key mismatch.");
-            Assert.That(sk, Is.EqualTo(FromHex(skHex)), $"{parameterSet} tcId {tcId}: private key mismatch.");
+            byte[] pk = new byte[p.PublicKeyBytes];
+            byte[] sk = new byte[p.SecretKeyBytes];
+            SlhDsaCore.KeyGenFromSeeds(p, FromHex(v.SkSeed), FromHex(v.SkPrf), FromHex(v.PkSeed), pk, sk);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(pk, Is.EqualTo(FromHex(v.Pk)), $"{parameterSet} tcId {v.TcId}: public key mismatch.");
+                Assert.That(sk, Is.EqualTo(FromHex(v.Sk)), $"{parameterSet} tcId {v.TcId}: private key mismatch.");
+            }
         }
     }
 
-    [Test]
-    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.KeyGen))]
-    public void KeyGen_MatchesAcvpVector_SlhDsaApi(string parameterSet, int tcId, string skSeedHex, string skPrfHex,
-        string pkSeedHex, string pkHex, string skHex)
+    /// <remarks>
+    /// SLH-DSA imports no seed, so this checks that an imported private key exposes its public
+    /// key and that both export unchanged.
+    /// </remarks>
+    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.KeyGenCases))]
+    public async Task KeyGen_MatchesAcvpVectors_SlhDsaApi(string parameterSet)
     {
-        // SLH-DSA has no seed-expanding import — the 4n-byte private key is the storage form —
-        // so what the key-holding API adds here is that importing the ACVP private key exposes
-        // the embedded public key, and that both export byte-exactly.
-        using var dsa = CH.SlhDsa.ImportSlhDsaPrivateKey(AlgorithmFor(parameterSet), FromHex(skHex));
-
-        using (Assert.EnterMultipleScope())
+        foreach (SlhDsaAcvpVectors.KeyGenCase v in await SlhDsaAcvpVectors.KeyGen(parameterSet).ConfigureAwait(false))
         {
-            Assert.That(dsa.ExportSlhDsaPublicKey(), Is.EqualTo(FromHex(pkHex)),
-                $"{parameterSet} tcId {tcId}: public key mismatch.");
-            Assert.That(dsa.ExportSlhDsaPrivateKey(), Is.EqualTo(FromHex(skHex)),
-                $"{parameterSet} tcId {tcId}: private key must survive the round trip.");
+            using var dsa = CH.SlhDsa.ImportSlhDsaPrivateKey(AlgorithmFor(parameterSet), FromHex(v.Sk));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(dsa.ExportSlhDsaPublicKey(), Is.EqualTo(FromHex(v.Pk)), $"{parameterSet} tcId {v.TcId}: public key mismatch.");
+                Assert.That(dsa.ExportSlhDsaPrivateKey(), Is.EqualTo(FromHex(v.Sk)), $"{parameterSet} tcId {v.TcId}: private key must survive the round trip.");
+            }
         }
     }
 
-    // ========================================================================
-    // Signature generation
-    // ========================================================================
-
-    [Test]
-    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.SigGenDeterministic))]
-    public void SigGenDeterministic_MatchesAcvpVector(string parameterSet, int tcId, string skHex,
-        string messageHex, string contextHex, string signatureHex)
+    /// <remarks>Deterministic signing uses opt_rand = PK.seed, at offset 2n of the private key.</remarks>
+    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.Cases))]
+    public async Task SigGenDeterministic_MatchesAcvpVectors(string parameterSet, bool all)
     {
         SlhDsaParams p = ParamsFor(parameterSet);
-        byte[] sk = FromHex(skHex);
+        foreach (AcvpSigGenCase v in (await SlhDsaAcvpVectors.SigGen(parameterSet, all).ConfigureAwait(false)).Where(c => c.Deterministic))
+        {
+            byte[] sk = FromHex(v.Sk);
+            byte[] signature = new byte[p.SignatureBytes];
+            SlhDsaCore.Sign(p, sk, Prefix(v.Context), FromHex(v.Message), sk.AsSpan(2 * p.N, p.N), signature);
 
+            Assert.That(signature, Is.EqualTo(FromHex(v.Signature)), $"{parameterSet} tcId {v.TcId}: signature mismatch.");
+        }
+    }
+
+    /// <remarks>Signs through the internal interface, so that the ACVP opt_rand can be injected.</remarks>
+    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.Cases))]
+    public async Task SigGenHedged_MatchesAcvpVectors(string parameterSet, bool all)
+    {
+        SlhDsaParams p = ParamsFor(parameterSet);
+        foreach (AcvpSigGenCase v in (await SlhDsaAcvpVectors.SigGen(parameterSet, all).ConfigureAwait(false)).Where(c => !c.Deterministic))
+        {
+            byte[] signature = new byte[p.SignatureBytes];
+            SlhDsaCore.Sign(p, FromHex(v.Sk), Prefix(v.Context), FromHex(v.Message), FromHex(v.Randomness), signature);
+
+            Assert.That(signature, Is.EqualTo(FromHex(v.Signature)), $"{parameterSet} tcId {v.TcId}: signature mismatch.");
+        }
+    }
+
+    /// <remarks>
+    /// <see cref="CH.SlhDsa"/> signs hedged only, like the in-box type, so it cannot reproduce an
+    /// ACVP signature; it verifies it.
+    /// </remarks>
+    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.Cases))]
+    public async Task SigGen_AcvpSignaturesVerify_SlhDsaApi(string parameterSet, bool all)
+    {
+        foreach (AcvpSigGenCase v in await SlhDsaAcvpVectors.SigGen(parameterSet, all).ConfigureAwait(false))
+        {
+            using var dsa = CH.SlhDsa.ImportSlhDsaPrivateKey(AlgorithmFor(parameterSet), FromHex(v.Sk));
+
+            Assert.That(dsa.VerifyData(FromHex(v.Message), FromHex(v.Signature), FromHex(v.Context)), Is.True,
+                $"{parameterSet} tcId {v.TcId}: the ACVP signature must verify.");
+        }
+    }
+
+    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.Cases))]
+    public async Task SigVer_MatchesAcvpVectors(string parameterSet, bool all)
+    {
+        SlhDsaParams p = ParamsFor(parameterSet);
+        foreach (AcvpSigVerCase v in await SlhDsaAcvpVectors.SigVer(parameterSet, all).ConfigureAwait(false))
+        {
+            // The core takes the signature as it is; the public API checks the length.
+            byte[] signature = FromHex(v.Signature);
+            bool valid = signature.Length == p.SignatureBytes
+                && SlhDsaCore.Verify(p, FromHex(v.Pk), Prefix(v.Context), FromHex(v.Message), signature);
+
+            Assert.That(valid, Is.EqualTo(v.Passed), $"{parameterSet} tcId {v.TcId} ({v.Reason}): verification result mismatch.");
+        }
+    }
+
+    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.Cases))]
+    public async Task SigVer_MatchesAcvpVectors_SlhDsaApi(string parameterSet, bool all)
+    {
+        foreach (AcvpSigVerCase v in await SlhDsaAcvpVectors.SigVer(parameterSet, all).ConfigureAwait(false))
+        {
+            using var verifier = CH.SlhDsa.ImportSlhDsaPublicKey(AlgorithmFor(parameterSet), FromHex(v.Pk));
+
+            bool valid = verifier.VerifyData(FromHex(v.Message), FromHex(v.Signature), FromHex(v.Context));
+
+            Assert.That(valid, Is.EqualTo(v.Passed), $"{parameterSet} tcId {v.TcId} ({v.Reason}): verification result mismatch.");
+        }
+    }
+
+    private static byte[] Prefix(string contextHex)
+    {
         byte[] context = FromHex(contextHex);
         byte[] prefix = new byte[2 + context.Length];
         MLDsaCore.BuildExternalPrefix(context, prefix);
-
-        // Deterministic signing uses opt_rand = PK.seed (embedded in sk at offset 2n).
-        byte[] signature = new byte[p.SignatureBytes];
-        SlhDsaCore.Sign(p, sk, prefix, FromHex(messageHex), sk.AsSpan(2 * p.N, p.N), signature);
-
-        Assert.That(signature, Is.EqualTo(FromHex(signatureHex)), $"{parameterSet} tcId {tcId}: signature mismatch.");
+        return prefix;
     }
 
-    [Test]
-    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.SigGenHedged))]
-    public void SigGenHedged_MatchesAcvpVector(string parameterSet, int tcId, string skHex,
-        string messageHex, string contextHex, string additionalRandomnessHex, string signatureHex)
-    {
-        // The hedged variant is exercised through the internal interface so the
-        // ACVP-provided opt_rand can be injected.
-        SlhDsaParams p = ParamsFor(parameterSet);
+    private static SlhDsaAlgorithm AlgorithmFor(string parameterSet) => PreHashTestUtil.SlhDsaAlgorithmFor(parameterSet);
 
-        byte[] context = FromHex(contextHex);
-        byte[] prefix = new byte[2 + context.Length];
-        MLDsaCore.BuildExternalPrefix(context, prefix);
-
-        byte[] signature = new byte[p.SignatureBytes];
-        SlhDsaCore.Sign(p, FromHex(skHex), prefix, FromHex(messageHex), FromHex(additionalRandomnessHex), signature);
-
-        Assert.That(signature, Is.EqualTo(FromHex(signatureHex)), $"{parameterSet} tcId {tcId}: signature mismatch.");
-    }
-
-    [Test]
-    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.SigGen))]
-    public void SigGen_AcvpSignatureVerifies_SlhDsaApi(string parameterSet, int tcId, string skHex,
-        string messageHex, string contextHex, string signatureHex)
-    {
-        // This test verifies the ACVP signature rather than reproducing it, and that is a
-        // deliberate limit rather than a gap in coverage. Reproducing a sigGen vector byte for
-        // byte needs either deterministic signing (opt_rand = PK.seed) or an injected opt_rand,
-        // and SlhDsa signs hedged-only — matching System.Security.Cryptography.SlhDsa, which
-        // exposes no deterministic mode either. Byte-exactness therefore lives on the
-        // SlhDsaCore path above; what this adds is that the key-holding API agrees with NIST
-        // about which signatures are valid.
-        byte[] message = FromHex(messageHex);
-        byte[] context = FromHex(contextHex);
-
-        using var dsa = CH.SlhDsa.ImportSlhDsaPrivateKey(AlgorithmFor(parameterSet), FromHex(skHex));
-
-        Assert.That(dsa.VerifyData(message, FromHex(signatureHex), context), Is.True,
-            $"{parameterSet} tcId {tcId}: the ACVP signature must verify.");
-    }
-
-    // ========================================================================
-    // Signature verification
-    // ========================================================================
-
-    [Test]
-    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.SigVer))]
-    public void SigVer_MatchesAcvpVector(string parameterSet, int tcId, string reason, bool expectedValid,
-        string pkHex, string messageHex, string contextHex, string signatureHex)
-    {
-        SlhDsaParams p = ParamsFor(parameterSet);
-        byte[] signature = FromHex(signatureHex);
-
-        byte[] context = FromHex(contextHex);
-        byte[] prefix = new byte[2 + context.Length];
-        MLDsaCore.BuildExternalPrefix(context, prefix);
-
-        // The core takes the signature as-is, so the wrong-length ACVP cases have to be
-        // rejected here rather than inside it — that length check is the public API's job,
-        // and SigVer_MatchesAcvpVector_SlhDsaApi below is what covers it.
-        bool valid = signature.Length == p.SignatureBytes
-            && SlhDsaCore.Verify(p, FromHex(pkHex), prefix, FromHex(messageHex), signature);
-
-        Assert.That(valid, Is.EqualTo(expectedValid), $"{parameterSet} tcId {tcId} ({reason}): verification result mismatch.");
-    }
-
-    [Test]
-    [TestCaseSource(typeof(SlhDsaAcvpVectors), nameof(SlhDsaAcvpVectors.SigVer))]
-    public void SigVer_MatchesAcvpVector_SlhDsaApi(string parameterSet, int tcId, string reason, bool expectedValid,
-        string pkHex, string messageHex, string contextHex, string signatureHex)
-    {
-        using var verifier = CH.SlhDsa.ImportSlhDsaPublicKey(AlgorithmFor(parameterSet), FromHex(pkHex));
-
-        bool valid = verifier.VerifyData(FromHex(messageHex), FromHex(signatureHex), FromHex(contextHex));
-
-        Assert.That(valid, Is.EqualTo(expectedValid), $"{parameterSet} tcId {tcId} ({reason}): verification result mismatch.");
-    }
-
-    // ========================================================================
-    // Vector file
-    // ========================================================================
-
-    [Test]
-    public void VectorFile_CoversAtLeastTheStratifiedSelection()
-    {
-        // An override is meant to add coverage. A truncated or half-written full file would
-        // otherwise silently shrink the suite, and every ACVP test above would still pass.
-        Assert.That(SlhDsaAcvpVectors.CaseCount, Is.GreaterThanOrEqualTo(SlhDsaAcvpVectors.StratifiedCaseCount),
-            $"Loaded {SlhDsaAcvpVectors.CaseCount} cases from {SlhDsaAcvpVectors.Source}, fewer than the "
-            + $"{SlhDsaAcvpVectors.StratifiedCaseCount} the embedded file carries.");
-    }
-
-    // ========================================================================
-    // Helpers
-    // ========================================================================
-
-    private static SlhDsaAlgorithm AlgorithmFor(string parameterSet)
-        => SlhDsaAcvpVectors.AlgorithmFor(parameterSet);
-
-    private static SlhDsaParams ParamsFor(string parameterSet)
-        => SlhDsaAcvpVectors.AlgorithmFor(parameterSet).Parameters;
+    private static SlhDsaParams ParamsFor(string parameterSet) => PreHashTestUtil.SlhDsaParamsFor(parameterSet);
 
     private static byte[] FromHex(string hex) => SlhDsaAcvpVectors.FromHex(hex);
 }

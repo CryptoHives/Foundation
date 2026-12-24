@@ -30,8 +30,7 @@ using System;
 /// Expected coefficients come from an independent Python reference driven by
 /// <c>hashlib.shake_128</c>, taking the stream as a single <c>digest(1008)</c> -- which is by
 /// definition squeeze(504) followed by squeeze(504). The seeds were found by scanning
-/// (rho, i, j) triples for a first-block yield below 256; see
-/// <c>scripts/fetch-mlkem-acvp-vectors.py</c>'s sibling note in the issue for provenance.
+/// (rho, i, j) triples for a first-block yield below 256.
 /// </para>
 /// </remarks>
 [TestFixture]

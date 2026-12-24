@@ -6,347 +6,201 @@ namespace Cryptography.Tests.Kem.MLKem;
 using CryptoHives.Foundation.Security.Cryptography.Kem;
 using NUnit.Framework;
 using System;
+using System.Threading.Tasks;
 using OS = System.Security.Cryptography;
 
 /// <summary>
 /// Known-answer tests for ML-KEM (FIPS 203) using the official NIST ACVP test vectors.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Vectors come from the NIST ACVP-Server validation files
-/// (gen-val/json-files/ML-KEM-keyGen-FIPS203 and ML-KEM-encapDecap-FIPS203,
-/// https://github.com/usnistgov/ACVP-Server), loaded by <see cref="MLKemAcvpVectors"/> from an
-/// embedded data file. The complete set is exercised -- 25 keyGen and 25 encapsulation cases
-/// per parameter set, plus 10 each of decapsulation, encapsulation key check and decapsulation
-/// key check -- and every test name carries the original tcId.
-/// </para>
-/// <para>
 /// Each vector runs through both public surfaces where the API allows: the stateless
 /// span-based <see cref="IKem"/>, and the key-holding <see cref="MLKem"/>. They share a core
-/// but not a code path -- <see cref="MLKem"/> adds seed retention, import validation and
-/// zeroization -- so a defect in one need not be visible in the other.
-/// </para>
+/// but not a code path, so a defect in one need not be visible in the other.
 /// </remarks>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
 public class MLKemAcvpTests
 {
-    /// <summary>
-    /// Verifies key generation from an ACVP seed through the stateless API.
-    /// </summary>
-    /// <param name="parameterSet">The ACVP parameter set name.</param>
-    /// <param name="tcId">The ACVP test case id.</param>
-    /// <param name="dHex">The d half of the seed.</param>
-    /// <param name="zHex">The z half of the seed.</param>
-    /// <param name="ekHex">The expected encapsulation key.</param>
-    /// <param name="dkHex">The expected decapsulation key.</param>
-    [Test]
-    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.KeyGen))]
-    public void KeyGen_MatchesAcvpVector(string parameterSet, int tcId, string dHex, string zHex, string ekHex, string dkHex)
+    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.ParameterSets))]
+    public async Task KeyGen_MatchesAcvpVectors(string parameterSet)
     {
         using IKem kem = CreateKem(parameterSet);
-
-        byte[] ek = new byte[kem.EncapsulationKeySizeBytes];
-        byte[] dk = new byte[kem.DecapsulationKeySizeBytes];
-        kem.GenerateKeyPair(Seed(dHex, zHex), ek, dk);
-
-        using (Assert.EnterMultipleScope())
+        foreach (MLKemAcvpVectors.KeyGenCase v in await MLKemAcvpVectors.KeyGen(parameterSet).ConfigureAwait(false))
         {
-            Assert.That(ek, Is.EqualTo(FromHex(ekHex)), $"{parameterSet} tcId {tcId}: encapsulation key mismatch.");
-            Assert.That(dk, Is.EqualTo(FromHex(dkHex)), $"{parameterSet} tcId {tcId}: decapsulation key mismatch.");
+            byte[] ek = new byte[kem.EncapsulationKeySizeBytes];
+            byte[] dk = new byte[kem.DecapsulationKeySizeBytes];
+            kem.GenerateKeyPair(Seed(v.D, v.Z), ek, dk);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(ek, Is.EqualTo(FromHex(v.Ek)), $"{parameterSet} tcId {v.TcId}: encapsulation key mismatch.");
+                Assert.That(dk, Is.EqualTo(FromHex(v.Dk)), $"{parameterSet} tcId {v.TcId}: decapsulation key mismatch.");
+            }
         }
     }
 
-    /// <summary>
-    /// Verifies key generation from an ACVP seed through the key-holding API.
-    /// </summary>
     /// <remarks>
-    /// <c>ImportPrivateSeed</c> is documented as deterministic, so expanding an ACVP (d ‖ z)
-    /// seed must reproduce the vector's keys exactly, and the seed must survive the round trip
-    /// back out through <c>ExportPrivateSeed</c>.
+    /// <c>ImportPrivateSeed</c> is deterministic, so expanding an ACVP (d ‖ z) seed must reproduce
+    /// the vector's keys exactly, and the seed must survive the round trip.
     /// </remarks>
-    /// <param name="parameterSet">The ACVP parameter set name.</param>
-    /// <param name="tcId">The ACVP test case id.</param>
-    /// <param name="dHex">The d half of the seed.</param>
-    /// <param name="zHex">The z half of the seed.</param>
-    /// <param name="ekHex">The expected encapsulation key.</param>
-    /// <param name="dkHex">The expected decapsulation key.</param>
-    [Test]
-    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.KeyGen))]
-    public void KeyGen_MatchesAcvpVector_MLKemApi(string parameterSet, int tcId, string dHex, string zHex, string ekHex, string dkHex)
+    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.ParameterSets))]
+    public async Task KeyGen_MatchesAcvpVectors_MLKemApi(string parameterSet)
     {
-        byte[] seed = Seed(dHex, zHex);
-
-        using MLKem kem = MLKem.ImportPrivateSeed(Algorithm(parameterSet), seed);
-
-        using (Assert.EnterMultipleScope())
+        foreach (MLKemAcvpVectors.KeyGenCase v in await MLKemAcvpVectors.KeyGen(parameterSet).ConfigureAwait(false))
         {
-            Assert.That(kem.ExportEncapsulationKey(), Is.EqualTo(FromHex(ekHex)), $"{parameterSet} tcId {tcId}: encapsulation key mismatch.");
-            Assert.That(kem.ExportDecapsulationKey(), Is.EqualTo(FromHex(dkHex)), $"{parameterSet} tcId {tcId}: decapsulation key mismatch.");
-            Assert.That(kem.ExportPrivateSeed(), Is.EqualTo(seed), $"{parameterSet} tcId {tcId}: private seed did not round-trip.");
+            byte[] seed = Seed(v.D, v.Z);
+            using MLKem kem = MLKem.ImportPrivateSeed(Algorithm(parameterSet), seed);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(kem.ExportEncapsulationKey(), Is.EqualTo(FromHex(v.Ek)), $"{parameterSet} tcId {v.TcId}: encapsulation key mismatch.");
+                Assert.That(kem.ExportDecapsulationKey(), Is.EqualTo(FromHex(v.Dk)), $"{parameterSet} tcId {v.TcId}: decapsulation key mismatch.");
+                Assert.That(kem.ExportPrivateSeed(), Is.EqualTo(seed), $"{parameterSet} tcId {v.TcId}: private seed did not round-trip.");
+            }
         }
     }
 
-    /// <summary>
-    /// Verifies deterministic encapsulation through the stateless API, then decapsulates the
-    /// result back with the vector's decapsulation key.
-    /// </summary>
-    /// <param name="parameterSet">The ACVP parameter set name.</param>
-    /// <param name="tcId">The ACVP test case id.</param>
-    /// <param name="ekHex">The encapsulation key.</param>
-    /// <param name="dkHex">The matching decapsulation key.</param>
-    /// <param name="mHex">The encapsulation message.</param>
-    /// <param name="cHex">The expected ciphertext.</param>
-    /// <param name="kHex">The expected shared secret.</param>
-    [Test]
-    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.Encaps))]
-    public void Encaps_MatchesAcvpVector(string parameterSet, int tcId, string ekHex, string dkHex, string mHex, string cHex, string kHex)
+    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.ParameterSets))]
+    public async Task Encaps_MatchesAcvpVectors(string parameterSet)
     {
         using IKem kem = CreateKem(parameterSet);
-
-        byte[] ct = new byte[kem.CiphertextSizeBytes];
-        byte[] ss = new byte[kem.SharedSecretSizeBytes];
-        kem.Encapsulate(FromHex(ekHex), FromHex(mHex), ct, ss);
-
-        using (Assert.EnterMultipleScope())
+        foreach (MLKemAcvpVectors.EncapsCase v in await MLKemAcvpVectors.Encaps(parameterSet).ConfigureAwait(false))
         {
-            Assert.That(ct, Is.EqualTo(FromHex(cHex)), $"{parameterSet} tcId {tcId}: ciphertext mismatch.");
-            Assert.That(ss, Is.EqualTo(FromHex(kHex)), $"{parameterSet} tcId {tcId}: shared secret mismatch.");
-        }
+            byte[] ct = new byte[kem.CiphertextSizeBytes];
+            byte[] ss = new byte[kem.SharedSecretSizeBytes];
+            kem.Encapsulate(FromHex(v.Ek), FromHex(v.M), ct, ss);
 
-        // The same vector must decapsulate back to the same shared secret.
-        byte[] ss2 = new byte[kem.SharedSecretSizeBytes];
-        kem.Decapsulate(FromHex(dkHex), ct, ss2);
-        Assert.That(ss2, Is.EqualTo(FromHex(kHex)), $"{parameterSet} tcId {tcId}: decapsulated secret mismatch.");
+            byte[] decapsulated = new byte[kem.SharedSecretSizeBytes];
+            kem.Decapsulate(FromHex(v.Dk), ct, decapsulated);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(ct, Is.EqualTo(FromHex(v.C)), $"{parameterSet} tcId {v.TcId}: ciphertext mismatch.");
+                Assert.That(ss, Is.EqualTo(FromHex(v.K)), $"{parameterSet} tcId {v.TcId}: shared secret mismatch.");
+                Assert.That(decapsulated, Is.EqualTo(FromHex(v.K)), $"{parameterSet} tcId {v.TcId}: decapsulated secret mismatch.");
+            }
+        }
     }
 
-    /// <summary>
-    /// Decapsulates each encapsulation vector's ciphertext through the key-holding API.
-    /// </summary>
     /// <remarks>
-    /// Encapsulation itself cannot be a known-answer test on this surface:
-    /// <c>MLKem.Encapsulate</c> samples its message internally and exposes no
-    /// deterministic-seed overload, matching the in-box
-    /// <c>System.Security.Cryptography.MLKem</c>. Decapsulation is deterministic, so the
-    /// vector's ciphertext and shared secret still pin it; the randomised direction is covered
-    /// by <see cref="Encapsulate_RoundTripsThroughMLKemApi"/>.
+    /// <c>MLKem.Encapsulate</c> samples its message internally, like the in-box type, so on this
+    /// surface the vectors pin decapsulation only; <see cref="Encapsulate_RoundTripsThroughMLKemApi"/>
+    /// covers the other direction.
     /// </remarks>
-    /// <param name="parameterSet">The ACVP parameter set name.</param>
-    /// <param name="tcId">The ACVP test case id.</param>
-    /// <param name="ekHex">The encapsulation key. Unused on this path.</param>
-    /// <param name="dkHex">The matching decapsulation key.</param>
-    /// <param name="mHex">The encapsulation message. Unused on this path.</param>
-    /// <param name="cHex">The vector ciphertext.</param>
-    /// <param name="kHex">The expected shared secret.</param>
-    [Test]
-    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.Encaps))]
-    public void Encaps_DecapsulatesThroughMLKemApi(string parameterSet, int tcId, string ekHex, string dkHex, string mHex, string cHex, string kHex)
+    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.ParameterSets))]
+    public async Task Encaps_DecapsulatesThroughMLKemApi(string parameterSet)
     {
-        _ = ekHex;
-        _ = mHex;
-
-        using MLKem kem = MLKem.ImportDecapsulationKey(Algorithm(parameterSet), FromHex(dkHex));
-
-        Assert.That(kem.Decapsulate(FromHex(cHex)), Is.EqualTo(FromHex(kHex)), $"{parameterSet} tcId {tcId}: shared secret mismatch.");
-    }
-
-    /// <summary>
-    /// Verifies decapsulation, including implicit rejection, through the stateless API.
-    /// </summary>
-    /// <param name="parameterSet">The ACVP parameter set name.</param>
-    /// <param name="tcId">The ACVP test case id.</param>
-    /// <param name="reason">The ACVP reason string for this case.</param>
-    /// <param name="dkHex">The decapsulation key.</param>
-    /// <param name="cHex">The ciphertext.</param>
-    /// <param name="kHex">The expected shared secret.</param>
-    [Test]
-    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.Decaps))]
-    public void Decaps_MatchesAcvpVector(string parameterSet, int tcId, string reason, string dkHex, string cHex, string kHex)
-    {
-        using IKem kem = CreateKem(parameterSet);
-
-        byte[] ss = new byte[kem.SharedSecretSizeBytes];
-        kem.Decapsulate(FromHex(dkHex), FromHex(cHex), ss);
-
-        // For "modified ciphertext" vectors the expected k is the implicit-rejection
-        // output J(z ‖ c), so this also validates the rejection path byte-exactly.
-        Assert.That(ss, Is.EqualTo(FromHex(kHex)), $"{parameterSet} tcId {tcId} ({reason}): shared secret mismatch.");
-    }
-
-    /// <summary>
-    /// Verifies decapsulation, including implicit rejection, through the key-holding API.
-    /// </summary>
-    /// <param name="parameterSet">The ACVP parameter set name.</param>
-    /// <param name="tcId">The ACVP test case id.</param>
-    /// <param name="reason">The ACVP reason string for this case.</param>
-    /// <param name="dkHex">The decapsulation key.</param>
-    /// <param name="cHex">The ciphertext.</param>
-    /// <param name="kHex">The expected shared secret.</param>
-    [Test]
-    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.Decaps))]
-    public void Decaps_MatchesAcvpVector_MLKemApi(string parameterSet, int tcId, string reason, string dkHex, string cHex, string kHex)
-    {
-        using MLKem kem = MLKem.ImportDecapsulationKey(Algorithm(parameterSet), FromHex(dkHex));
-
-        Assert.That(kem.Decapsulate(FromHex(cHex)), Is.EqualTo(FromHex(kHex)), $"{parameterSet} tcId {tcId} ({reason}): shared secret mismatch.");
-    }
-
-    /// <summary>
-    /// Verifies the FIPS 203 §7.2 encapsulation key check through the stateless API.
-    /// </summary>
-    /// <param name="parameterSet">The ACVP parameter set name.</param>
-    /// <param name="tcId">The ACVP test case id.</param>
-    /// <param name="expectedValid">Whether the vector's key is expected to pass.</param>
-    /// <param name="reason">The ACVP reason string for this case.</param>
-    /// <param name="ekHex">The encapsulation key.</param>
-    [Test]
-    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.EncapsulationKeyCheck))]
-    public void EncapsulationKeyCheck_MatchesAcvpVector(string parameterSet, int tcId, bool expectedValid, string reason, string ekHex)
-    {
-        using IKem kem = CreateKem(parameterSet);
-
-        byte[] seed = new byte[32];
-        byte[] ct = new byte[kem.CiphertextSizeBytes];
-        byte[] ss = new byte[kem.SharedSecretSizeBytes];
-
-        if (expectedValid)
+        foreach (MLKemAcvpVectors.EncapsCase v in await MLKemAcvpVectors.Encaps(parameterSet).ConfigureAwait(false))
         {
-            Assert.That(() => kem.Encapsulate(FromHex(ekHex), seed, ct, ss), Throws.Nothing,
-                $"{parameterSet} tcId {tcId} ({reason}): valid key must pass the §7.2 modulus check.");
-        }
-        else
-        {
-            Assert.That(() => kem.Encapsulate(FromHex(ekHex), seed, ct, ss), Throws.InstanceOf<ArgumentException>(),
-                $"{parameterSet} tcId {tcId} ({reason}): invalid key must fail the §7.2 modulus check.");
+            using MLKem kem = MLKem.ImportDecapsulationKey(Algorithm(parameterSet), FromHex(v.Dk));
+
+            Assert.That(kem.Decapsulate(FromHex(v.C)), Is.EqualTo(FromHex(v.K)), $"{parameterSet} tcId {v.TcId}: shared secret mismatch.");
         }
     }
 
-    /// <summary>
-    /// Verifies the §7.2 encapsulation key check as enforced at import time by the key-holding
-    /// API.
-    /// </summary>
-    /// <param name="parameterSet">The ACVP parameter set name.</param>
-    /// <param name="tcId">The ACVP test case id.</param>
-    /// <param name="expectedValid">Whether the vector's key is expected to pass.</param>
-    /// <param name="reason">The ACVP reason string for this case.</param>
-    /// <param name="ekHex">The encapsulation key.</param>
-    [Test]
-    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.EncapsulationKeyCheck))]
-    public void EncapsulationKeyCheck_MatchesAcvpVector_MLKemApi(string parameterSet, int tcId, bool expectedValid, string reason, string ekHex)
+    /// <remarks>
+    /// For the modified ciphertexts the expected secret is the implicit-rejection output
+    /// J(z ‖ c), so this checks the rejection path byte for byte.
+    /// </remarks>
+    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.ParameterSets))]
+    public async Task Decaps_MatchesAcvpVectors(string parameterSet)
+    {
+        using IKem kem = CreateKem(parameterSet);
+        foreach (MLKemAcvpVectors.DecapsCase v in await MLKemAcvpVectors.Decaps(parameterSet).ConfigureAwait(false))
+        {
+            byte[] ss = new byte[kem.SharedSecretSizeBytes];
+            kem.Decapsulate(FromHex(v.Dk), FromHex(v.C), ss);
+
+            Assert.That(ss, Is.EqualTo(FromHex(v.K)), $"{parameterSet} tcId {v.TcId} ({v.Reason}): shared secret mismatch.");
+        }
+    }
+
+    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.ParameterSets))]
+    public async Task Decaps_MatchesAcvpVectors_MLKemApi(string parameterSet)
+    {
+        foreach (MLKemAcvpVectors.DecapsCase v in await MLKemAcvpVectors.Decaps(parameterSet).ConfigureAwait(false))
+        {
+            using MLKem kem = MLKem.ImportDecapsulationKey(Algorithm(parameterSet), FromHex(v.Dk));
+
+            Assert.That(kem.Decapsulate(FromHex(v.C)), Is.EqualTo(FromHex(v.K)), $"{parameterSet} tcId {v.TcId} ({v.Reason}): shared secret mismatch.");
+        }
+    }
+
+    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.ParameterSets))]
+    public async Task EncapsulationKeyCheck_MatchesAcvpVectors(string parameterSet)
+    {
+        using IKem kem = CreateKem(parameterSet);
+        foreach (MLKemAcvpVectors.KeyCheckCase v in await MLKemAcvpVectors.EncapsulationKeyCheck(parameterSet).ConfigureAwait(false))
+        {
+            byte[] seed = new byte[32];
+            byte[] ct = new byte[kem.CiphertextSizeBytes];
+            byte[] ss = new byte[kem.SharedSecretSizeBytes];
+
+            Assert.That(() => kem.Encapsulate(FromHex(v.Key), seed, ct, ss),
+                v.Passed ? Throws.Nothing : Throws.InstanceOf<ArgumentException>(),
+                $"{parameterSet} tcId {v.TcId} ({v.Reason}): the §7.2 modulus check must {(v.Passed ? "pass" : "fail")}.");
+        }
+    }
+
+    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.ParameterSets))]
+    public async Task EncapsulationKeyCheck_MatchesAcvpVectors_MLKemApi(string parameterSet)
     {
         MLKemAlgorithm algorithm = Algorithm(parameterSet);
-
-        if (expectedValid)
+        foreach (MLKemAcvpVectors.KeyCheckCase v in await MLKemAcvpVectors.EncapsulationKeyCheck(parameterSet).ConfigureAwait(false))
         {
-            Assert.That(() => MLKem.ImportEncapsulationKey(algorithm, FromHex(ekHex)).Dispose(), Throws.Nothing,
-                $"{parameterSet} tcId {tcId} ({reason}): valid key must import.");
-        }
-        else
-        {
-            Assert.That(() => MLKem.ImportEncapsulationKey(algorithm, FromHex(ekHex)).Dispose(),
-                Throws.InstanceOf<ArgumentException>().Or.InstanceOf<OS.CryptographicException>(),
-                $"{parameterSet} tcId {tcId} ({reason}): invalid key must be rejected at import.");
+            Assert.That(() => MLKem.ImportEncapsulationKey(algorithm, FromHex(v.Key)).Dispose(),
+                v.Passed ? Throws.Nothing : Throws.InstanceOf<ArgumentException>().Or.InstanceOf<OS.CryptographicException>(),
+                $"{parameterSet} tcId {v.TcId} ({v.Reason}): the import must {(v.Passed ? "succeed" : "fail")}.");
         }
     }
 
-    /// <summary>
-    /// Verifies the FIPS 203 §7.3 decapsulation key check through the stateless API.
-    /// </summary>
-    /// <param name="parameterSet">The ACVP parameter set name.</param>
-    /// <param name="tcId">The ACVP test case id.</param>
-    /// <param name="expectedValid">Whether the vector's key is expected to pass.</param>
-    /// <param name="reason">The ACVP reason string for this case.</param>
-    /// <param name="dkHex">The decapsulation key.</param>
-    [Test]
-    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.DecapsulationKeyCheck))]
-    public void DecapsulationKeyCheck_MatchesAcvpVector(string parameterSet, int tcId, bool expectedValid, string reason, string dkHex)
+    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.ParameterSets))]
+    public async Task DecapsulationKeyCheck_MatchesAcvpVectors(string parameterSet)
     {
         using IKem kem = CreateKem(parameterSet);
-
-        byte[] ct = new byte[kem.CiphertextSizeBytes];
-        byte[] ss = new byte[kem.SharedSecretSizeBytes];
-
-        if (expectedValid)
+        foreach (MLKemAcvpVectors.KeyCheckCase v in await MLKemAcvpVectors.DecapsulationKeyCheck(parameterSet).ConfigureAwait(false))
         {
-            Assert.That(() => kem.Decapsulate(FromHex(dkHex), ct, ss), Throws.Nothing,
-                $"{parameterSet} tcId {tcId} ({reason}): valid key must pass the §7.3 hash check.");
-        }
-        else
-        {
-            Assert.That(() => kem.Decapsulate(FromHex(dkHex), ct, ss), Throws.InstanceOf<ArgumentException>(),
-                $"{parameterSet} tcId {tcId} ({reason}): invalid key must fail the §7.3 hash check.");
+            byte[] ct = new byte[kem.CiphertextSizeBytes];
+            byte[] ss = new byte[kem.SharedSecretSizeBytes];
+
+            Assert.That(() => kem.Decapsulate(FromHex(v.Key), ct, ss),
+                v.Passed ? Throws.Nothing : Throws.InstanceOf<ArgumentException>(),
+                $"{parameterSet} tcId {v.TcId} ({v.Reason}): the §7.3 hash check must {(v.Passed ? "pass" : "fail")}.");
         }
     }
 
-    /// <summary>
-    /// Verifies the §7.3 decapsulation key check as enforced at import time by the key-holding
-    /// API.
-    /// </summary>
-    /// <param name="parameterSet">The ACVP parameter set name.</param>
-    /// <param name="tcId">The ACVP test case id.</param>
-    /// <param name="expectedValid">Whether the vector's key is expected to pass.</param>
-    /// <param name="reason">The ACVP reason string for this case.</param>
-    /// <param name="dkHex">The decapsulation key.</param>
-    [Test]
-    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.DecapsulationKeyCheck))]
-    public void DecapsulationKeyCheck_MatchesAcvpVector_MLKemApi(string parameterSet, int tcId, bool expectedValid, string reason, string dkHex)
+    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.ParameterSets))]
+    public async Task DecapsulationKeyCheck_MatchesAcvpVectors_MLKemApi(string parameterSet)
     {
         MLKemAlgorithm algorithm = Algorithm(parameterSet);
-
-        if (expectedValid)
+        foreach (MLKemAcvpVectors.KeyCheckCase v in await MLKemAcvpVectors.DecapsulationKeyCheck(parameterSet).ConfigureAwait(false))
         {
-            Assert.That(() => MLKem.ImportDecapsulationKey(algorithm, FromHex(dkHex)).Dispose(), Throws.Nothing,
-                $"{parameterSet} tcId {tcId} ({reason}): valid key must import.");
-        }
-        else
-        {
-            Assert.That(() => MLKem.ImportDecapsulationKey(algorithm, FromHex(dkHex)).Dispose(),
-                Throws.InstanceOf<ArgumentException>().Or.InstanceOf<OS.CryptographicException>(),
-                $"{parameterSet} tcId {tcId} ({reason}): invalid key must be rejected at import.");
+            Assert.That(() => MLKem.ImportDecapsulationKey(algorithm, FromHex(v.Key)).Dispose(),
+                v.Passed ? Throws.Nothing : Throws.InstanceOf<ArgumentException>().Or.InstanceOf<OS.CryptographicException>(),
+                $"{parameterSet} tcId {v.TcId} ({v.Reason}): the import must {(v.Passed ? "succeed" : "fail")}.");
         }
     }
 
-    /// <summary>
-    /// Covers the one direction the ACVP vectors cannot pin on the key-holding API:
-    /// encapsulation, whose message is sampled internally.
-    /// </summary>
     /// <remarks>
-    /// The ciphertext is produced by <see cref="MLKem"/> and decapsulated by the independent
-    /// stateless path using the vector's own decapsulation key, so agreement means the
-    /// randomised path produced a ciphertext that the specification's decapsulation accepts --
-    /// not merely one it round-trips with itself.
+    /// The ciphertext of <see cref="MLKem"/> is decapsulated by the stateless path with the
+    /// vector's own key, so agreement means the specification's decapsulation accepts it.
     /// </remarks>
-    /// <param name="parameterSet">The ACVP parameter set name.</param>
-    /// <param name="tcId">The ACVP test case id.</param>
-    /// <param name="ekHex">The encapsulation key.</param>
-    /// <param name="dkHex">The matching decapsulation key.</param>
-    /// <param name="mHex">The encapsulation message. Unused on this path.</param>
-    /// <param name="cHex">The vector ciphertext. Unused on this path.</param>
-    /// <param name="kHex">The vector shared secret. Unused on this path.</param>
-    [Test]
-    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.Encaps))]
-    public void Encapsulate_RoundTripsThroughMLKemApi(string parameterSet, int tcId, string ekHex, string dkHex, string mHex, string cHex, string kHex)
+    [TestCaseSource(typeof(MLKemAcvpVectors), nameof(MLKemAcvpVectors.ParameterSets))]
+    public async Task Encapsulate_RoundTripsThroughMLKemApi(string parameterSet)
     {
-        _ = mHex;
-        _ = cHex;
-        _ = kHex;
-
-        using MLKem sender = MLKem.ImportEncapsulationKey(Algorithm(parameterSet), FromHex(ekHex));
-        sender.Encapsulate(out byte[] ciphertext, out byte[] sharedSecret);
-
         using IKem receiver = CreateKem(parameterSet);
-        byte[] recovered = new byte[receiver.SharedSecretSizeBytes];
-        receiver.Decapsulate(FromHex(dkHex), ciphertext, recovered);
+        foreach (MLKemAcvpVectors.EncapsCase v in await MLKemAcvpVectors.Encaps(parameterSet).ConfigureAwait(false))
+        {
+            using MLKem sender = MLKem.ImportEncapsulationKey(Algorithm(parameterSet), FromHex(v.Ek));
+            sender.Encapsulate(out byte[] ciphertext, out byte[] sharedSecret);
 
-        Assert.That(recovered, Is.EqualTo(sharedSecret), $"{parameterSet} tcId {tcId}: round trip did not agree.");
+            byte[] recovered = new byte[receiver.SharedSecretSizeBytes];
+            receiver.Decapsulate(FromHex(v.Dk), ciphertext, recovered);
+
+            Assert.That(recovered, Is.EqualTo(sharedSecret), $"{parameterSet} tcId {v.TcId}: round trip did not agree.");
+        }
     }
 
-    /// <summary>
-    /// Assembles the 64-byte (d ‖ z) seed from an ACVP vector's two halves.
-    /// </summary>
-    /// <param name="dHex">The d half.</param>
-    /// <param name="zHex">The z half.</param>
-    /// <returns>The assembled seed.</returns>
     private static byte[] Seed(string dHex, string zHex)
     {
         byte[] seed = new byte[64];
