@@ -1,6 +1,14 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+// The volatile state implementation follows SpinLocker from ProtoPromise
+// (https://github.com/timcassell/ProtoPromise), Copyright (c) 2019 timcassell,
+// MIT license, see THIRD-PARTY-NOTICES.txt.
+//
+// The SpinOnce fallback for targets before .NET 5 is adapted from SpinWait in the .NET runtime
+// (https://github.com/dotnet/runtime), Copyright (c) .NET Foundation and Contributors,
+// MIT license, see THIRD-PARTY-NOTICES.txt.
+
 namespace CryptoHives.Foundation.Threading.Internal;
 
 using System.Runtime.CompilerServices;
@@ -32,6 +40,11 @@ using System.Threading;
 /// disabled outright (<c>SpinOnce(-1)</c>) purely as a safety valve: this is a general-purpose library
 /// that may run on a single-core container or with the holder descheduled by a long GC pause, and in
 /// those genuinely pathological cases backing off is better than yielding forever.
+/// </para>
+/// <para>
+/// After such a sleep the backoff starts over with short spins. <see cref="SpinWait"/> on its own would
+/// sleep again on every further attempt, so a waiter that was parked once would look at the lock only
+/// once per quantum and could lose to spinning threads for as long as the contention lasts.
 /// </para>
 /// <para>
 /// Sidenote: <see cref="CryptoHives.Foundation.Threading.Async.Pooled.AsyncBarrier"/> does not use this
@@ -107,14 +120,14 @@ internal struct SpinLock
     /// one half of the time.
     /// </para>
     /// <para>
-    /// On targets with the <c>SpinOnce(int)</c> overload this is a straight delegation: the overload
-    /// keeps the runtime's own spin/yield tuning (including its single-processor special case) while
-    /// moving the <c>Thread.Sleep(1)</c> cliff to a value tuned for the Async primitives. Elsewhere the
-    /// overload does not exist, so the framework's own <see cref="SpinWait"/> is driven for as long as
-    /// it is safe to - which is exactly up to the point where it would start sleeping a quantum - and
-    /// only beyond that is the backoff driven by hand. Reusing <see cref="SpinWait"/> below that point
-    /// keeps the runtime's processor-count-aware spin durations and yield/<c>Sleep(0)</c> ratio rather
-    /// than reimplementing them.
+    /// On targets with the <c>SpinOnce(int)</c> overload this delegates to it and only restarts the
+    /// backoff after a park: the overload keeps the runtime's own spin/yield tuning (including its
+    /// single-processor special case) while moving the <c>Thread.Sleep(1)</c> cliff to a value tuned for
+    /// the Async primitives. Elsewhere the overload does not exist, so the framework's own
+    /// <see cref="SpinWait"/> is driven for as long as it is safe to - which is exactly up to the point where
+    /// it would start sleeping a quantum - and only beyond that is the backoff driven by hand. Reusing
+    /// <see cref="SpinWait"/> below that point keeps the runtime's processor-count-aware spin durations
+    /// and yield/<c>Sleep(0)</c> ratio rather than reimplementing them.
     /// </para>
     /// </remarks>
     /// <param name="spinWait">The framework spin state.</param>
@@ -128,6 +141,13 @@ internal struct SpinLock
         spinCount++;
 #if NET5_0_OR_GREATER
         spinWait.SpinOnce(Sleep1Threshold);
+
+        // The count only passes the threshold on the call that slept.
+        if (spinWait.Count > Sleep1Threshold)
+        {
+            spinWait.Reset();
+            spinCount = 0;
+        }
 #else
         if (spinWait.Count < FrameworkSleep1Threshold)
         {

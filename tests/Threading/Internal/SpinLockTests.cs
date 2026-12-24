@@ -391,6 +391,44 @@ public class SpinLockTests
     }
 
     /// <summary>
+    /// Verifies that a waiter which was parked goes back to spinning instead of sleeping on every
+    /// further attempt.
+    /// </summary>
+    /// <remarks>
+    /// Without the restart a parked waiter only looks at the lock once per scheduler quantum, and can
+    /// lose to spinning threads for as long as the contention lasts. The backoff step is driven directly,
+    /// so the check does not depend on scheduling.
+    /// </remarks>
+    [Test, CancelAfter(30_000)]
+    public void BackoffRestartsAfterPark()
+    {
+        const int Parks = 3;
+
+        var spinWait = new SpinWait();
+        int spinCount = 0;
+        int restarts = 0;
+        int highestCount = 0;
+
+        for (int i = 0; i < Parks * (SpinLock.Sleep1Threshold + 1); i++)
+        {
+            int previousCount = spinWait.Count;
+            SpinLock.SpinOnce(ref spinWait, ref spinCount);
+
+            highestCount = Math.Max(highestCount, spinWait.Count);
+            if (spinWait.Count < previousCount)
+            {
+                restarts++;
+            }
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(restarts, Is.EqualTo(Parks), "The backoff did not restart after each park");
+            Assert.That(highestCount, Is.LessThanOrEqualTo(SpinLock.Sleep1Threshold), "The waiter stayed in the parking stage");
+        }
+    }
+
+    /// <summary>
     /// Runs the specified action on <paramref name="threadCount"/> threads in parallel,
     /// with a barrier to synchronize start and maximize contention.
     /// </summary>
