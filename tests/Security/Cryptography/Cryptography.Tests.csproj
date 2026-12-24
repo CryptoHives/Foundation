@@ -129,60 +129,6 @@
   </ItemGroup>
 
   <!--
-    NIST ACVP conformance vectors for ML-KEM (FIPS 203), stored in NIST's own ACVP JSON schema.
-    Embedded rather than inlined as C# literals: ML-KEM-1024 alone carries ~9.6 KB of hex per key
-    generation case. Gzipped because the JSON is ~2 MB; MLKemAcvpVectors decompresses and parses
-    it on load. Nothing is filtered — every ML-KEM group has an implementation.
-    Regenerate with scripts/fetch-mlkem-acvp-vectors.py.
-  -->
-  <ItemGroup>
-    <EmbeddedResource Include="TestData/mlkem-acvp-fips203.json.gz"
-                      LogicalName="Cryptography.Tests.TestData.mlkem-acvp-fips203.json.gz" />
-  </ItemGroup>
-
-  <!--
-    NIST ACVP conformance vectors for ML-DSA (FIPS 204), on the same terms. Larger than the
-    ML-KEM set because ACVP messages run to several KB each and ML-DSA-87 signatures are 4.6 KB;
-    ~4.4 MB of JSON gzipped to ~2.5 MB. Only the external-interface pure ML-DSA groups are kept —
-    pre-hash, internal-interface and external-mu have no implementation to test yet.
-    Regenerate with scripts/fetch-mldsa-acvp-vectors.py.
-  -->
-  <ItemGroup>
-    <EmbeddedResource Include="TestData/mldsa-acvp-fips204.json.gz"
-                      LogicalName="Cryptography.Tests.TestData.mldsa-acvp-fips204.json.gz" />
-  </ItemGroup>
-
-  <!--
-    NIST ACVP conformance vectors for SLH-DSA (FIPS 205). Same filter as ML-DSA, but the same
-    filter is not enough here: SLH-DSA signatures run from 7.8 KB to 48.7 KB, so the runnable
-    set is 11.8 MB gzipped. What ships is a stratified 180-case selection (~2.15 MB) that still
-    covers every parameter set. The complete 456-case file is fetched on demand: run
-    scripts/fetch-slhdsa-acvp-vectors.py with the 'full' profile, and SlhDsaAcvpVectors prefers
-    it when present. Regenerate with scripts/fetch-slhdsa-acvp-vectors.py.
-  -->
-  <ItemGroup>
-    <EmbeddedResource Include="TestData/slhdsa-acvp-fips205.json.gz"
-                      LogicalName="Cryptography.Tests.TestData.slhdsa-acvp-fips205.json.gz" />
-  </ItemGroup>
-
-  <!--
-    NIST ACVP conformance vectors for the pre-hash variants, HashML-DSA (FIPS 204 section 5.4)
-    and HashSLH-DSA (FIPS 205 section 10.2). Separate files rather than extra groups in the two
-    above: the selection rule differs, and merging would rewrite those already-committed
-    multi-megabyte blobs on every regeneration. Both are stratified so that all twelve approved
-    pre-hash functions and every parameter set are covered - 57 cases (~0.88 MB) for ML-DSA and
-    37 (~1.38 MB) for SLH-DSA. The complete sets, 135 and 456 cases, are fetched on demand with
-    the 'prehash-full' profile, which the loaders prefer when present. Regenerate with
-    scripts/fetch-mldsa-acvp-vectors.py and scripts/fetch-slhdsa-acvp-vectors.py.
-  -->
-  <ItemGroup>
-    <EmbeddedResource Include="TestData/mldsa-prehash-acvp-fips204.json.gz"
-                      LogicalName="Cryptography.Tests.TestData.mldsa-prehash-acvp-fips204.json.gz" />
-    <EmbeddedResource Include="TestData/slhdsa-prehash-acvp-fips205.json.gz"
-                      LogicalName="Cryptography.Tests.TestData.slhdsa-prehash-acvp-fips205.json.gz" />
-  </ItemGroup>
-
-  <!--
     Kuznyechik-MGM and Magma-MGM (RFC 9058) vectors. No .NET library implements MGM, so these
     come from an independent Python MGM that must reproduce the RFC 9058 examples first.
     Regenerate with scripts/generate-mgm-vectors.py.

@@ -4,21 +4,19 @@
 
 NIST ACVP (Automated Cryptographic Validation Protocol) validation vector sets for FIPS 203:
 
-- [**ML-KEM-keyGen-FIPS203**](https://github.com/usnistgov/ACVP-Server/tree/master/gen-val/json-files/ML-KEM-keyGen-FIPS203)
-- [**ML-KEM-encapDecap-FIPS203**](https://github.com/usnistgov/ACVP-Server/tree/master/gen-val/json-files/ML-KEM-encapDecap-FIPS203)
+- [**ML-KEM-keyGen-FIPS203**](https://github.com/usnistgov/ACVP-Server/tree/v1.1.0.44/gen-val/json-files/ML-KEM-keyGen-FIPS203)
+- [**ML-KEM-encapDecap-FIPS203**](https://github.com/usnistgov/ACVP-Server/tree/v1.1.0.44/gen-val/json-files/ML-KEM-encapDecap-FIPS203)
 
-The vectors are stored in **NIST's own ACVP JSON schema** in
-`tests/Security/Cryptography/TestData/mlkem-acvp-fips203.json.gz`, and read at run time by
-`MLKemAcvpVectors` with `System.Text.Json`. Nothing is filtered — every ML-KEM group has an
-implementation to test — so the file holds the upstream keyGen and encapDecap documents verbatim,
-behind a small envelope recording provenance. Every NUnit case is named after its parameter set
-and the `tcId` of the original ACVP vector file, so a failure traces straight back to the NIST
-source.
+The tests read NIST's `internalProjection.json` files of ACVP-Server release **v1.1.0.44**, which
+hold both the prompts and the expected results. `AcvpFile` downloads a file when a test first needs
+it, from the GitHub release `acvp-archive-1` of this repository (a gzipped copy) or else from NIST,
+checks its pinned SHA-256 and keeps it in the local application data of the user. Offline the tests
+are skipped; on a build server they fail. A new ACVP release changes nothing until the pins are
+moved to it.
 
-It is a data file rather than C# literals because ML-KEM-1024 alone carries ~9.6 KB of hex per key
-generation case, and gzipped because the JSON is ~2 MB, compressing to ~815 KB. Regenerate it with
-`scripts/fetch-mlkem-acvp-vectors.py`, which zeroes the gzip mtime so regenerating unchanged
-vectors produces a byte-identical file rather than a spurious diff.
+`MLKemAcvpVectors` reads them with `System.Text.Json`. Every ML-KEM group has an implementation,
+so every case runs. A test runs once per parameter set and loops over its cases; a failure names
+the `tcId` of the ACVP case.
 
 ---
 
@@ -47,7 +45,7 @@ In addition to the ACVP known-answer tests, `MLKemTests`/`MLKemInteropTests` cro
 
 ## Sample Vectors
 
-Complete vectors are thousands of hex characters; the samples below show the short values in full and truncate keys/ciphertexts (lengths noted). Full data: `tests/Security/Cryptography/TestData/mlkem-acvp-fips203.json.gz` or the ACVP repository.
+Complete vectors are thousands of hex characters; the samples below show the short values in full and truncate keys/ciphertexts (lengths noted). Full data: the ACVP repository.
 
 ### Key Generation (ML-KEM-512, ACVP keyGen tcId 1)
 
@@ -77,20 +75,6 @@ k = 3DE98CA3A5795225FBB69C5C80277F9B5AC7D370A567A1FFD130D5C1FED0F588
 The expected k for a modified ciphertext is the implicit-rejection output K̄ = J(z ‖ c); matching it byte-exactly proves the rejection path (not just "some different secret").
 
 ---
-
-## Regenerating / Extending the Vectors
-
-```bash
-python scripts/fetch-mlkem-acvp-vectors.py
-```
-
-The script downloads `internalProjection.json` from the ACVP folders listed above (it contains both
-prompts and expected results) and writes the gzipped result. Running it against unchanged upstream
-vectors produces a byte-identical file, so a real diff means NIST published new vectors.
-
-Pass `--limit N` to cap the cases per group — useful when iterating locally, but the committed file
-is the complete set. Because the stored schema is NIST's own, `MLKemAcvpVectors` reads any field the
-ACVP files carry; surfacing a new one is a change to the loader alone.
 
 ## Usage
 

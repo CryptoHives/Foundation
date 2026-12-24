@@ -3,66 +3,65 @@
 
 namespace Cryptography.Tests.Kem.MLKem;
 
-using NUnit.Framework;
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.IO.Compression;
-using System.Reflection;
+using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 /// <summary>
-/// Loads the NIST ACVP conformance vectors for ML-KEM (FIPS 203) from the embedded
-/// <c>mlkem-acvp-fips203.json.gz</c> resource.
+/// Reads the NIST ACVP conformance vectors for ML-KEM (FIPS 203), all of them.
 /// </summary>
-/// <remarks>
-/// <para>
-/// The file holds NIST's own ACVP JSON, in its own schema: an envelope carrying provenance plus
-/// the upstream keyGen and encapDecap documents, each with its <c>testGroups</c> and
-/// <c>tests</c> arrays exactly as published. Nothing is filtered — every ML-KEM group has an
-/// implementation to test — so the stored documents are the upstream ones verbatim.
-/// </para>
-/// <para>
-/// That is the complete ACVP-Server set: 25 key generation and 25 encapsulation cases per
-/// parameter set, plus 10 each of decapsulation, encapsulation key check and decapsulation key
-/// check.
-/// </para>
-/// </remarks>
-public static class MLKemAcvpVectors
+internal static class MLKemAcvpVectors
 {
     /// <summary>
-    /// Name of the embedded resource holding the vectors.
+    /// Gets the ACVP names of the parameter sets.
     /// </summary>
-    private const string ResourceName = "Cryptography.Tests.TestData.mlkem-acvp-fips203.json.gz";
-
-    private static readonly Lazy<Records> Loaded = new(Load);
+    public static string[] ParameterSets { get; } = ["ML-KEM-512", "ML-KEM-768", "ML-KEM-1024"];
 
     /// <summary>
-    /// Gets the key generation vectors: parameter set, tcId, d, z, ek, dk.
+    /// Reads the key generation cases of a parameter set.
     /// </summary>
-    public static IEnumerable<TestCaseData> KeyGen => Build(Loaded.Value.KeyGen, "KeyGen");
+    /// <param name="parameterSet">The ACVP name of the parameter set.</param>
+    /// <returns>The cases.</returns>
+    public static Task<List<KeyGenCase>> KeyGen(string parameterSet) => AcvpFile.MLKemKeyGen.Read(
+        parameterSet, AcvpFile.Tests, (_, t) => new KeyGenCase(
+            TcId(t), AcvpFile.Text(t, "d"), AcvpFile.Text(t, "z"), AcvpFile.Text(t, "ek"), AcvpFile.Text(t, "dk")));
 
     /// <summary>
-    /// Gets the encapsulation vectors: parameter set, tcId, ek, dk, m, c, k.
+    /// Reads the encapsulation cases of a parameter set.
     /// </summary>
-    public static IEnumerable<TestCaseData> Encaps => Build(Loaded.Value.Encaps, "Encaps");
+    /// <param name="parameterSet">The ACVP name of the parameter set.</param>
+    /// <returns>The cases.</returns>
+    public static Task<List<EncapsCase>> Encaps(string parameterSet) => AcvpFile.MLKemEncapDecap.Read(
+        parameterSet, g => Function(g, "encapsulation"), (_, t) => new EncapsCase(
+            TcId(t), AcvpFile.Text(t, "ek"), AcvpFile.Text(t, "dk"), AcvpFile.Text(t, "m"),
+            AcvpFile.Text(t, "c"), AcvpFile.Text(t, "k")));
 
     /// <summary>
-    /// Gets the decapsulation vectors: parameter set, tcId, reason, dk, c, k.
+    /// Reads the decapsulation cases of a parameter set.
     /// </summary>
-    public static IEnumerable<TestCaseData> Decaps => Build(Loaded.Value.Decaps, "Decaps");
+    /// <param name="parameterSet">The ACVP name of the parameter set.</param>
+    /// <returns>The cases.</returns>
+    public static Task<List<DecapsCase>> Decaps(string parameterSet) => AcvpFile.MLKemEncapDecap.Read(
+        parameterSet, g => Function(g, "decapsulation"), (_, t) => new DecapsCase(
+            TcId(t), AcvpFile.Text(t, "reason"), AcvpFile.Text(t, "dk"), AcvpFile.Text(t, "c"), AcvpFile.Text(t, "k")));
 
     /// <summary>
-    /// Gets the encapsulation key check vectors: parameter set, tcId, expected, reason, ek.
+    /// Reads the encapsulation key check cases of a parameter set.
     /// </summary>
-    public static IEnumerable<TestCaseData> EncapsulationKeyCheck
-        => Build(Loaded.Value.EncapsulationKeyCheck, "EkCheck");
+    /// <param name="parameterSet">The ACVP name of the parameter set.</param>
+    /// <returns>The cases, each with the encapsulation key.</returns>
+    public static Task<List<KeyCheckCase>> EncapsulationKeyCheck(string parameterSet) => AcvpFile.MLKemEncapDecap.Read(
+        parameterSet, g => Function(g, "encapsulationKeyCheck"), (_, t) => KeyCheck(t, "ek"));
 
     /// <summary>
-    /// Gets the decapsulation key check vectors: parameter set, tcId, expected, reason, dk.
+    /// Reads the decapsulation key check cases of a parameter set.
     /// </summary>
-    public static IEnumerable<TestCaseData> DecapsulationKeyCheck
-        => Build(Loaded.Value.DecapsulationKeyCheck, "DkCheck");
+    /// <param name="parameterSet">The ACVP name of the parameter set.</param>
+    /// <returns>The cases, each with the decapsulation key.</returns>
+    public static Task<List<KeyCheckCase>> DecapsulationKeyCheck(string parameterSet) => AcvpFile.MLKemEncapDecap.Read(
+        parameterSet, g => Function(g, "decapsulationKeyCheck"), (_, t) => KeyCheck(t, "dk"));
 
     /// <summary>
     /// Converts a hexadecimal string to bytes.
@@ -80,128 +79,87 @@ public static class MLKemAcvpVectors
         return bytes;
     }
 
-    /// <summary>
-    /// Wraps parsed fields as NUnit cases, naming each after its parameter set and tcId so a
-    /// failure identifies the original ACVP case without opening the data file.
-    /// </summary>
-    /// <param name="rows">The parsed rows, each already in test-argument order.</param>
-    /// <param name="prefix">The test name prefix.</param>
-    /// <returns>The test cases.</returns>
-    private static IEnumerable<TestCaseData> Build(List<object[]> rows, string prefix)
+    private static IEnumerable<JsonElement> Function(JsonElement group, string function)
+        => AcvpFile.Text(group, "function") == function ? AcvpFile.Tests(group) : Enumerable.Empty<JsonElement>();
+
+    private static int TcId(JsonElement test) => test.GetProperty("tcId").GetInt32();
+
+    private static KeyCheckCase KeyCheck(JsonElement test, string key) => new(
+        TcId(test), test.GetProperty("testPassed").GetBoolean(), AcvpFile.Text(test, "reason"), AcvpFile.Text(test, key));
+
+    /// <summary>A key generation case.</summary>
+    internal sealed class KeyGenCase(int tcId, string d, string z, string ek, string dk)
     {
-        foreach (object[] row in rows)
-        {
-            yield return new TestCaseData(row).SetName($"{prefix}_{row[0]}_tc{row[1]}");
-        }
+        /// <summary>The ACVP test case id.</summary>
+        public int TcId { get; } = tcId;
+
+        /// <summary>The d half of the seed.</summary>
+        public string D { get; } = d;
+
+        /// <summary>The z half of the seed.</summary>
+        public string Z { get; } = z;
+
+        /// <summary>The expected encapsulation key.</summary>
+        public string Ek { get; } = ek;
+
+        /// <summary>The expected decapsulation key.</summary>
+        public string Dk { get; } = dk;
     }
 
-    /// <summary>
-    /// Reads and parses the embedded vector file.
-    /// </summary>
-    /// <returns>The parsed records.</returns>
-    private static Records Load()
+    /// <summary>An encapsulation case.</summary>
+    internal sealed class EncapsCase(int tcId, string ek, string dk, string m, string c, string k)
     {
-        var records = new Records();
+        /// <summary>The ACVP test case id.</summary>
+        public int TcId { get; } = tcId;
 
-        Assembly assembly = typeof(MLKemAcvpVectors).Assembly;
-        using Stream? stream = assembly.GetManifestResourceStream(ResourceName)
-            ?? throw new InvalidOperationException(
-                $"Embedded resource '{ResourceName}' was not found. Available: "
-                + string.Join(", ", assembly.GetManifestResourceNames()));
+        /// <summary>The encapsulation key.</summary>
+        public string Ek { get; } = ek;
 
-        using var decompressed = new GZipStream(stream, CompressionMode.Decompress);
-        using JsonDocument json = JsonDocument.Parse(decompressed);
+        /// <summary>The matching decapsulation key.</summary>
+        public string Dk { get; } = dk;
 
-        foreach (JsonElement document in json.RootElement.GetProperty("documents").EnumerateArray())
-        {
-            // Each document is an upstream ACVP file and names its own mode.
-            string mode = document.GetProperty("mode").GetString()!;
+        /// <summary>The encapsulation message.</summary>
+        public string M { get; } = m;
 
-            foreach (JsonElement group in document.GetProperty("testGroups").EnumerateArray())
-            {
-                string parameterSet = group.GetProperty("parameterSet").GetString()!;
+        /// <summary>The expected ciphertext.</summary>
+        public string C { get; } = c;
 
-                // keyGen groups carry no function; encapDecap groups say which of the four.
-                string function = mode == "keyGen" ? "keyGen" : Text(group, "function");
-
-                foreach (JsonElement test in group.GetProperty("tests").EnumerateArray())
-                {
-                    int tcId = test.GetProperty("tcId").GetInt32();
-
-                    switch (function)
-                    {
-                        case "keyGen":
-                            records.KeyGen.Add([
-                                parameterSet, tcId,
-                                Text(test, "d"), Text(test, "z"), Text(test, "ek"), Text(test, "dk")]);
-                            break;
-
-                        case "encapsulation":
-                            records.Encaps.Add([
-                                parameterSet, tcId,
-                                Text(test, "ek"), Text(test, "dk"), Text(test, "m"),
-                                Text(test, "c"), Text(test, "k")]);
-                            break;
-
-                        case "decapsulation":
-                            records.Decaps.Add([
-                                parameterSet, tcId, Text(test, "reason"),
-                                Text(test, "dk"), Text(test, "c"), Text(test, "k")]);
-                            break;
-
-                        case "encapsulationKeyCheck":
-                            records.EncapsulationKeyCheck.Add([
-                                parameterSet, tcId, test.GetProperty("testPassed").GetBoolean(),
-                                Text(test, "reason"), Text(test, "ek")]);
-                            break;
-
-                        case "decapsulationKeyCheck":
-                            records.DecapsulationKeyCheck.Add([
-                                parameterSet, tcId, test.GetProperty("testPassed").GetBoolean(),
-                                Text(test, "reason"), Text(test, "dk")]);
-                            break;
-
-                        default:
-                            throw new InvalidOperationException($"Unknown ACVP function '{function}'.");
-                    }
-                }
-            }
-        }
-
-        if (records.KeyGen.Count == 0 || records.Encaps.Count == 0 || records.Decaps.Count == 0)
-        {
-            throw new InvalidOperationException("ML-KEM ACVP vector file parsed to no vectors.");
-        }
-
-        return records;
+        /// <summary>The expected shared secret.</summary>
+        public string K { get; } = k;
     }
 
-    /// <summary>
-    /// Reads a string property, treating an absent one as empty.
-    /// </summary>
-    /// <remarks>
-    /// ACVP omits fields that do not apply rather than emitting them empty — most visibly
-    /// <c>reason</c>, which is present only on the cases that are expected to fail.
-    /// </remarks>
-    /// <param name="element">The object to read from.</param>
-    /// <param name="name">The property name.</param>
-    /// <returns>The value, or an empty string when absent or null.</returns>
-    private static string Text(JsonElement element, string name)
-        => element.TryGetProperty(name, out JsonElement value) ? value.GetString() ?? string.Empty : string.Empty;
-
-    /// <summary>
-    /// The parsed vector file.
-    /// </summary>
-    private sealed class Records
+    /// <summary>A decapsulation case.</summary>
+    internal sealed class DecapsCase(int tcId, string reason, string dk, string c, string k)
     {
-        public List<object[]> KeyGen { get; } = [];
+        /// <summary>The ACVP test case id.</summary>
+        public int TcId { get; } = tcId;
 
-        public List<object[]> Encaps { get; } = [];
+        /// <summary>What the case tests.</summary>
+        public string Reason { get; } = reason;
 
-        public List<object[]> Decaps { get; } = [];
+        /// <summary>The decapsulation key.</summary>
+        public string Dk { get; } = dk;
 
-        public List<object[]> EncapsulationKeyCheck { get; } = [];
+        /// <summary>The ciphertext.</summary>
+        public string C { get; } = c;
 
-        public List<object[]> DecapsulationKeyCheck { get; } = [];
+        /// <summary>The expected shared secret.</summary>
+        public string K { get; } = k;
+    }
+
+    /// <summary>A key check case.</summary>
+    internal sealed class KeyCheckCase(int tcId, bool passed, string reason, string key)
+    {
+        /// <summary>The ACVP test case id.</summary>
+        public int TcId { get; } = tcId;
+
+        /// <summary>Whether the key is valid.</summary>
+        public bool Passed { get; } = passed;
+
+        /// <summary>What the case tests.</summary>
+        public string Reason { get; } = reason;
+
+        /// <summary>The key.</summary>
+        public string Key { get; } = key;
     }
 }

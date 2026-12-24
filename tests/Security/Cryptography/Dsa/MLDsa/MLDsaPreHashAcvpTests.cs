@@ -6,162 +6,102 @@ namespace Cryptography.Tests.Dsa.MLDsa;
 using CryptoHives.Foundation.Security.Cryptography.Dsa;
 using NUnit.Framework;
 using System;
+using System.Threading.Tasks;
 using CH = CryptoHives.Foundation.Security.Cryptography.Dsa;
 
 /// <summary>
 /// Known-answer tests for HashML-DSA (FIPS 204 §5.4) using official NIST ACVP test vectors.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Vectors come from the NIST ACVP-Server validation files (gen-val/json-files/
-/// ML-DSA-sigGen-FIPS204 and ML-DSA-sigVer-FIPS204,
-/// https://github.com/usnistgov/ACVP-Server), external interface, <c>preHash</c> groups, and are
-/// loaded by <see cref="MLDsaPreHashAcvpVectors"/> from a gzip-compressed data file. Every case
-/// is named after its parameter set, pre-hash function and original <c>tcId</c>, so a failure
-/// points straight back at the NIST source.
-/// </para>
-/// <para>
-/// The digest PH(M) is recomputed from the vector's message with this library's own hash
-/// implementations rather than taken from the file, so these tests also cross-check the
-/// OID-to-hash binding end to end — a wrong OID table entry or a wrong SHAKE output length
-/// fails here rather than silently signing the wrong prefix.
-/// </para>
-/// <para>
-/// Each operation is exercised twice where the API allows it: once through the internal
-/// <see cref="MLDsaCore"/> for byte-exactness, and once through the key-holding
-/// <see cref="CH.MLDsa"/> API that mirrors <c>System.Security.Cryptography.MLDsa</c>. The one
-/// asymmetry is deliberate and called out on <see cref="SigGenPreHash_AcvpSignatureVerifies_MLDsaApi"/>.
-/// </para>
+/// The digest PH(M) is computed from the vector's message with this library's own hash
+/// functions, so a wrong OID table entry or SHAKE output length fails here too.
 /// </remarks>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
 public class MLDsaPreHashAcvpTests
 {
-    // ========================================================================
-    // Signature generation
-    // ========================================================================
-
-    [Test]
-    [TestCaseSource(typeof(MLDsaPreHashAcvpVectors), nameof(MLDsaPreHashAcvpVectors.SigGenDeterministic))]
-    public void SigGenPreHashDeterministic_MatchesAcvpVector(string parameterSet, int tcId, string hashAlg,
-        string skHex, string messageHex, string contextHex, string signatureHex)
+    /// <remarks>
+    /// Signs through the internal interface: deterministic signing has zero randomness, hedged
+    /// signing gets the ACVP randomness injected.
+    /// </remarks>
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task SigGenPreHash_MatchesAcvpVectors(string parameterSet)
     {
         MLDsaParams p = PreHashTestUtil.MLDsaParamsFor(parameterSet);
-        (byte[] digest, string oid) = PreHashTestUtil.ComputeDigest(hashAlg, FromHex(messageHex));
-
-        byte[] prefix = new byte[PreHash.MaxPrefixBytes];
-        int prefixLength = PreHash.BuildPrefix(FromHex(contextHex), oid, prefix);
-
-        // FIPS 204 fixes rnd to zero for the deterministic variant.
-        byte[] rnd = new byte[MLDsaParams.SignSeedBytes];
-        byte[] signature = new byte[p.SignatureBytes];
-        MLDsaCore.Sign(p, FromHex(skHex), prefix.AsSpan(0, prefixLength), digest, rnd, signature);
-
-        Assert.That(signature, Is.EqualTo(FromHex(signatureHex)),
-            $"{parameterSet} tcId {tcId} (PH = {hashAlg}): signature mismatch.");
-    }
-
-    [Test]
-    [TestCaseSource(typeof(MLDsaPreHashAcvpVectors), nameof(MLDsaPreHashAcvpVectors.SigGenHedged))]
-    public void SigGenPreHashHedged_MatchesAcvpVector(string parameterSet, int tcId, string hashAlg,
-        string skHex, string messageHex, string contextHex, string rndHex, string signatureHex)
-    {
-        MLDsaParams p = PreHashTestUtil.MLDsaParamsFor(parameterSet);
-        (byte[] digest, string oid) = PreHashTestUtil.ComputeDigest(hashAlg, FromHex(messageHex));
-
-        byte[] prefix = new byte[PreHash.MaxPrefixBytes];
-        int prefixLength = PreHash.BuildPrefix(FromHex(contextHex), oid, prefix);
-
-        // The hedged variant draws rnd from the RNG, so the vector supplies it: only with the
-        // ACVP randomness injected is a hedged signature reproducible byte for byte.
-        byte[] signature = new byte[p.SignatureBytes];
-        MLDsaCore.Sign(p, FromHex(skHex), prefix.AsSpan(0, prefixLength), digest, FromHex(rndHex), signature);
-
-        Assert.That(signature, Is.EqualTo(FromHex(signatureHex)),
-            $"{parameterSet} tcId {tcId} (PH = {hashAlg}): signature mismatch.");
-    }
-
-    [Test]
-    [TestCaseSource(typeof(MLDsaPreHashAcvpVectors), nameof(MLDsaPreHashAcvpVectors.SigGen))]
-    public void SigGenPreHash_AcvpSignatureVerifies_MLDsaApi(string parameterSet, int tcId, string hashAlg,
-        string skHex, string messageHex, string contextHex, string signatureHex)
-    {
-        // The key-holding API signs hedged-only and draws its own randomness, so it cannot
-        // reproduce a byte-exact ACVP signature. What it can do — and what matters for the
-        // public surface — is verify the ACVP one and round-trip its own, which is what the two
-        // assertions below check. Byte-exactness is covered by the two tests above.
-        using var dsa = CH.MLDsa.ImportMLDsaPrivateKey(
-            PreHashTestUtil.MLDsaAlgorithmFor(parameterSet), FromHex(skHex));
-
-        (byte[] digest, string oid) = PreHashTestUtil.ComputeDigest(hashAlg, FromHex(messageHex));
-        byte[] context = FromHex(contextHex);
-
-        using (Assert.EnterMultipleScope())
+        foreach (AcvpSigGenCase v in await MLDsaAcvpVectors.SigGen(parameterSet, preHash: true).ConfigureAwait(false))
         {
-            Assert.That(dsa.VerifyPreHash(digest, FromHex(signatureHex), oid, context), Is.True,
-                $"{parameterSet} tcId {tcId} (PH = {hashAlg}): the ACVP signature must verify.");
+            (byte[] digest, string oid) = PreHashTestUtil.ComputeDigest(v.HashAlg, FromHex(v.Message));
 
-            byte[] ours = dsa.SignPreHash(digest, oid, context);
-            Assert.That(dsa.VerifyPreHash(digest, ours, oid, context), Is.True,
-                $"{parameterSet} tcId {tcId} (PH = {hashAlg}): our own signature must verify.");
+            byte[] prefix = new byte[PreHash.MaxPrefixBytes];
+            int prefixLength = PreHash.BuildPrefix(FromHex(v.Context), oid, prefix);
+
+            byte[] rnd = v.Deterministic ? new byte[MLDsaParams.SignSeedBytes] : FromHex(v.Randomness);
+            byte[] signature = new byte[p.SignatureBytes];
+            MLDsaCore.Sign(p, FromHex(v.Sk), prefix.AsSpan(0, prefixLength), digest, rnd, signature);
+
+            Assert.That(signature, Is.EqualTo(FromHex(v.Signature)),
+                $"{parameterSet} tcId {v.TcId} (PH = {v.HashAlg}): signature mismatch.");
         }
     }
 
-    // ========================================================================
-    // Signature verification
-    // ========================================================================
+    /// <remarks>
+    /// <see cref="CH.MLDsa"/> signs hedged only, so it verifies the ACVP signature and round-trips
+    /// its own.
+    /// </remarks>
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task SigGenPreHash_AcvpSignaturesVerify_MLDsaApi(string parameterSet)
+    {
+        foreach (AcvpSigGenCase v in await MLDsaAcvpVectors.SigGen(parameterSet, preHash: true).ConfigureAwait(false))
+        {
+            using var dsa = CH.MLDsa.ImportMLDsaPrivateKey(PreHashTestUtil.MLDsaAlgorithmFor(parameterSet), FromHex(v.Sk));
 
-    [Test]
-    [TestCaseSource(typeof(MLDsaPreHashAcvpVectors), nameof(MLDsaPreHashAcvpVectors.SigVer))]
-    public void SigVerPreHash_MatchesAcvpVector(string parameterSet, int tcId, string hashAlg, string reason,
-        bool expectedValid, string pkHex, string messageHex, string contextHex, string signatureHex)
+            (byte[] digest, string oid) = PreHashTestUtil.ComputeDigest(v.HashAlg, FromHex(v.Message));
+            byte[] context = FromHex(v.Context);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(dsa.VerifyPreHash(digest, FromHex(v.Signature), oid, context), Is.True,
+                    $"{parameterSet} tcId {v.TcId} (PH = {v.HashAlg}): the ACVP signature must verify.");
+                Assert.That(dsa.VerifyPreHash(digest, dsa.SignPreHash(digest, oid, context), oid, context), Is.True,
+                    $"{parameterSet} tcId {v.TcId} (PH = {v.HashAlg}): our own signature must verify.");
+            }
+        }
+    }
+
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task SigVerPreHash_MatchesAcvpVectors(string parameterSet)
     {
         MLDsaParams p = PreHashTestUtil.MLDsaParamsFor(parameterSet);
-        (byte[] digest, string oid) = PreHashTestUtil.ComputeDigest(hashAlg, FromHex(messageHex));
+        foreach (AcvpSigVerCase v in await MLDsaAcvpVectors.SigVer(parameterSet, preHash: true).ConfigureAwait(false))
+        {
+            (byte[] digest, string oid) = PreHashTestUtil.ComputeDigest(v.HashAlg, FromHex(v.Message));
 
-        byte[] prefix = new byte[PreHash.MaxPrefixBytes];
-        int prefixLength = PreHash.BuildPrefix(FromHex(contextHex), oid, prefix);
+            byte[] prefix = new byte[PreHash.MaxPrefixBytes];
+            int prefixLength = PreHash.BuildPrefix(FromHex(v.Context), oid, prefix);
 
-        byte[] signature = FromHex(signatureHex);
+            // The core takes the signature as it is; the public API checks the length.
+            byte[] signature = FromHex(v.Signature);
+            bool valid = signature.Length == p.SignatureBytes
+                && MLDsaCore.Verify(p, FromHex(v.Pk), prefix.AsSpan(0, prefixLength), digest, signature);
 
-        // MLDsaCore.Verify takes the signature as-is, so the length check that the public API
-        // performs has to be spelled out here.
-        bool valid = signature.Length == p.SignatureBytes
-            && MLDsaCore.Verify(p, FromHex(pkHex), prefix.AsSpan(0, prefixLength), digest, signature);
-
-        Assert.That(valid, Is.EqualTo(expectedValid),
-            $"{parameterSet} tcId {tcId} (PH = {hashAlg}, {reason}): verification result mismatch.");
+            Assert.That(valid, Is.EqualTo(v.Passed),
+                $"{parameterSet} tcId {v.TcId} (PH = {v.HashAlg}, {v.Reason}): verification result mismatch.");
+        }
     }
 
-    [Test]
-    [TestCaseSource(typeof(MLDsaPreHashAcvpVectors), nameof(MLDsaPreHashAcvpVectors.SigVer))]
-    public void SigVerPreHash_MatchesAcvpVector_MLDsaApi(string parameterSet, int tcId, string hashAlg, string reason,
-        bool expectedValid, string pkHex, string messageHex, string contextHex, string signatureHex)
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task SigVerPreHash_MatchesAcvpVectors_MLDsaApi(string parameterSet)
     {
-        using var dsa = CH.MLDsa.ImportMLDsaPublicKey(
-            PreHashTestUtil.MLDsaAlgorithmFor(parameterSet), FromHex(pkHex));
+        foreach (AcvpSigVerCase v in await MLDsaAcvpVectors.SigVer(parameterSet, preHash: true).ConfigureAwait(false))
+        {
+            using var dsa = CH.MLDsa.ImportMLDsaPublicKey(PreHashTestUtil.MLDsaAlgorithmFor(parameterSet), FromHex(v.Pk));
 
-        (byte[] digest, string oid) = PreHashTestUtil.ComputeDigest(hashAlg, FromHex(messageHex));
+            (byte[] digest, string oid) = PreHashTestUtil.ComputeDigest(v.HashAlg, FromHex(v.Message));
+            bool valid = dsa.VerifyPreHash(digest, FromHex(v.Signature), oid, FromHex(v.Context));
 
-        bool valid = dsa.VerifyPreHash(digest, FromHex(signatureHex), oid, FromHex(contextHex));
-
-        Assert.That(valid, Is.EqualTo(expectedValid),
-            $"{parameterSet} tcId {tcId} (PH = {hashAlg}, {reason}): verification result mismatch.");
-    }
-
-    // ========================================================================
-    // Vector file
-    // ========================================================================
-
-    [Test]
-    public void VectorFile_CoversAtLeastTheCommittedSelection()
-    {
-        // An override is meant to add coverage, never to remove it: a truncated or half-written
-        // download must fail loudly here rather than quietly shrinking the suite.
-        Assert.That(MLDsaPreHashAcvpVectors.CaseCount,
-            Is.GreaterThanOrEqualTo(MLDsaPreHashAcvpVectors.StratifiedCaseCount),
-            $"Loaded {MLDsaPreHashAcvpVectors.CaseCount} cases from {MLDsaPreHashAcvpVectors.Source}, "
-            + $"fewer than the {MLDsaPreHashAcvpVectors.StratifiedCaseCount} committed ones.");
+            Assert.That(valid, Is.EqualTo(v.Passed),
+                $"{parameterSet} tcId {v.TcId} (PH = {v.HashAlg}, {v.Reason}): verification result mismatch.");
+        }
     }
 
     private static byte[] FromHex(string hex) => PreHashTestUtil.FromHex(hex);
