@@ -272,10 +272,11 @@ SOFTWARE.
 NIST ACVP-Server
 https://github.com/usnistgov/ACVP-Server
 
-Used in: tests/Security/Cryptography/TestData/*-acvp-*.json.gz
+Used in: tests/Security/Cryptography, downloaded when the tests run; mirrored in
+the GitHub release acvp-archive-1 of this repository.
 The National Institute of Standards and Technology (NIST) is the source of these
-test vectors. Modified by The Keepers of the CryptoHives in 2026: a subset of the
-upstream vectors was selected and recompressed by scripts/fetch-*-acvp-vectors.py.
+test vectors. The mirrored copies of release v1.1.0.44 are unchanged except for
+gzip compression, applied by The Keepers of the CryptoHives in 2026.
 ------------------------------------------------------------------------------
 
 NIST-developed software is provided by NIST as a public service. You may use,
