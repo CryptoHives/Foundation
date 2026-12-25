@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 #if NET462 || NETSTANDARD2_0
-namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using CryptoHives.Foundation.Security.Cryptography.Mac;
@@ -310,7 +310,7 @@ public sealed class EcDhManaged : ECDiffieHellman
     }
 }
 #else
-namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
 using System;
 using System.Security.Cryptography;

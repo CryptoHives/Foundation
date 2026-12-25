@@ -4,7 +4,6 @@
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using System;
 using System.Security.Cryptography;
 using CH = CryptoHives.Foundation.Security.Cryptography;

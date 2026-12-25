@@ -4,7 +4,7 @@
 namespace Cryptography.Tests.Asymmetric.X509;
 
 using CryptoHives.Foundation.Security.Certificates.X509;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
 using Org.BouncyCastle.Ocsp;
 using Org.BouncyCastle.Security;

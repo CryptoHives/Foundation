@@ -4,13 +4,12 @@
 namespace Cryptography.Tests.Asymmetric.X509;
 
 using CryptoHives.Foundation.Security.Certificates.X509;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using Dsa = CryptoHives.Foundation.Security.Cryptography.Dsa;
 using Asymmetric = CryptoHives.Foundation.Security.Cryptography.Asymmetric;
-using EC = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
 
 /// <summary>

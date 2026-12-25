@@ -5,7 +5,7 @@ namespace Cryptography.Tests.Asymmetric.X509;
 
 using CryptoHives.Foundation.Security.Certificates;
 using CryptoHives.Foundation.Security.Certificates.X509;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
@@ -244,7 +244,7 @@ public class CertificateKeyTests
         generator.Init(new RsaKeyGenerationParameters(
             Org.BouncyCastle.Math.BigInteger.ValueOf(65537), new Org.BouncyCastle.Security.SecureRandom(), 2049, 100));
         Org.BouncyCastle.Crypto.AsymmetricCipherKeyPair pair = generator.GenerateKeyPair();
-        var modulus = ((RsaKeyParameters)pair.Public).Modulus;
+        var modulus = ((Org.BouncyCastle.Crypto.Parameters.RsaKeyParameters)pair.Public).Modulus;
         CertificatePublicKey key = CertificatePublicKey.FromRsa(modulus.ToByteArrayUnsigned(), [1, 0, 1]);
 
         var signer = new PssSigner(

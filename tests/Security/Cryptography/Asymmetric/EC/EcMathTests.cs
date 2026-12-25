@@ -4,7 +4,7 @@
 namespace Cryptography.Tests.Asymmetric.EC;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
 using System;
 using System.Numerics;

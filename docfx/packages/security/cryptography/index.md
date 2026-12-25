@@ -64,7 +64,7 @@ using CryptoHives.Foundation.Security.Cryptography.Kdf;
 ### Key Agreement
 
 ```csharp
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 ```
 
 ### Key Encapsulation Mechanisms

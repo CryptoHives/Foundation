@@ -4,7 +4,6 @@
 namespace Cryptography.Tests.Asymmetric.Rsa;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 using NUnit.Framework;
 using System;
 using System.Security.Cryptography;

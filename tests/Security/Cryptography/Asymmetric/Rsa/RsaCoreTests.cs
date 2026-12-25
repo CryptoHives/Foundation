@@ -7,7 +7,7 @@ namespace Cryptography.Tests.Asymmetric.Rsa;
 
 using System;
 using System.Security.Cryptography;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
 
 [TestFixture]

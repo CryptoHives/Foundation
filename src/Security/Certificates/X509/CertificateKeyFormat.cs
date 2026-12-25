@@ -4,7 +4,7 @@
 namespace CryptoHives.Foundation.Security.Certificates.X509;
 
 using CryptoHives.Foundation.Security.Cryptography.Asn1;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using CryptoHives.Foundation.Security.Cryptography.KeyFormats;
 using System;
 using System.Formats.Asn1;

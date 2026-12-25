@@ -283,8 +283,8 @@ and report the result. The JIT gives no guarantee of constant time, so the packa
 that the code is written to avoid secret-dependent branches and memory access, not that it is proven to.
 
 Result for X25519 and X448: no branch or table index depends on the private key or the shared secret. The ladder has a fixed
-length and swaps with masks, and the final inversion uses a public exponent. Scalars and ladder values are erased. The
-temporary values within `MontgomeryContext` stay on the stack for all curves and RSA.
+length and swaps with masks, and the final inversion uses a public exponent. Scalars and ladder values are erased, and so
+are the temporary values within `MontgomeryContext`, which take their buffers from `SecretBuffer`.
 
 ### Signing
 
@@ -1399,7 +1399,6 @@ To decide in the review:
 - [ ] Merge as one PR, or split it.
 - [ ] Step 18, older PEM private keys. Proposal: include it, as it is small.
 - [ ] Whether a helper that downloads CRLs and OCSP responses is wanted. Today the caller does it, see section 15.
-- [ ] The temporary values that `MontgomeryContext` leaves on the stack, see section 5.
 - [ ] Whether the Certificates package becomes packable with this PR.
 - [ ] Whether the x509-limbo tests come with this PR or right after it.
 

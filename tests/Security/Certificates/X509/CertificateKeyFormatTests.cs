@@ -16,7 +16,6 @@ using System.Formats.Asn1;
 using System.Linq;
 using System.Security.Cryptography;
 using Asymmetric = CryptoHives.Foundation.Security.Cryptography.Asymmetric;
-using EC = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
 using PbeEncryptionAlgorithm = CryptoHives.Foundation.Security.Cryptography.PbeEncryptionAlgorithm;
 

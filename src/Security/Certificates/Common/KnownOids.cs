@@ -3,7 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Certificates;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using System;
 
 /// <summary>

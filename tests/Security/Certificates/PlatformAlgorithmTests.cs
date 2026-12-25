@@ -6,7 +6,7 @@
 namespace Cryptography.Tests.Asymmetric;
 
 using CryptoHives.Foundation.Security.Certificates.X509;
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;

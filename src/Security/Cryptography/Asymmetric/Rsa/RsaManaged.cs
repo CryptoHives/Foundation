@@ -3,7 +3,7 @@
 
 #if NET8_0_OR_GREATER
 
-namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
+namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
 using System;
 using System.IO;
