@@ -5,8 +5,8 @@
 
 namespace Cryptography.Tests.Asymmetric.EC;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using CryptoHives.Foundation.Security.Cryptography.Rng;
 using NUnit.Framework;
 using System;
