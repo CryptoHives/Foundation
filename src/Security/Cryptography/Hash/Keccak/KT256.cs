@@ -332,7 +332,8 @@ public sealed class KT256 : HashAlgorithm, IExtendableOutput
         interiorMarker[0] = 0x03;
         _outer.Absorb(interiorMarker);
 
-        ArrayPool<byte>.Shared.Return(_head!, clearArray: true);
+        CryptographicOperations.ZeroMemory(_head!);
+        ArrayPool<byte>.Shared.Return(_head!);
         _head = null;
         _headLength = 0;
 
@@ -428,8 +429,9 @@ public sealed class KT256 : HashAlgorithm, IExtendableOutput
 
             if (_head != null)
             {
-                // Clear and return to pool to avoid leaking sensitive data
-                ArrayPool<byte>.Shared.Return(_head, clearArray: true);
+                // Erase before the return to avoid leaking sensitive data
+                CryptographicOperations.ZeroMemory(_head);
+                ArrayPool<byte>.Shared.Return(_head);
                 _head = null;
             }
 

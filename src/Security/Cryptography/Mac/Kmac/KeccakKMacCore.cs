@@ -234,9 +234,10 @@ public abstract class KeccakKMacCore : KeccakCore, IExtendableOutput
         {
             if (pooledBuffer is not null)
             {
-                // Cleared on return for uniformity; this buffer holds only the public
+                // Erased before the return for uniformity; this buffer holds only the public
                 // function-name and customization strings.
-                ArrayPool<byte>.Shared.Return(pooledBuffer, clearArray: true);
+                CryptographicOperations.ZeroMemory(pooledBuffer);
+                ArrayPool<byte>.Shared.Return(pooledBuffer);
             }
         }
     }
@@ -279,8 +280,9 @@ public abstract class KeccakKMacCore : KeccakCore, IExtendableOutput
         {
             if (pooledBuffer is not null)
             {
-                // Cleared on return: this buffer held encode_string(K), the raw MAC key.
-                ArrayPool<byte>.Shared.Return(pooledBuffer, clearArray: true);
+                // Erased before the return: this buffer held encode_string(K), the raw MAC key.
+                CryptographicOperations.ZeroMemory(pooledBuffer);
+                ArrayPool<byte>.Shared.Return(pooledBuffer);
             }
             else
             {

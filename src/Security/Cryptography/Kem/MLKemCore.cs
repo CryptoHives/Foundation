@@ -113,9 +113,10 @@ internal static class MLKemCore
         }
         finally
         {
-            // clearArray: true wipes s and e — and every other working vector — before the
+            // ZeroMemory wipes s and e — and every other working vector — before the
             // buffer can be handed to an unrelated caller.
-            ArrayPool<short>.Shared.Return(rented, clearArray: true);
+            CryptographicOperations.ZeroMemory(rented);
+            ArrayPool<short>.Shared.Return(rented);
             HashAlgorithmPool<Shake256>.Shared.Return(prf);
         }
     }
@@ -209,7 +210,8 @@ internal static class MLKemCore
         }
         finally
         {
-            ArrayPool<short>.Shared.Return(rented, clearArray: true);
+            CryptographicOperations.ZeroMemory(rented);
+            ArrayPool<short>.Shared.Return(rented);
             HashAlgorithmPool<Shake256>.Shared.Return(prf);
         }
     }
@@ -267,7 +269,8 @@ internal static class MLKemCore
         }
         finally
         {
-            ArrayPool<short>.Shared.Return(rented, clearArray: true);
+            CryptographicOperations.ZeroMemory(rented);
+            ArrayPool<short>.Shared.Return(rented);
         }
     }
 
@@ -700,7 +703,7 @@ internal static class MLKemCore
     /// <returns>The carved slice.</returns>
     /// <remarks>
     /// One pooled rental carved into named pieces, rather than a rental each: fewer pool
-    /// round-trips, and returning the single buffer with <c>clearArray: true</c> wipes every
+    /// round-trips, and erasing the single buffer before its return wipes every
     /// secret it held in one step.
     /// </remarks>
     [MethodImpl(MethodImplOptionsEx.HotPath)]

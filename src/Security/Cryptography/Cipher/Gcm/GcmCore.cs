@@ -699,9 +699,10 @@ internal struct GcmCore
             {
                 if (paddedArray != null)
                 {
-                    // Cleared on return for uniformity; the padded nonce is public, and is
+                    // Erased before the return for uniformity; the padded nonce is public, and is
                     // transmitted alongside the ciphertext.
-                    ArrayPool<byte>.Shared.Return(paddedArray, clearArray: true);
+                    CryptographicOperations.ZeroMemory(paddedArray);
+                    ArrayPool<byte>.Shared.Return(paddedArray);
                 }
             }
         }

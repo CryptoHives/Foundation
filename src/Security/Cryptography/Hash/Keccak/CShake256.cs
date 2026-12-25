@@ -263,7 +263,8 @@ public sealed class CShake256 : KeccakCore, IExtendableOutput
         {
             if (pooledBuffer != null)
             {
-                ArrayPool<byte>.Shared.Return(pooledBuffer, true);
+                CryptographicOperations.ZeroMemory(pooledBuffer);
+                ArrayPool<byte>.Shared.Return(pooledBuffer);
             }
         }
     }

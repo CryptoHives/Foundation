@@ -82,26 +82,35 @@ public static class ConcatKdf
 
         // Compose input buffer: [counter(4)] [Z] [OtherInfo]
         byte[] input = new byte[4 + sharedSecret.Length + otherInfo.Length];
-        sharedSecret.CopyTo(input.AsSpan(4));
-        otherInfo.CopyTo(input.AsSpan(4 + sharedSecret.Length));
-
-        Span<byte> remaining = output;
-
-        for (uint counter = 1; remaining.Length > 0; counter++)
+        try
         {
-            BinaryPrimitives.WriteUInt32BigEndian(input.AsSpan(0, 4), counter);
-            byte[] block = hash.ComputeHash(input);
+            sharedSecret.CopyTo(input.AsSpan(4));
+            otherInfo.CopyTo(input.AsSpan(4 + sharedSecret.Length));
 
-            if (remaining.Length >= hashLen)
+            Span<byte> remaining = output;
+
+            for (uint counter = 1; remaining.Length > 0; counter++)
             {
-                block.AsSpan().CopyTo(remaining);
-                remaining = remaining.Slice(hashLen);
+                BinaryPrimitives.WriteUInt32BigEndian(input.AsSpan(0, 4), counter);
+                byte[] block = hash.ComputeHash(input);
+
+                if (remaining.Length >= hashLen)
+                {
+                    block.AsSpan().CopyTo(remaining);
+                    remaining = remaining.Slice(hashLen);
+                }
+                else
+                {
+                    block.AsSpan(0, remaining.Length).CopyTo(remaining);
+                    remaining = [];
+                }
+
+                CryptographicOperations.ZeroMemory(block);
             }
-            else
-            {
-                block.AsSpan(0, remaining.Length).CopyTo(remaining);
-                remaining = [];
-            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(input);
         }
     }
 
@@ -177,33 +186,41 @@ public static class ConcatKdf
             effectiveSalt = salt.ToArray();
         }
 
-        using var hmac = hmacFactory(effectiveSalt);
-        int h = hmac.MacSize;
-
-        Span<byte> counterBytes = stackalloc byte[4];
-        Span<byte> remaining = output;
-
-        for (uint counter = 1; remaining.Length > 0; counter++)
+        try
         {
-            BinaryPrimitives.WriteUInt32BigEndian(counterBytes, counter);
+            using var hmac = hmacFactory(effectiveSalt);
+            int h = hmac.MacSize;
 
-            hmac.Reset();
-            hmac.Update(counterBytes);
-            hmac.Update(sharedSecret);
-            hmac.Update(otherInfo);
+            Span<byte> counterBytes = stackalloc byte[4];
+            Span<byte> remaining = output;
 
-            if (remaining.Length >= h)
+            for (uint counter = 1; remaining.Length > 0; counter++)
             {
-                hmac.Finalize(remaining);
-                remaining = remaining.Slice(h);
+                BinaryPrimitives.WriteUInt32BigEndian(counterBytes, counter);
+
+                hmac.Reset();
+                hmac.Update(counterBytes);
+                hmac.Update(sharedSecret);
+                hmac.Update(otherInfo);
+
+                if (remaining.Length >= h)
+                {
+                    hmac.Finalize(remaining);
+                    remaining = remaining.Slice(h);
+                }
+                else
+                {
+                    byte[] lastBlock = new byte[h];
+                    hmac.Finalize(lastBlock);
+                    lastBlock.AsSpan(0, remaining.Length).CopyTo(remaining);
+                    CryptographicOperations.ZeroMemory(lastBlock);
+                    remaining = [];
+                }
             }
-            else
-            {
-                byte[] lastBlock = new byte[h];
-                hmac.Finalize(lastBlock);
-                lastBlock.AsSpan(0, remaining.Length).CopyTo(remaining);
-                remaining = [];
-            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(effectiveSalt);
         }
     }
 

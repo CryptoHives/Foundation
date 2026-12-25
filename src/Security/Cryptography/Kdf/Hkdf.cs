@@ -96,15 +96,22 @@ public static class Hkdf
             effectiveSalt = salt.ToArray();
         }
 
-        // PRK = HMAC-Hash(salt, IKM) — salt is the HMAC key
-        using var hmac = hmacFactory(effectiveSalt);
+        try
+        {
+            // PRK = HMAC-Hash(salt, IKM) — salt is the HMAC key
+            using var hmac = hmacFactory(effectiveSalt);
 
-        if (prk.Length < hmac.MacSize)
-            throw new ArgumentException($"PRK buffer must be at least {hmac.MacSize} bytes.", nameof(prk));
+            if (prk.Length < hmac.MacSize)
+                throw new ArgumentException($"PRK buffer must be at least {hmac.MacSize} bytes.", nameof(prk));
 
-        hmac.Update(ikm);
-        hmac.Finalize(prk);
-        return hmac.MacSize;
+            hmac.Update(ikm);
+            hmac.Finalize(prk);
+            return hmac.MacSize;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(effectiveSalt);
+        }
     }
 
     /// <summary>
@@ -161,44 +168,44 @@ public static class Hkdf
         if (hmacFactory is null) throw new ArgumentNullException(nameof(hmacFactory));
         if (output.IsEmpty) throw new ArgumentException("Output buffer must not be empty.", nameof(output));
 
-        using var hmac = hmacFactory(prk.ToArray());
-        int hashLen = hmac.MacSize;
-
-        // RFC 5869 §2.3: L ≤ 255 × HashLen
-        int maxOutput = 255 * hashLen;
-        if (output.Length > maxOutput)
-            throw new ArgumentException($"Output length must not exceed {maxOutput} bytes (255 × {hashLen}).", nameof(output));
-
-        // T(0) = empty string
-        // T(i) = HMAC-Hash(PRK, T(i-1) ‖ info ‖ i)  for i = 1..N
-        byte[] previousT = [];
-        Span<byte> remaining = output;
-
-        for (int i = 1; remaining.Length > 0; i++)
+        byte[] prkCopy = prk.ToArray();
+        byte[] t = [];
+        try
         {
-            hmac.Reset();
-            if (previousT.Length > 0)
-            {
-                hmac.Update(previousT);
-            }
+            using var hmac = hmacFactory(prkCopy);
+            int hashLen = hmac.MacSize;
 
-            hmac.Update(info);
-            hmac.Update([(byte)i]);
+            // RFC 5869 §2.3: L ≤ 255 × HashLen
+            int maxOutput = 255 * hashLen;
+            if (output.Length > maxOutput)
+                throw new ArgumentException($"Output length must not exceed {maxOutput} bytes (255 × {hashLen}).", nameof(output));
 
-            if (remaining.Length >= hashLen)
+            // T(0) = empty string
+            // T(i) = HMAC-Hash(PRK, T(i-1) ‖ info ‖ i)  for i = 1..N
+            t = new byte[hashLen];
+            Span<byte> remaining = output;
+
+            for (int i = 1; remaining.Length > 0; i++)
             {
-                hmac.Finalize(remaining);
-                previousT = remaining.Slice(0, hashLen).ToArray();
-                remaining = remaining.Slice(hashLen);
+                hmac.Reset();
+                if (i > 1)
+                {
+                    hmac.Update(t);
+                }
+
+                hmac.Update(info);
+                hmac.Update([(byte)i]);
+                hmac.Finalize(t);
+
+                int copyLen = Math.Min(remaining.Length, hashLen);
+                t.AsSpan(0, copyLen).CopyTo(remaining);
+                remaining = remaining.Slice(copyLen);
             }
-            else
-            {
-                // Last partial block
-                byte[] lastBlock = new byte[hashLen];
-                hmac.Finalize(lastBlock);
-                lastBlock.AsSpan(0, remaining.Length).CopyTo(remaining);
-                remaining = [];
-            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(t);
+            CryptographicOperations.ZeroMemory(prkCopy);
         }
     }
 

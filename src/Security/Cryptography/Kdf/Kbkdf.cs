@@ -138,32 +138,41 @@ public static class Kbkdf
         Span<byte> output,
         ReadOnlySpan<byte> fixedInputData)
     {
-        using var mac = macFactory(key.ToArray());
-        int h = mac.MacSize;
-
-        Span<byte> counter = stackalloc byte[4];
-        Span<byte> remaining = output;
-
-        for (uint i = 1; remaining.Length > 0; i++)
+        byte[] keyCopy = key.ToArray();
+        try
         {
-            BinaryPrimitives.WriteUInt32BigEndian(counter, i);
+            using var mac = macFactory(keyCopy);
+            int h = mac.MacSize;
 
-            mac.Reset();
-            mac.Update(counter);
-            mac.Update(fixedInputData);
+            Span<byte> counter = stackalloc byte[4];
+            Span<byte> remaining = output;
 
-            if (remaining.Length >= h)
+            for (uint i = 1; remaining.Length > 0; i++)
             {
-                mac.Finalize(remaining);
-                remaining = remaining.Slice(h);
+                BinaryPrimitives.WriteUInt32BigEndian(counter, i);
+
+                mac.Reset();
+                mac.Update(counter);
+                mac.Update(fixedInputData);
+
+                if (remaining.Length >= h)
+                {
+                    mac.Finalize(remaining);
+                    remaining = remaining.Slice(h);
+                }
+                else
+                {
+                    byte[] lastBlock = new byte[h];
+                    mac.Finalize(lastBlock);
+                    lastBlock.AsSpan(0, remaining.Length).CopyTo(remaining);
+                    CryptographicOperations.ZeroMemory(lastBlock);
+                    remaining = [];
+                }
             }
-            else
-            {
-                byte[] lastBlock = new byte[h];
-                mac.Finalize(lastBlock);
-                lastBlock.AsSpan(0, remaining.Length).CopyTo(remaining);
-                remaining = [];
-            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(keyCopy);
         }
     }
 }
