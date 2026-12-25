@@ -88,13 +88,22 @@ internal sealed class CavpArchive
     public static CavpArchive TripleDesMonteCarlo { get; } =
         new("des/tdesmct.zip", "c7d13bd6a2fefed4dbfff802eb178807c4f4d2a71ebdffffc805280c97cc4534");
 
+    /// <summary>RSA signatures and key generation of FIPS 186-3.</summary>
+    public static CavpArchive Rsa { get; } =
+        new("dss/186-3rsatestvectors.zip", "8405aeb3572a4f98ed4b1a3ccb3f2f49e725462dd28ec4759d6a15d88855d19c");
+
+    /// <summary>The RSA decryption primitive of SP 800-56B.</summary>
+    public static CavpArchive RsaDecryptionPrimitive { get; } =
+        new("components/RSADPtestvectors.zip", "a58801fc970f2a172894a47eea5eff309c0c22ed0bd6112beeef832bc46f13e5");
+
     /// <summary>
     /// Reads the vectors of one response file.
     /// </summary>
     /// <param name="name">The file name without folder; without extension for a <c>.rsp</c> file.</param>
+    /// <param name="marker">The value that every vector has. Without it the lines are values of the vectors that follow.</param>
     /// <returns>At least one vector.</returns>
     /// <exception cref="InvalidDataException">The file is missing or has no vectors.</exception>
-    public async Task<IReadOnlyList<CavpVector>> Read(string name)
+    public async Task<IReadOnlyList<CavpVector>> Read(string name, string marker = "count")
     {
         string fileName = Path.HasExtension(name) ? name : name + ".rsp";
         byte[] archive = await _download.Get().ConfigureAwait(false);
@@ -103,15 +112,15 @@ internal sealed class CavpArchive
             ?? throw new InvalidDataException($"The archive has no file {fileName}.");
 
         using var reader = new StreamReader(entry.Open());
-        List<CavpVector> vectors = Parse(reader.ReadToEnd().Split('\n'));
+        List<CavpVector> vectors = Parse(reader.ReadToEnd().Split('\n'), marker);
         return vectors.Count > 0 ? vectors : throw new InvalidDataException($"{fileName} has no vectors.");
     }
 
-    private static List<CavpVector> Parse(string[] lines)
+    private static List<CavpVector> Parse(string[] lines, string marker)
     {
-        // In a file with numbered vectors, a group of lines without a number holds values of the vectors that
+        // In a file with marked vectors, a group of lines without the marker holds values of the vectors that
         // follow it, such as a key that several vectors share.
-        bool isNumbered = lines.Any(line => IsCount(line.Trim()));
+        bool isMarked = lines.Any(line => IsMarker(line.Trim()));
 
         var vectors = new List<CavpVector>();
         var shared = new Dictionary<string, string>();
@@ -146,7 +155,7 @@ internal sealed class CavpArchive
         {
             if (group.Count == 0) return;
 
-            if (isNumbered && !group.Any(IsCount))
+            if (isMarked && !group.Any(IsMarker))
             {
                 foreach (string line in group)
                 {
@@ -163,10 +172,10 @@ internal sealed class CavpArchive
 
             group.Clear();
         }
-    }
 
-    private static bool IsCount(string line) =>
-        line.StartsWith("count", StringComparison.OrdinalIgnoreCase) && line.Substring(5).TrimStart().StartsWith("=", StringComparison.Ordinal);
+        bool IsMarker(string line) => line.StartsWith(marker, StringComparison.OrdinalIgnoreCase)
+            && line.Substring(marker.Length).TrimStart().StartsWith("=", StringComparison.Ordinal);
+    }
 
     private static void Add(Dictionary<string, string> values, string text)
     {

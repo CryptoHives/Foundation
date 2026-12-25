@@ -10,7 +10,7 @@ against the shipped source. Do not invent members. Human-oriented docs live in `
   `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) and the `PbeOptions` family;
   `.Rng` holds `RandomNumberGenerator` (see *Random numbers* below)
 - **What it is:** fully managed, deterministic, cross-platform implementations of hashes,
-  MACs, KDFs, ciphers, X25519/X448 key agreement, and post-quantum KEMs and signatures. Hash and cipher types **extend the
+  MACs, KDFs, ciphers, X25519/X448 key agreement, RSA, and post-quantum KEMs and signatures. Hash and cipher types **extend the
   `System.Security.Cryptography` base types**, and `.Kem` / `.Dsa` **mirror their names and
   signatures**, so they are drop-in where those are expected — with the deliberate exceptions
   listed under *Key formats*, which are compile errors rather than silent behaviour changes.
@@ -197,6 +197,40 @@ Members (`X` = `X25519DiffieHellman` or `X448DiffieHellman`):
 **Hard rules:** the shared secret is *not* a key — run it through a KDF (`Hkdf`) and erase it with
 `CryptographicOperations.ZeroMemory`. An invalid public key that gives an all-zero secret throws
 `CryptographicException`.
+
+---
+
+## RSA — `…Asymmetric`
+
+`using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`
+
+RFC 8017 with SHA-1, SHA-256, SHA-384 and SHA-512. Two types:
+
+- **`RsaManaged`** (.NET 8 and later) derives from `System.Security.Cryptography.RSA`: replace
+  `RSA.Create()` with `new RsaManaged()`. New key pairs come from the platform (2048, 3072 or 4096
+  bits). PSS uses a salt of the hash length.
+- **`RsaCipher`** (all targets, `IRsaCipher`) works on `RsaKeyParameters`, big-endian values as in
+  `RSAParameters`, up to 16384 bits. It has no key generation and no key formats.
+
+```csharp
+using var rsa = new RsaCipher(new RsaKeyParameters(n, e, d, p, q, dp, dq, qInv));
+byte[] signature = rsa.SignPss(hash, "SHA256");            // the hash, not the data
+bool valid = rsa.VerifyPss(hash, signature, "SHA256");
+```
+
+`RsaCipher` members:
+
+- `byte[] SignPkcs1 | SignPss(ReadOnlySpan<byte> hash, string hashAlgorithm)` and
+  `bool VerifyPkcs1 | VerifyPss(ReadOnlySpan<byte> hash, ReadOnlySpan<byte> signature, string hashAlgorithm)`;
+  the PSS members take an optional `int saltLength`, by default the hash length.
+- `byte[] EncryptOaep | DecryptOaep(ReadOnlySpan<byte>, string hashAlgorithm)` and
+  `byte[] EncryptPkcs1 | DecryptPkcs1(ReadOnlySpan<byte>)`.
+- `void ImportKey(RsaKeyParameters)`, `RsaKeyParameters ExportKey(bool includePrivateParameters)`,
+  `bool HasPrivateKey { get; }`, `int KeySizeBits { get; }`.
+
+**Hard rules:** an imported `RsaKeyParameters` belongs to the cipher, which erases it on dispose; an
+exported one is a copy that you dispose. Prefer OAEP and PSS. Do not reveal an exception of
+`DecryptPkcs1` to the sender of the message, since it can be used as a padding oracle.
 
 ---
 

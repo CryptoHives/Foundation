@@ -9,7 +9,7 @@ An open, community-driven collection of cryptography and performance libraries f
 [![NuGet](https://img.shields.io/nuget/v/CryptoHives.Foundation.Security.Cryptography.svg)](https://www.nuget.org/packages/CryptoHives.Foundation.Security.Cryptography)
 [![Tests](https://github.com/CryptoHives/Foundation/actions/workflows/buildandtest.yml/badge.svg)](https://github.com/CryptoHives/Foundation/actions/workflows/buildandtest.yml)
 
-Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors.
+Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors.
 
 No OS crypto dependency means deterministic results on every platform. Where the hardware supports it, intrinsics are used automatically — AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64; ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64 — in some cases outperforming the OS-provided implementation.
 
@@ -59,12 +59,15 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 | KDF | HKDF, KBKDF, ConcatKDF, PBKDF2, BLAKE3 DeriveKey |
 | Key wrap | AES-KW (RFC 3394), AES-KWP (RFC 5649), with the key wrap API of the in-box `Aes` type |
 | Key agreement | X25519, X448 (RFC 7748) |
+| RSA | PKCS#1 v1.5 and PSS signatures, PKCS#1 v1.5 and OAEP encryption (RFC 8017) |
 | Post-quantum KEM | ML-KEM-512, ML-KEM-768, ML-KEM-1024 (FIPS 203) |
 | Post-quantum signatures | ML-DSA-44/65/87 (FIPS 204); SLH-DSA-{SHA2,SHAKE}-{128,192,256}{s,f} (FIPS 205); the HashML-DSA and HashSLH-DSA pre-hash variants |
 
 `MLKem`, `MLDsa` and `SlhDsa` deliberately mirror the names and signatures of .NET 10's in-box types, so moving from them is a `using` swap for everything but the encrypted key exports, which take a `PbeOptions` — and unlike them, `IsSupported` is always `true` on every target down to net462, because nothing here depends on Windows CNG or OpenSSL.
 
 `X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both are in the `Asymmetric` namespace and have the same key formats (RFC 8410). An all-zero shared secret, the result of an invalid public key, throws `CryptographicException`.
+
+`RsaManaged` (.NET 8 and later) derives from the in-box `RSA` class, and `RsaCipher` offers the same operations on every target. Neither generates keys in managed code: `RsaManaged` takes a new key pair from the platform, and `RsaCipher` needs an existing key. Both are in the `Asymmetric` namespace.
 
 `AesKeyWrapPad` has the key wrap API of the in-box `Aes` type (KWP from .NET 10, KW from .NET 11) on every target, and `Aes128/192/256.Create(key)` creates an instance whose key is fixed and cannot be read back, as with the AEAD types.
 
@@ -165,6 +168,23 @@ key.DeriveRawSecretAgreement(otherPartyPublicKey, secret);
 // Derive keys from the secret, for example with HKDF. Do not use it directly.
 CryptographicOperations.ZeroMemory(secret);
 ```
+
+### RSA Signatures (`RsaCipher`)
+
+```csharp
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
+using CryptoHives.Foundation.Security.Cryptography.Hash;
+
+// The key belongs to the cipher, which erases it on dispose.
+using var rsa = new RsaCipher(new RsaKeyParameters(n, e, d, p, q, dp, dq, qInv));
+using var sha256 = SHA256.Create();
+byte[] hash = sha256.ComputeHash(data);
+
+byte[] signature = rsa.SignPss(hash, "SHA256");
+bool valid = rsa.VerifyPss(hash, signature, "SHA256");
+```
+
+For encryption use OAEP. Decryption with PKCS#1 v1.5 is there for older protocols: whoever learns that the padding was invalid can decrypt messages with many attempts, so do not reveal the exception to the sender.
 
 ### Post-Quantum Key Encapsulation (`ML-KEM`)
 
@@ -281,9 +301,9 @@ cshake.Squeeze(derived);
 
 ## ⏱️ Side Channels
 
-The managed X25519 and X448 private-key operations are written to avoid branches and memory accesses
-that depend on secrets. They are not proven to run in constant time: the JIT compiler gives no such
-guarantee.
+The managed RSA, X25519 and X448 private-key operations are written to avoid branches and memory accesses
+that depend on secrets, and RSA also blinds its input. They are not proven to run in constant time: the JIT
+compiler gives no such guarantee.
 
 ## 🚨 Security Policy
 
