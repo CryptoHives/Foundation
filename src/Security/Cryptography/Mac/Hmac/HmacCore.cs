@@ -152,8 +152,8 @@ public class HmacCore : IMac
     {
         if (!_disposed && disposing)
         {
-            Array.Clear(_ipadKey, 0, _ipadKey.Length);
-            Array.Clear(_opadKey, 0, _opadKey.Length);
+            CryptographicOperations.ZeroMemory(_ipadKey);
+            CryptographicOperations.ZeroMemory(_opadKey);
             _innerHash.Dispose();
             _outerHash.Dispose();
             _disposed = true;

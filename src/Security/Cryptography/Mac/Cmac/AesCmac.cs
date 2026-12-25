@@ -215,8 +215,9 @@ public sealed class AesCmac : IMac
     public void Reset()
     {
         _finalized = false;
-        Array.Clear(_mac, 0, BlockSize);
-        Array.Clear(_buffer, 0, BlockSize);
+        // A plain clear is safe here, as the next message uses the memory again.
+        _mac.AsSpan(0, BlockSize).Clear();
+        _buffer.AsSpan(0, BlockSize).Clear();
         _bufferLength = 0;
     }
 
@@ -261,17 +262,17 @@ public sealed class AesCmac : IMac
     {
         if (!_disposed)
         {
-            Array.Clear(_roundKeys, 0, _roundKeys.Length);
+            CryptographicOperations.ZeroMemory(_roundKeys);
 #if NET8_0_OR_GREATER
             if (_niRoundKeys is not null)
             {
-                Array.Clear(_niRoundKeys, 0, _niRoundKeys.Length);
+                CryptographicOperations.ZeroMemory(_niRoundKeys);
             }
 #endif
-            Array.Clear(_k1, 0, _k1.Length);
-            Array.Clear(_k2, 0, _k2.Length);
-            Array.Clear(_mac, 0, _mac.Length);
-            Array.Clear(_buffer, 0, _buffer.Length);
+            CryptographicOperations.ZeroMemory(_k1);
+            CryptographicOperations.ZeroMemory(_k2);
+            CryptographicOperations.ZeroMemory(_mac);
+            CryptographicOperations.ZeroMemory(_buffer);
             _disposed = true;
         }
     }

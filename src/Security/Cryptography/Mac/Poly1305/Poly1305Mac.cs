@@ -222,7 +222,8 @@ public sealed class Poly1305Mac : IMac
 #else
         _h0 = _h1 = _h2 = _h3 = _h4 = 0;
 #endif
-        Array.Clear(_buffer, 0, BlockSize);
+        // A plain clear is safe here, as the next message uses the memory again.
+        _buffer.AsSpan(0, BlockSize).Clear();
         _bufferLength = 0;
     }
 
@@ -267,7 +268,7 @@ public sealed class Poly1305Mac : IMac
     {
         if (!_disposed)
         {
-            Array.Clear(_buffer, 0, _buffer.Length);
+            CryptographicOperations.ZeroMemory(_buffer);
             _disposed = true;
         }
     }

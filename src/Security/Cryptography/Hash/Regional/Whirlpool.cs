@@ -212,8 +212,9 @@ public sealed class Whirlpool : HashAlgorithm
     public override void Initialize()
     {
         if (_disposed) throw new ObjectDisposedException(nameof(Whirlpool));
+        // A plain clear is safe here, as the next message uses the memory again.
         Array.Clear(_hash, 0, _hash.Length);
-        ClearBuffer(_buffer);
+        _buffer.AsSpan().Clear();
         _bufferLength = 0;
         _totalBits = 0;
     }
@@ -310,7 +311,7 @@ public sealed class Whirlpool : HashAlgorithm
     {
         if (disposing)
         {
-            Array.Clear(_hash, 0, _hash.Length);
+            CryptographicOperations.ZeroMemory(_hash);
             ClearBuffer(_buffer);
             _disposed = true;
         }

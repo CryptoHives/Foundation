@@ -131,9 +131,9 @@ public static class Pbkdf2
         }
         finally
         {
-            Array.Clear(u, 0, u.Length);
-            Array.Clear(t, 0, t.Length);
-            Array.Clear(passwordCopy, 0, passwordCopy.Length);
+            CryptographicOperations.ZeroMemory(u);
+            CryptographicOperations.ZeroMemory(t);
+            CryptographicOperations.ZeroMemory(passwordCopy);
         }
     }
 

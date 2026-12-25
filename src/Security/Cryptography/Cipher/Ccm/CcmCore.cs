@@ -127,7 +127,7 @@ internal unsafe struct CcmCore
         _blockCipher?.Clear();
         fixed (uint* p = _roundKeys)
         {
-            new Span<uint>(p, MaxRoundKeyWords).Clear();
+            CryptographicOperations.ZeroMemory(p, MaxRoundKeyWords);
         }
     }
 

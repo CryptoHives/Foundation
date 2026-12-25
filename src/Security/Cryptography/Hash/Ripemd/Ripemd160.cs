@@ -165,7 +165,8 @@ public sealed class Ripemd160 : HashAlgorithm
         _h2 = H2;
         _h3 = H3;
         _h4 = H4;
-        ClearBuffer(_buffer);
+        // A plain clear is safe here, as the next message uses the memory again.
+        _buffer.AsSpan().Clear();
         _bufferLength = 0;
         _totalLength = 0;
     }

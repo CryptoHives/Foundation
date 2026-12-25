@@ -354,6 +354,7 @@ public sealed class Kupyna : HashAlgorithm
     public override void Initialize()
     {
         if (_disposed) throw new ObjectDisposedException(nameof(Kupyna));
+        // A plain clear is safe here, as the next message uses the memory again.
         Array.Clear(_state, 0, _state.Length);
         _state[0] = (ulong)_blockSize;
 
@@ -465,10 +466,10 @@ public sealed class Kupyna : HashAlgorithm
     {
         if (disposing)
         {
-            Array.Clear(_state, 0, _state.Length);
-            Array.Clear(_tempState1, 0, _tempState1.Length);
-            Array.Clear(_tempState2, 0, _tempState2.Length);
-            Array.Clear(_scratch, 0, _scratch.Length);
+            CryptographicOperations.ZeroMemory(_state);
+            CryptographicOperations.ZeroMemory(_tempState1);
+            CryptographicOperations.ZeroMemory(_tempState2);
+            CryptographicOperations.ZeroMemory(_scratch);
             ClearBuffer(_buffer);
             _disposed = true;
         }

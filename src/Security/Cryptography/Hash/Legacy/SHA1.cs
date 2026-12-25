@@ -177,7 +177,8 @@ public sealed partial class SHA1 : HashAlgorithm
 
         _bytesProcessed = 0;
         _bufferLength = 0;
-        ClearBuffer(_buffer);
+        // A plain clear is safe here, as the next message uses the memory again.
+        _buffer.AsSpan().Clear();
     }
 
     /// <inheritdoc/>
@@ -243,8 +244,8 @@ public sealed partial class SHA1 : HashAlgorithm
         if (disposing)
         {
             ClearBuffer(_buffer);
-            Array.Clear(_state, 0, _state.Length);
-            Array.Clear(_w, 0, _w.Length);
+            CryptographicOperations.ZeroMemory(_state);
+            CryptographicOperations.ZeroMemory(_w);
             _disposed = true;
         }
         base.Dispose(disposing);

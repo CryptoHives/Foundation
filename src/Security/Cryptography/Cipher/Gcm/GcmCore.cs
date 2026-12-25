@@ -233,14 +233,14 @@ internal struct GcmCore
     public void Clear()
     {
         _blockCipher?.Clear();
-        Array.Clear(_encRoundKeys, 0, _encRoundKeys.Length);
-        Array.Clear(_h, 0, _h.Length);
-        Array.Clear(_shoupTable, 0, _shoupTable.Length);
+        CryptographicOperations.ZeroMemory(_encRoundKeys);
+        CryptographicOperations.ZeroMemory(_h);
+        CryptographicOperations.ZeroMemory(_shoupTable);
 #if NET8_0_OR_GREATER
         _hClmul = default;
         if (_hPowers is not null)
         {
-            Array.Clear(_hPowers, 0, _hPowers.Length);
+            CryptographicOperations.ZeroMemory(_hPowers);
         }
 #endif
     }

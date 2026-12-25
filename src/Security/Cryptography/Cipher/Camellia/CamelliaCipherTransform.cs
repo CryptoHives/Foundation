@@ -108,6 +108,6 @@ internal sealed class CamelliaCipherTransform : BlockCipherTransform
     /// <inheritdoc/>
     protected override void ClearState()
     {
-        Array.Clear(_subkeys, 0, _subkeys.Length);
+        CryptographicOperations.ZeroMemory(_subkeys);
     }
 }

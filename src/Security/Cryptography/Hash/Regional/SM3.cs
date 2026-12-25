@@ -131,7 +131,8 @@ public sealed class SM3 : HashAlgorithm
         _v5 = IV5;
         _v6 = IV6;
         _v7 = IV7;
-        ClearBuffer(_buffer);
+        // A plain clear is safe here, as the next message uses the memory again.
+        _buffer.AsSpan().Clear();
         _bufferLength = 0;
         _totalLength = 0;
     }

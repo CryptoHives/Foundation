@@ -58,6 +58,6 @@ internal sealed class AriaCipherTransform : BlockCipherTransform
     /// <inheritdoc/>
     protected override void ClearState()
     {
-        Array.Clear(_roundKeys, 0, _roundKeys.Length);
+        CryptographicOperations.ZeroMemory(_roundKeys);
     }
 }

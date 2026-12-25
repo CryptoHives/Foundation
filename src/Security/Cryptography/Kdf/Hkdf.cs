@@ -266,7 +266,7 @@ public static class Hkdf
         }
         finally
         {
-            Array.Clear(prk, 0, prk.Length);
+            CryptographicOperations.ZeroMemory(prk);
         }
     }
 

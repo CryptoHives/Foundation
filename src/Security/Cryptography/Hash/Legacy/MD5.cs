@@ -197,7 +197,8 @@ public sealed class MD5 : HashAlgorithm
         _b = B0;
         _c = C0;
         _d = D0;
-        ClearBuffer(_buffer);
+        // A plain clear is safe here, as the next message uses the memory again.
+        _buffer.AsSpan().Clear();
         _bufferLength = 0;
         _totalLength = 0;
     }
