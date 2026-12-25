@@ -8,24 +8,24 @@ using OS = System.Security.Cryptography;
 
 /// <summary>
 /// The one implementation of the PKCS#8, SubjectPublicKeyInfo and PEM members that
-/// <c>MLKem</c>, <c>MLDsa</c> and <c>SlhDsa</c> each expose.
+/// <c>MLKem</c>, <c>MLDsa</c>, <c>SlhDsa</c>, <c>X25519DiffieHellman</c> and <c>X448DiffieHellman</c> each expose.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The in-box types define the same key-format block on all three algorithms, and so do these -
+/// The in-box types define the same key-format block on every key type, and so do these -
 /// twenty-seven members: the in-box shape minus the ones that moved a secret through a string, plus
 /// the Span&lt;char&gt; PEM exports AsymmetricAlgorithm has and the in-box PQC types dropped.
-/// C# has no mixins, so each type still has to <i>declare</i> those members - but none of them
-/// implements anything: every one is a single call into this class, and the DER, PEM and
-/// password-based encryption logic exists once.
+/// C# has no mixins, so each type still has to <i>declare</i> those members, but the DER, PEM and
+/// password-based encryption logic exists once. The private keys of X25519 and X448 are written by
+/// <see cref="CurvePrivateKey"/>.
 /// </para>
 /// <para>
 /// What differs per algorithm is supplied as arguments: the algorithm OID, and for the import side
 /// a delegate that turns a decoded <c>(oid, keyBytes)</c> pair into an instance. That keeps the
-/// three façades uniform enough to read side by side.
+/// façades uniform enough to read side by side.
 /// </para>
 /// </remarks>
-internal static class PqcKeyFormat
+internal static class KeyFormat
 {
     /// <summary>
     /// Builds an instance from a decoded key blob, throwing if the OID is not one this algorithm
@@ -486,7 +486,7 @@ internal static class PqcKeyFormat
     /// Copies an encoding into a caller buffer, reporting failure rather than throwing when the
     /// buffer is too small and leaving it untouched in that case.
     /// </summary>
-    private static bool TryWrite(byte[] encoded, Span<byte> destination, out int bytesWritten)
+    internal static bool TryWrite(byte[] encoded, Span<byte> destination, out int bytesWritten)
     {
         if (destination.Length < encoded.Length)
         {

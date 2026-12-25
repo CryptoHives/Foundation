@@ -4,6 +4,7 @@
 namespace Cryptography.Tests.KeyFormats;
 
 using CryptoHives.Foundation.Security.Cryptography;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using CryptoHives.Foundation.Security.Cryptography.Dsa;
 using CryptoHives.Foundation.Security.Cryptography.Kem;
 using NUnit.Framework;
@@ -63,6 +64,8 @@ public class ErasableMemoryTests
             AssertNoStringPasswords<MLKem>();
             AssertNoStringPasswords<MLDsa>();
             AssertNoStringPasswords<SlhDsa>();
+            AssertNoStringPasswords<X25519DiffieHellman>();
+            AssertNoStringPasswords<X448DiffieHellman>();
         }
     }
 
@@ -74,6 +77,8 @@ public class ErasableMemoryTests
             AssertNoSecretStringReturns<MLKem>();
             AssertNoSecretStringReturns<MLDsa>();
             AssertNoSecretStringReturns<SlhDsa>();
+            AssertNoSecretStringReturns<X25519DiffieHellman>();
+            AssertNoSecretStringReturns<X448DiffieHellman>();
         }
     }
 
@@ -85,6 +90,8 @@ public class ErasableMemoryTests
             AssertPlaintextPemSurface<MLKem>();
             AssertPlaintextPemSurface<MLDsa>();
             AssertPlaintextPemSurface<SlhDsa>();
+            AssertPlaintextPemSurface<X25519DiffieHellman>();
+            AssertPlaintextPemSurface<X448DiffieHellman>();
         }
     }
 #endif
@@ -366,6 +373,8 @@ public class ErasableMemoryTests
             AssertPemParity<MLKem>();
             AssertPemParity<MLDsa>();
             AssertPemParity<SlhDsa>();
+            AssertPemParity<X25519DiffieHellman>();
+            AssertPemParity<X448DiffieHellman>();
         }
     }
 

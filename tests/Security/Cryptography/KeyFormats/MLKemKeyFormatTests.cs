@@ -120,7 +120,7 @@ public class MLKemKeyFormatTests
             Assert.That(imported.ExportDecapsulationKey(), Is.EqualTo(expandedKey));
         }
 
-        using var built = PqcKeyFormat.ImportPkcs8(pkcs8, (_, privateKey) => {
+        using var built = KeyFormat.ImportPkcs8(pkcs8, (_, privateKey) => {
             PqcPrivateKeyChoice.Read(privateKey, out ReadOnlySpan<byte> seedRead, out ReadOnlySpan<byte> expandedKeyRead);
             Assert.That(pkcs8.AsSpan().Overlaps(seedRead), Is.True, "the seed must be read in place, not copied");
             Assert.That(pkcs8.AsSpan().Overlaps(expandedKeyRead), Is.True, "the expanded key must be read in place, not copied");
