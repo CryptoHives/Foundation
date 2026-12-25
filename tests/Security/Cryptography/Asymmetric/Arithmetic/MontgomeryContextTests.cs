@@ -1,12 +1,13 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace Cryptography.Tests.Asymmetric.BigInt;
+namespace Cryptography.Tests.Asymmetric.Arithmetic;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using NUnit.Framework;
 using System;
 using System.Numerics;
+using System.Reflection;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -116,6 +117,27 @@ public class MontgomeryContextTests
         ctx.FromMontgomery(cMont, c);
 
         Assert.That(c[0], Is.EqualTo(15UL)); // a * 1 mod m = a
+    }
+
+    [Test]
+    public void MontMulResultMayAliasAnOperand()
+    {
+        var ctx = new MontgomeryContext([ulong.MaxValue, long.MaxValue]);
+        ulong[] a = [0x123456789ABCDEF0, 0x0FEDCBA987654321];
+        ulong[] b = [0xDEADBEEFCAFEBABE, 0x0123456789ABCDEF];
+        ulong[] expected = new ulong[2];
+        ulong[] first = (ulong[])a.Clone();
+        ulong[] second = (ulong[])b.Clone();
+        ctx.MontMul(a, b, expected);
+
+        ctx.MontMul(first, b, first);
+        ctx.MontMul(a, second, second);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first, Is.EqualTo(expected));
+            Assert.That(second, Is.EqualTo(expected));
+        }
     }
 
     [Test]
@@ -231,14 +253,22 @@ public class MontgomeryContextTests
     }
 
     [Test]
-    public void EraseClearsModulus()
+    public void EraseClearsTheModulusAndItsDerivedValues()
     {
         var ctx = new MontgomeryContext([0xFFFFFFFFFFFFFFC5, 7]);
 
         ctx.Erase();
 
-        Assert.That(ctx.Modulus.ToArray(), Is.All.Zero);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ctx.Modulus.ToArray(), Is.All.Zero);
+            Assert.That(PrivateField(ctx, "_rSquared"), Is.All.Zero);
+            Assert.That(PrivateField(ctx, "_mPrime"), Is.Zero);
+        }
     }
+
+    private static object? PrivateField(MontgomeryContext ctx, string name) =>
+        typeof(MontgomeryContext).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(ctx);
 
     [TestCase(0)]
     [TestCase(17)]

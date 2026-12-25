@@ -3,7 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using CryptoHives.Foundation.Security.Cryptography.Rng;
 using System;
 using CryptographicException = System.Security.Cryptography.CryptographicException;

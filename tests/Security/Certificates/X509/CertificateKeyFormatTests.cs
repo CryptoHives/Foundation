@@ -15,6 +15,7 @@ using System;
 using System.Formats.Asn1;
 using System.Linq;
 using System.Security.Cryptography;
+using Asymmetric = CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using EC = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
 using PbeEncryptionAlgorithm = CryptoHives.Foundation.Security.Cryptography.PbeEncryptionAlgorithm;
@@ -83,13 +84,13 @@ public class CertificateKeyFormatTests
     [Test]
     public void KeyAgreementKeyNeedsItsPrivatePart()
     {
-        using EC.X25519DiffieHellman x25519 = EC.X25519DiffieHellman.ImportPublicKey(new byte[32]);
-        using EC.X448DiffieHellman x448 = EC.X448DiffieHellman.ImportPublicKey(new byte[56]);
+        using Asymmetric.X25519DiffieHellman x25519 = Asymmetric.X25519DiffieHellman.ImportPublicKey(new byte[32]);
+        using Asymmetric.X448DiffieHellman x448 = Asymmetric.X448DiffieHellman.ImportPublicKey(new byte[56]);
 
         Assert.Throws<ArgumentException>(() => CertificateKey.Create(x25519));
         Assert.Throws<ArgumentException>(() => CertificateKey.Create(x448));
-        Assert.Throws<ArgumentNullException>(() => CertificateKey.Create((EC.X25519DiffieHellman)null!));
-        Assert.Throws<ArgumentNullException>(() => CertificateKey.Create((EC.X448DiffieHellman)null!));
+        Assert.Throws<ArgumentNullException>(() => CertificateKey.Create((Asymmetric.X25519DiffieHellman)null!));
+        Assert.Throws<ArgumentNullException>(() => CertificateKey.Create((Asymmetric.X448DiffieHellman)null!));
     }
 
     [TestCase("RSA")]

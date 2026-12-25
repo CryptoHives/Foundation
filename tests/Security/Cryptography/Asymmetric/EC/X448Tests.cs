@@ -3,7 +3,7 @@
 
 namespace Cryptography.Tests.Asymmetric.EC;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
 using System;
 
@@ -12,7 +12,7 @@ using System;
 public class X448Tests
 {
     // ========================================================================
-    // RFC 7748 §6.2 Test Vectors
+    // RFC 7748 §5.2 Test Vectors
     // ========================================================================
 
     [Test]

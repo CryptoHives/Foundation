@@ -5,6 +5,7 @@
 
 namespace Cryptography.Tests.Asymmetric.EC;
 
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using CryptoHives.Foundation.Security.Cryptography.Rng;
 using NUnit.Framework;
@@ -329,7 +330,7 @@ public class Ed25519Tests
         byte[] scalarBytes = TestHelpers.FromHexString(
             "307c83864f2833cb427a2ef1c00a013cfdff2768d980c0a3a520f006904de94f");
         Span<ulong> k = stackalloc ulong[4];
-        X25519.FromLittleEndianBytes(scalarBytes, k);
+        BigUInt.FromLittleEndianBytes(scalarBytes, k);
         byte[] result = new byte[32];
         Ed25519.ScalarMulBaseEncoded(k, result);
 
@@ -354,7 +355,7 @@ public class Ed25519Tests
         byte[] orderBytes = TestHelpers.FromHexString(
             "edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010");
         Span<ulong> k = stackalloc ulong[4];
-        X25519.FromLittleEndianBytes(orderBytes, k);
+        BigUInt.FromLittleEndianBytes(orderBytes, k);
         byte[] result = new byte[32];
         Ed25519.ScalarMulBaseEncoded(k, result);
 
@@ -375,7 +376,7 @@ public class Ed25519Tests
         lMinus1[0] -= 1; // Subtract 1 from LE value (no borrow since lowest byte is 0xED)
 
         Span<ulong> k = stackalloc ulong[4];
-        X25519.FromLittleEndianBytes(lMinus1, k);
+        BigUInt.FromLittleEndianBytes(lMinus1, k);
         byte[] result = new byte[32];
         Ed25519.ScalarMulBaseEncoded(k, result);
 
@@ -428,7 +429,7 @@ public class Ed25519Tests
             scalarBytes[0] = (byte)(scalar & 0xFF);
             if (scalar > 255) scalarBytes[1] = (byte)((scalar >> 8) & 0xFF);
 
-            X25519.FromLittleEndianBytes(scalarBytes, k);
+            BigUInt.FromLittleEndianBytes(scalarBytes, k);
             byte[] result = new byte[32];
             Ed25519.ScalarMulBaseEncoded(k, result);
 

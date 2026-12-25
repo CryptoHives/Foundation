@@ -12,8 +12,8 @@ using System.Security.Cryptography;
 using MLDsa = CryptoHives.Foundation.Security.Cryptography.Dsa.MLDsa;
 using MLKem = CryptoHives.Foundation.Security.Cryptography.Kem.MLKem;
 using SlhDsa = CryptoHives.Foundation.Security.Cryptography.Dsa.SlhDsa;
-using X25519DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC.X25519DiffieHellman;
-using X448DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC.X448DiffieHellman;
+using X25519DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.X25519DiffieHellman;
+using X448DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.X448DiffieHellman;
 
 /// <summary>
 /// Reads and writes the private keys of <see cref="CertificateKey"/> as PKCS#8 (RFC 5958).

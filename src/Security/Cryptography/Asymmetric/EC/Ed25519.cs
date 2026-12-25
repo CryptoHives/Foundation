@@ -3,7 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using System;
 using ManagedSha512 = CryptoHives.Foundation.Security.Cryptography.Hash.SHA512;
 
@@ -143,7 +143,7 @@ internal static class Ed25519
 
         // Decode scalar
         Span<ulong> s = secrets.Take(N);
-        X25519.FromLittleEndianBytes(h[..32], s);
+        BigUInt.FromLittleEndianBytes(h[..32], s);
 
         // A = [s]B
         Span<ulong> ax = secrets.Take(N);
@@ -181,7 +181,7 @@ internal static class Ed25519
         ClampScalar(h[..32]);
 
         Span<ulong> s = secrets.Take(N);
-        X25519.FromLittleEndianBytes(h[..32], s);
+        BigUInt.FromLittleEndianBytes(h[..32], s);
 
         // Compute public key A = [s]B
         Span<ulong> ax = secrets.Take(N);
@@ -262,7 +262,7 @@ internal static class Ed25519
 
         // Decode S from last 32 bytes of signature
         Span<ulong> sVal = stackalloc ulong[N];
-        X25519.FromLittleEndianBytes(signature[32..64], sVal);
+        BigUInt.FromLittleEndianBytes(signature[32..64], sVal);
 
         // Check S < L
         if (BigUInt.Compare(sVal, LOrder) >= 0)
@@ -595,7 +595,7 @@ internal static class Ed25519
         FieldCtx.FromMontgomery(yAff, yNorm);
 
         // Encode y in little-endian, set high bit to sign of x (bit 0 of x)
-        X25519.ToLittleEndianBytes(yNorm, encoded[..32]);
+        BigUInt.ToLittleEndianBytes(yNorm, encoded[..32]);
         encoded[31] |= (byte)((xNorm[0] & 1) << 7);
     }
 
@@ -614,7 +614,7 @@ internal static class Ed25519
         yBytes[31] &= 127; // clear sign bit
 
         Span<ulong> yNorm = stackalloc ulong[N];
-        X25519.FromLittleEndianBytes(yBytes, yNorm);
+        BigUInt.FromLittleEndianBytes(yBytes, yNorm);
 
         // Check y < p
         if (BigUInt.Compare(yNorm, PField) >= 0)
@@ -746,7 +746,7 @@ internal static class Ed25519
         // Convert 64 little-endian bytes to 8 limbs
         using var secrets = new SecretBuffer<ulong>(stackalloc ulong[8]);
         Span<ulong> wide = secrets.Take(8);
-        X25519.FromLittleEndianBytes(hash64[..64], wide);
+        BigUInt.FromLittleEndianBytes(hash64[..64], wide);
 
         BigUInt.ModReduce(wide, LOrder, result);
     }
@@ -768,7 +768,7 @@ internal static class Ed25519
         Span<ulong> result = stackalloc ulong[N];
         OrderCtx.ModAdd(ks, r, result);
 
-        X25519.ToLittleEndianBytes(result, sEncoded[..32]);
+        BigUInt.ToLittleEndianBytes(result, sEncoded[..32]);
     }
 
     /// <summary>

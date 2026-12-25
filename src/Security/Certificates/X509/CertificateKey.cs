@@ -15,8 +15,8 @@ using PbePassword = CryptoHives.Foundation.Security.Cryptography.KeyFormats.PbeP
 using PemFormat = CryptoHives.Foundation.Security.Cryptography.KeyFormats.PemFormat;
 using PemLabels = CryptoHives.Foundation.Security.Cryptography.KeyFormats.PemLabels;
 using SlhDsa = CryptoHives.Foundation.Security.Cryptography.Dsa.SlhDsa;
-using X25519DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC.X25519DiffieHellman;
-using X448DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC.X448DiffieHellman;
+using X25519DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.X25519DiffieHellman;
+using X448DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.X448DiffieHellman;
 
 /// <summary>
 /// Signs a digest with an RSA or EC private key that this library cannot read.

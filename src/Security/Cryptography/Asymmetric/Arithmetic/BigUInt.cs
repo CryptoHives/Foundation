@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 
 using System;
 using System.Buffers.Binary;
@@ -32,12 +32,14 @@ internal static class BigUInt
     /// <param name="b">Second operand.</param>
     /// <param name="low">The low 64 bits of the product.</param>
     /// <returns>The high 64 bits of the product.</returns>
+#if NET8_0_OR_GREATER
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static ulong Mul128(ulong a, ulong b, out ulong low)
     {
-#if NET8_0_OR_GREATER
         return Math.BigMul(a, b, out low);
 #else
+    internal static ulong Mul128(ulong a, ulong b, out ulong low)
+    {
         // Split each 64-bit operand into two 32-bit halves and use
         // four 32×32→64 multiplies to compute the full 128-bit product.
         ulong aLo = (uint)a;
@@ -71,7 +73,6 @@ internal static class BigUInt
     /// <param name="b">Second operand (same length as <paramref name="a"/>).</param>
     /// <param name="result">Destination (same length as <paramref name="a"/>). May alias <paramref name="a"/> or <paramref name="b"/>.</param>
     /// <returns>The carry out (0 or 1).</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong Add(ReadOnlySpan<ulong> a, ReadOnlySpan<ulong> b, Span<ulong> result)
     {
         int n = result.Length;
@@ -120,7 +121,6 @@ internal static class BigUInt
     /// <param name="b">Subtrahend (same length as <paramref name="a"/>).</param>
     /// <param name="result">Destination (same length as <paramref name="a"/>). May alias <paramref name="a"/> or <paramref name="b"/>.</param>
     /// <returns>The borrow out (0 if a &gt;= b, 1 if a &lt; b).</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong Sub(ReadOnlySpan<ulong> a, ReadOnlySpan<ulong> b, Span<ulong> result)
     {
         int n = result.Length;
@@ -159,11 +159,11 @@ internal static class BigUInt
     }
 
     // ========================================================================
-    // Comparison (constant-time)
+    // Comparison
     // ========================================================================
 
     /// <summary>
-    /// Compares two multi-precision integers in constant time.
+    /// Compares two multi-precision integers.
     /// </summary>
     /// <param name="a">First operand (little-endian limbs).</param>
     /// <param name="b">Second operand (same length as <paramref name="a"/>).</param>
@@ -196,7 +196,7 @@ internal static class BigUInt
     }
 
     /// <summary>
-    /// Checks whether two multi-precision integers are equal in constant time.
+    /// Checks whether two multi-precision integers are equal, reading every limb.
     /// </summary>
     /// <param name="a">First operand.</param>
     /// <param name="b">Second operand (same length).</param>
@@ -213,7 +213,7 @@ internal static class BigUInt
     }
 
     /// <summary>
-    /// Returns whether the value is zero in constant time.
+    /// Returns whether the value is zero, reading every limb.
     /// </summary>
     /// <param name="a">The value to check.</param>
     /// <returns><see langword="true"/> if all limbs are zero.</returns>
@@ -245,7 +245,7 @@ internal static class BigUInt
     }
 
     // ========================================================================
-    // Reduction (constant-time)
+    // Reduction
     // ========================================================================
 
     /// <summary>
@@ -420,7 +420,7 @@ internal static class BigUInt
     /// <remarks>
     /// Optimized squaring uses the symmetry a[i]×a[j] = a[j]×a[i], computing
     /// off-diagonal products once and doubling, then adding diagonal products.
-    /// This saves ~25% of multiplications compared to generic <see cref="Mul"/>.
+    /// This needs fewer multiplications than <see cref="Mul"/>.
     /// </remarks>
     public static void Square(ReadOnlySpan<ulong> a, Span<ulong> result)
     {
@@ -475,7 +475,7 @@ internal static class BigUInt
     }
 
     // ========================================================================
-    // Conditional Operations (constant-time)
+    // Conditional Operations
     // ========================================================================
 
     /// <summary>
@@ -485,7 +485,7 @@ internal static class BigUInt
     /// <param name="dst">Destination buffer.</param>
     /// <param name="src">Source buffer (same length as <paramref name="dst"/>).</param>
     /// <remarks>
-    /// Executes in constant time regardless of <paramref name="condition"/>.
+    /// Executes the same operations regardless of <paramref name="condition"/>.
     /// </remarks>
     public static void ConditionalCopy(ulong condition, Span<ulong> dst, ReadOnlySpan<ulong> src)
     {
@@ -557,34 +557,33 @@ internal static class BigUInt
     /// <exception cref="ArgumentException">The value does not fit in <paramref name="result"/>.</exception>
     public static void FromBigEndianBytes(ReadOnlySpan<byte> bigEndianBytes, Span<ulong> result)
     {
-        int fullLimbs = bigEndianBytes.Length / 8;
-        int topLength = bigEndianBytes.Length % 8;
-        ReadOnlySpan<byte> top = bigEndianBytes.Slice(0, topLength);
-
-        ulong excess = 0;
-        for (int i = result.Length; i < fullLimbs; i++)
+        int excessLength = bigEndianBytes.Length - (result.Length * sizeof(UInt64));
+        if (excessLength > 0)
         {
-            excess |= BinaryPrimitives.ReadUInt64BigEndian(bigEndianBytes.Slice(bigEndianBytes.Length - (8 * (i + 1)), 8));
+            byte excess = 0;
+            foreach (byte value in bigEndianBytes.Slice(0, excessLength))
+            {
+                excess |= value;
+            }
+
+            if (excess != 0) throw new ArgumentException("The value does not fit in the destination.", nameof(result));
+            bigEndianBytes = bigEndianBytes.Slice(excessLength);
         }
 
-        if (topLength != 0 && fullLimbs >= result.Length) excess |= BinaryLoad.ReadUInt64BigEndianPadded(top);
-        if (excess != 0) throw new ArgumentException("The value does not fit in the destination.", nameof(result));
-
-        for (int i = 0; i < result.Length; i++)
+        int limb = 0;
+        int remaining = bigEndianBytes.Length;
+        while (remaining >= sizeof(UInt64))
         {
-            if (i < fullLimbs)
-            {
-                result[i] = BinaryPrimitives.ReadUInt64BigEndian(bigEndianBytes.Slice(bigEndianBytes.Length - (8 * (i + 1)), 8));
-            }
-            else if (i == fullLimbs && topLength != 0)
-            {
-                result[i] = BinaryLoad.ReadUInt64BigEndianPadded(top) >> ((8 - topLength) * 8);
-            }
-            else
-            {
-                result[i] = 0;
-            }
+            remaining -= sizeof(UInt64);
+            result[limb++] = BinaryPrimitives.ReadUInt64BigEndian(bigEndianBytes.Slice(remaining));
         }
+
+        if (remaining > 0)
+        {
+            result[limb++] = BinaryLoad.ReadUInt64BigEndianPadded(bigEndianBytes.Slice(0, remaining)) >> ((sizeof(UInt64) - remaining) * 8);
+        }
+
+        result.Slice(limb).Clear();
     }
 
     /// <summary>
@@ -609,15 +608,76 @@ internal static class BigUInt
         if (topLength != 0) excess |= topLimb >> (topLength * 8);
         if (excess != 0) throw new ArgumentException("The value does not fit in the destination.", nameof(bigEndianBytes));
 
-        for (int i = 0; i < fullLimbs; i++)
+        int limb = 0;
+        int remaining = bigEndianBytes.Length;
+        while (remaining >= sizeof(UInt64) && limb < a.Length)
         {
-            ulong limb = i < a.Length ? a[i] : 0;
-            BinaryPrimitives.WriteUInt64BigEndian(bigEndianBytes.Slice(bigEndianBytes.Length - (8 * (i + 1)), 8), limb);
+            remaining -= sizeof(UInt64);
+            BinaryPrimitives.WriteUInt64BigEndian(bigEndianBytes.Slice(remaining), a[limb++]);
         }
 
-        if (topLength != 0)
+        if (limb < a.Length)
         {
-            BinaryStore.WriteUInt64BigEndianTruncated(topLimb << ((8 - topLength) * 8), bigEndianBytes.Slice(0, topLength));
+            BinaryStore.WriteUInt64BigEndianTruncated(topLimb << ((sizeof(UInt64) - remaining) * 8), bigEndianBytes.Slice(0, remaining));
+        }
+        else
+        {
+            bigEndianBytes.Slice(0, remaining).Clear();
+        }
+    }
+
+    /// <summary>
+    /// Copies little-endian bytes into a limb span.
+    /// </summary>
+    /// <param name="littleEndianBytes">Source bytes in little-endian order (LSB first).</param>
+    /// <param name="result">Destination limb span (little-endian); limbs above the value are set to zero.</param>
+    /// <exception cref="ArgumentException"><paramref name="littleEndianBytes"/> is longer than <paramref name="result"/>.</exception>
+    public static void FromLittleEndianBytes(ReadOnlySpan<byte> littleEndianBytes, Span<ulong> result)
+    {
+        if (littleEndianBytes.Length > result.Length * sizeof(UInt64)) throw new ArgumentException("The value does not fit in the destination.", nameof(result));
+
+        int offset = 0;
+        int limb = 0;
+        int remaining = littleEndianBytes.Length;
+        while (remaining >= sizeof(UInt64))
+        {
+            result[limb++] = BinaryPrimitives.ReadUInt64LittleEndian(littleEndianBytes.Slice(offset, sizeof(UInt64)));
+            offset += sizeof(UInt64);
+            remaining -= sizeof(UInt64);
+        }
+
+        if (remaining > 0)
+        {
+            result[limb++] = BinaryLoad.ReadUInt64LittleEndianPadded(littleEndianBytes[offset..]);
+        }
+
+        result.Slice(limb).Clear();
+    }
+
+    /// <summary>
+    /// Exports a limb span to little-endian bytes.
+    /// </summary>
+    /// <param name="a">Source limbs (little-endian).</param>
+    /// <param name="littleEndianBytes">Destination bytes in little-endian order, padded with zeros; a value that does not fit is truncated.</param>
+    public static void ToLittleEndianBytes(ReadOnlySpan<ulong> a, Span<byte> littleEndianBytes)
+    {
+        int offset = 0;
+        int limb = 0;
+        int remaining = Math.Min(littleEndianBytes.Length, a.Length * sizeof(ulong));
+        while (remaining >= sizeof(UInt64))
+        {
+            BinaryPrimitives.WriteUInt64LittleEndian(littleEndianBytes.Slice(offset), a[limb++]);
+            offset += sizeof(UInt64);
+            remaining -= sizeof(UInt64);
+        }
+
+        if (remaining > 0)
+        {
+            BinaryStore.WriteUInt64LittleEndianTruncated(a[limb], littleEndianBytes.Slice(offset));
+        }
+        else
+        {
+            littleEndianBytes.Slice(offset).Clear();
         }
     }
 
@@ -626,8 +686,7 @@ internal static class BigUInt
     // ========================================================================
 
     /// <summary>
-    /// Returns 1 if <paramref name="a"/> &gt; <paramref name="b"/>, 0 otherwise.
-    /// Constant-time.
+    /// Returns 1 if <paramref name="a"/> &gt; <paramref name="b"/>, 0 otherwise, without a branch.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong ConstantTimeGt(ulong a, ulong b)
@@ -641,12 +700,14 @@ internal static class BigUInt
     /// <summary>
     /// Counts leading zero bits in a 64-bit value.
     /// </summary>
+#if NET8_0_OR_GREATER
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int LeadingZeroCount(ulong value)
     {
-#if NET8_0_OR_GREATER
         return System.Numerics.BitOperations.LeadingZeroCount(value);
 #else
+    private static int LeadingZeroCount(ulong value)
+    {
         if (value == 0) return 64;
         int n = 0;
         if (value <= 0x00000000FFFFFFFFUL) { n += 32; value <<= 32; }

@@ -10,7 +10,7 @@ The **CryptoHives Open Source Initiative** is maintained by **The Keepers of the
 
 - **Threading** — pooled async synchronization primitives for .NET, built on `ObjectPool<T>` and `ValueTask<T>` to keep `Task` and `TaskCompletionSource<T>` allocations off the hot path.
 - **Memory** — pooled buffer management for .NET, built to keep allocations and GC pressure out of high-throughput transformation pipelines and crypto workloads.
-- **Cryptography** — fully managed, OS-independent implementations of hash, MAC, KDF, cipher, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. Many are drop-in replacements for `System.Security.Cryptography`.
+- **Cryptography** — fully managed, OS-independent implementations of hash, MAC, KDF, cipher, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. Many are drop-in replacements for `System.Security.Cryptography`.
 
 ---
 
@@ -91,6 +91,9 @@ All of them target `net462`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net1
                                                      │  HKDF · KBKDF              │
                                                      │  ConcatKDF · PBKDF2        │
                                                      │                            │
+                                                     │ Key Agreement              │
+                                                     │  X25519 · X448             │
+                                                     │                            │
                                                      │ Post-Quantum               │
                                                      │  ML-KEM (FIPS 203)         │
                                                      │  ML-DSA (FIPS 204)         │
@@ -156,7 +159,7 @@ A Roslyn analyzer that catches common `ValueTask` usage mistakes ships as a stan
 ⏱️ [Async primitive benchmarks](https://cryptohives.github.io/Foundation/packages/threading/benchmarks.html) — contested and uncontested scenarios, pooled `ValueTask` vs. the BCL and the async libraries people actually use: Nito.AsyncEx, ProtoPromise, Microsoft.VisualStudio.Threading, NeoSmart.AsyncLock, DotNext.Threading, and the keyed-lock libraries.
 
 ### 🔐 Managed Code Cryptography (Security.Cryptography)
-Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors.
+Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors.
 
 No OS crypto dependency means deterministic results on every platform. Where the hardware supports it, intrinsics are used automatically — AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64; ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64 — in some cases outperforming the OS-provided implementation.
 
@@ -188,7 +191,7 @@ All XOF algorithms implement `IExtendableOutput` for streaming variable-length o
 
 `MLKem`, `MLDsa` and `SlhDsa` deliberately mirror the names and signatures of .NET 10's in-box types, so moving from them is a `using` swap for everything but the encrypted key exports, which take a `PbeOptions` — and unlike them, `IsSupported` is always `true` on every target down to net462, because nothing here depends on Windows CNG or OpenSSL.
 
-`X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both are in the `Asymmetric.EC` namespace and have the same key formats (RFC 8410). An all-zero shared secret, the result of an invalid public key, throws `CryptographicException`.
+`X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both have the RFC 8410 key formats.
 
 `AesKeyWrapPad` has the key wrap API of the in-box `Aes` type (KWP from .NET 10, KW from .NET 11) on every target, and `Aes128/192/256.Create(key)` creates an instance whose key is fixed and cannot be read back, as with the AEAD types.
 

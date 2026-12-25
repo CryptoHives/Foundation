@@ -3,7 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using CryptoHives.Foundation.Security.Cryptography.Hash;
 using System;
 
@@ -157,7 +157,7 @@ internal static class Ed448
         ClampScalar(h[..57]);
 
         Span<ulong> s = secrets.Take(N);
-        X25519.FromLittleEndianBytes(h[..56], s);
+        BigUInt.FromLittleEndianBytes(h[..56], s);
 
         Span<ulong> ax = secrets.Take(N);
         Span<ulong> ay = secrets.Take(N);
@@ -193,7 +193,7 @@ internal static class Ed448
         ClampScalar(h[..57]);
 
         Span<ulong> s = secrets.Take(N);
-        X25519.FromLittleEndianBytes(h[..56], s);
+        BigUInt.FromLittleEndianBytes(h[..56], s);
 
         // A = [s]B
         Span<ulong> ax = secrets.Take(N);
@@ -275,7 +275,7 @@ internal static class Ed448
             return false;
 
         Span<ulong> sVal = stackalloc ulong[N];
-        X25519.FromLittleEndianBytes(signature[57..113], sVal);
+        BigUInt.FromLittleEndianBytes(signature[57..113], sVal);
 
         if (BigUInt.Compare(sVal, LOrder) >= 0)
             return false;
@@ -582,7 +582,7 @@ internal static class Ed448
         FieldCtx.FromMontgomery(xAff, xNorm);
         FieldCtx.FromMontgomery(yAff, yNorm);
 
-        X25519.ToLittleEndianBytes(yNorm, encoded[..56]);
+        BigUInt.ToLittleEndianBytes(yNorm, encoded[..56]);
         encoded[56] = (byte)((xNorm[0] & 1) << 7);
     }
 
@@ -598,7 +598,7 @@ internal static class Ed448
         encoded[..56].CopyTo(yBytes);
 
         Span<ulong> yNorm = stackalloc ulong[N];
-        X25519.FromLittleEndianBytes(yBytes, yNorm);
+        BigUInt.FromLittleEndianBytes(yBytes, yNorm);
 
         if (BigUInt.Compare(yNorm, PField) >= 0)
             return false;
@@ -697,7 +697,7 @@ internal static class Ed448
         // 114 bytes → 15 limbs (last limb uses only 2 bytes)
         using var secrets = new SecretBuffer<ulong>(stackalloc ulong[15]);
         Span<ulong> wide = secrets.Take(15);
-        X25519.FromLittleEndianBytes(hash114[..114], wide);
+        BigUInt.FromLittleEndianBytes(hash114[..114], wide);
         BigUInt.ModReduce(wide, LOrder, result);
     }
 
@@ -718,7 +718,7 @@ internal static class Ed448
         Span<ulong> result = stackalloc ulong[N];
         OrderCtx.ModAdd(ks, r, result);
 
-        X25519.ToLittleEndianBytes(result, sEncoded[..56]);
+        BigUInt.ToLittleEndianBytes(result, sEncoded[..56]);
         sEncoded[56] = 0;
     }
 

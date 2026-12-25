@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using Dsa = CryptoHives.Foundation.Security.Cryptography.Dsa;
+using Asymmetric = CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using EC = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
 
@@ -73,11 +74,11 @@ internal sealed class TestKey : IDisposable
         switch (algorithm)
         {
             case CertificateKeyAlgorithm.X25519:
-                var x25519 = EC.X25519DiffieHellman.GenerateKey();
+                var x25519 = Asymmetric.X25519DiffieHellman.GenerateKey();
                 owned = x25519;
                 return CertificateKey.Create(x25519);
             case CertificateKeyAlgorithm.X448:
-                var x448 = EC.X448DiffieHellman.GenerateKey();
+                var x448 = Asymmetric.X448DiffieHellman.GenerateKey();
                 owned = x448;
                 return CertificateKey.Create(x448);
             default:

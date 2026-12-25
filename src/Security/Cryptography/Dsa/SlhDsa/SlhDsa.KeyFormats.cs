@@ -13,7 +13,7 @@ using OS = System.Security.Cryptography;
 /// </content>
 /// <remarks>
 /// Every member here is a forwarder: the encoding lives once, in
-/// <see cref="PqcKeyFormat"/>. What is SLH-DSA-specific is the OID for the parameter set and the
+/// <see cref="KeyFormat"/>. What is SLH-DSA-specific is the OID for the parameter set and the
 /// <see cref="FromPkcs8Blob"/> / <see cref="FromSpkiBlob"/> factories below.
 /// </remarks>
 public sealed partial class SlhDsa
@@ -29,7 +29,7 @@ public sealed partial class SlhDsa
     /// <returns>A verify-only instance.</returns>
     /// <exception cref="OS.CryptographicException">The structure is malformed or is not SLH-DSA.</exception>
     public static SlhDsa ImportSubjectPublicKeyInfo(ReadOnlySpan<byte> source)
-        => PqcKeyFormat.ImportSpki(source, FromSpkiBlob);
+        => KeyFormat.ImportSpki(source, FromSpkiBlob);
 
     /// <summary>
     /// Imports an SLH-DSA public key from an X.509 SubjectPublicKeyInfo structure.
@@ -56,7 +56,7 @@ public sealed partial class SlhDsa
     public byte[] ExportSubjectPublicKeyInfo()
     {
         ThrowIfDisposed();
-        return PqcKeyFormat.ExportSpki(AlgorithmOid, _publicKey);
+        return KeyFormat.ExportSpki(AlgorithmOid, _publicKey);
     }
 
     /// <summary>
@@ -67,7 +67,7 @@ public sealed partial class SlhDsa
     public string ExportSubjectPublicKeyInfoPem()
     {
         ThrowIfDisposed();
-        return PqcKeyFormat.ExportSpkiPem(AlgorithmOid, _publicKey);
+        return KeyFormat.ExportSpkiPem(AlgorithmOid, _publicKey);
     }
 
     /// <summary>
@@ -80,7 +80,7 @@ public sealed partial class SlhDsa
     public bool TryExportSubjectPublicKeyInfo(Span<byte> destination, out int bytesWritten)
     {
         ThrowIfDisposed();
-        return PqcKeyFormat.TryExportSpki(AlgorithmOid, _publicKey, destination, out bytesWritten);
+        return KeyFormat.TryExportSpki(AlgorithmOid, _publicKey, destination, out bytesWritten);
     }
 
 
@@ -92,7 +92,7 @@ public sealed partial class SlhDsa
     public int GetSubjectPublicKeyInfoPemSize()
     {
         ThrowIfDisposed();
-        return PqcKeyFormat.GetSpkiPemSize(AlgorithmOid, _publicKey);
+        return KeyFormat.GetSpkiPemSize(AlgorithmOid, _publicKey);
     }
 
     /// <summary>
@@ -110,7 +110,7 @@ public sealed partial class SlhDsa
     public bool TryExportSubjectPublicKeyInfoPem(Span<char> destination, out int charsWritten)
     {
         ThrowIfDisposed();
-        return PqcKeyFormat.TryExportSpkiPem(AlgorithmOid, _publicKey, destination, out charsWritten);
+        return KeyFormat.TryExportSpkiPem(AlgorithmOid, _publicKey, destination, out charsWritten);
     }
 
     // ========================================================================
@@ -124,7 +124,7 @@ public sealed partial class SlhDsa
     /// <returns>The imported key.</returns>
     /// <exception cref="OS.CryptographicException">The structure is malformed or is not SLH-DSA.</exception>
     public static SlhDsa ImportPkcs8PrivateKey(ReadOnlySpan<byte> source)
-        => PqcKeyFormat.ImportPkcs8(source, FromPkcs8Blob);
+        => KeyFormat.ImportPkcs8(source, FromPkcs8Blob);
 
     /// <summary>
     /// Imports an SLH-DSA private key from a PKCS#8 PrivateKeyInfo structure.
@@ -155,7 +155,7 @@ public sealed partial class SlhDsa
 
         try
         {
-            return PqcKeyFormat.ExportPkcs8(AlgorithmOid, blob);
+            return KeyFormat.ExportPkcs8(AlgorithmOid, blob);
         }
         finally
         {
@@ -178,7 +178,7 @@ public sealed partial class SlhDsa
 
         try
         {
-            return PqcKeyFormat.ExportPkcs8Pem(AlgorithmOid, blob);
+            return KeyFormat.ExportPkcs8Pem(AlgorithmOid, blob);
         }
         finally
         {
@@ -205,7 +205,7 @@ public sealed partial class SlhDsa
 
         try
         {
-            return PqcKeyFormat.GetPkcs8PemSize(AlgorithmOid, blob);
+            return KeyFormat.GetPkcs8PemSize(AlgorithmOid, blob);
         }
         finally
         {
@@ -239,7 +239,7 @@ public sealed partial class SlhDsa
 
         try
         {
-            return PqcKeyFormat.TryExportPkcs8Pem(AlgorithmOid, blob, destination, out charsWritten);
+            return KeyFormat.TryExportPkcs8Pem(AlgorithmOid, blob, destination, out charsWritten);
         }
         finally
         {
@@ -262,7 +262,7 @@ public sealed partial class SlhDsa
 
         try
         {
-            return PqcKeyFormat.TryExportPkcs8(AlgorithmOid, blob, destination, out bytesWritten);
+            return KeyFormat.TryExportPkcs8(AlgorithmOid, blob, destination, out bytesWritten);
         }
         finally
         {
@@ -286,7 +286,7 @@ public sealed partial class SlhDsa
     public static SlhDsa ImportEncryptedPkcs8PrivateKey(
         ReadOnlySpan<byte> password,
         ReadOnlySpan<byte> source)
-        => PqcKeyFormat.ImportEncryptedPkcs8(PbePassword.FromBytes(password), source, FromPkcs8Blob);
+        => KeyFormat.ImportEncryptedPkcs8(PbePassword.FromBytes(password), source, FromPkcs8Blob);
 
     /// <summary>
     /// Imports an SLH-DSA private key from a PKCS#8 EncryptedPrivateKeyInfo structure.
@@ -300,7 +300,7 @@ public sealed partial class SlhDsa
     public static SlhDsa ImportEncryptedPkcs8PrivateKey(
         ReadOnlySpan<char> password,
         ReadOnlySpan<byte> source)
-        => PqcKeyFormat.ImportEncryptedPkcs8(PbePassword.FromChars(password), source, FromPkcs8Blob);
+        => KeyFormat.ImportEncryptedPkcs8(PbePassword.FromChars(password), source, FromPkcs8Blob);
 
     // Dropped from the shipping surface: a string password cannot be overwritten once created.
     // Retained unbuilt for review; see docfx/packages/security/cryptography/erasable-memory.md.
@@ -549,7 +549,7 @@ public sealed partial class SlhDsa
     /// <paramref name="source"/> contains no PEM block with a recognized label, or more than one.
     /// </exception>
     public static SlhDsa ImportFromPem(ReadOnlySpan<char> source)
-        => PqcKeyFormat.ImportFromPem(source, FromSpkiBlob, FromPkcs8Blob);
+        => KeyFormat.ImportFromPem(source, FromSpkiBlob, FromPkcs8Blob);
 
     // Dropped from the shipping surface: a PEM-encoded plaintext private key in a string cannot be overwritten.
     // Retained unbuilt for review; see docfx/packages/security/cryptography/erasable-memory.md.
@@ -584,7 +584,7 @@ public sealed partial class SlhDsa
     /// <paramref name="source"/> contains no encrypted private key, or more than one.
     /// </exception>
     public static SlhDsa ImportFromEncryptedPem(ReadOnlySpan<char> source, ReadOnlySpan<char> password)
-        => PqcKeyFormat.ImportFromEncryptedPem(source, PbePassword.FromChars(password), FromPkcs8Blob);
+        => KeyFormat.ImportFromEncryptedPem(source, PbePassword.FromChars(password), FromPkcs8Blob);
 
     /// <summary>
     /// Imports an SLH-DSA key from an encrypted RFC 7468 PEM-encoded string.
@@ -596,7 +596,7 @@ public sealed partial class SlhDsa
     /// <paramref name="source"/> contains no encrypted private key, or more than one.
     /// </exception>
     public static SlhDsa ImportFromEncryptedPem(ReadOnlySpan<char> source, ReadOnlySpan<byte> passwordBytes)
-        => PqcKeyFormat.ImportFromEncryptedPem(source, PbePassword.FromBytes(passwordBytes), FromPkcs8Blob);
+        => KeyFormat.ImportFromEncryptedPem(source, PbePassword.FromBytes(passwordBytes), FromPkcs8Blob);
 
     // Dropped from the shipping surface: a string password cannot be overwritten once created.
     // Retained unbuilt for review; see docfx/packages/security/cryptography/erasable-memory.md.
@@ -688,7 +688,7 @@ public sealed partial class SlhDsa
 
         try
         {
-            return PqcKeyFormat.ExportEncryptedPkcs8(AlgorithmOid, blob, password, pbeOptions);
+            return KeyFormat.ExportEncryptedPkcs8(AlgorithmOid, blob, password, pbeOptions);
         }
         finally
         {
@@ -702,7 +702,7 @@ public sealed partial class SlhDsa
 
         try
         {
-            return PqcKeyFormat.ExportEncryptedPkcs8Pem(AlgorithmOid, blob, password, pbeOptions);
+            return KeyFormat.ExportEncryptedPkcs8Pem(AlgorithmOid, blob, password, pbeOptions);
         }
         finally
         {
@@ -728,7 +728,7 @@ public sealed partial class SlhDsa
 
         try
         {
-            return PqcKeyFormat.TryExportEncryptedPkcs8Pem(
+            return KeyFormat.TryExportEncryptedPkcs8Pem(
                 AlgorithmOid, blob, password, pbeOptions, destination, out charsWritten);
         }
         finally
@@ -747,7 +747,7 @@ public sealed partial class SlhDsa
 
         try
         {
-            return PqcKeyFormat.TryExportEncryptedPkcs8(
+            return KeyFormat.TryExportEncryptedPkcs8(
                 AlgorithmOid, blob, password, pbeOptions, destination, out bytesWritten);
         }
         finally

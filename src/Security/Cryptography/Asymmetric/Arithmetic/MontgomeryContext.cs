@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 
 using System;
 using System.Runtime.InteropServices;
@@ -24,7 +24,7 @@ internal sealed class MontgomeryContext
 {
     private readonly ulong[] _modulus;
     private readonly ulong[] _rSquared;   // R² mod m (for converting to Montgomery form)
-    private readonly ulong _mPrime;       // -m⁻¹ mod 2⁶⁴ (for REDC)
+    private ulong _mPrime;                // -m⁻¹ mod 2⁶⁴ (for REDC)
     private readonly int _limbCount;
 
     /// <summary>
@@ -39,7 +39,7 @@ internal sealed class MontgomeryContext
 
         _limbCount = modulus.Length;
         _modulus = modulus.ToArray();
-        _mPrime = ComputeModInverse64(modulus[0]);
+        _mPrime = ComputeNegModInverse64(modulus[0]);
 
         // Compute R² mod m where R = 2^(64·n)
         _rSquared = ComputeRSquared(modulus);
@@ -65,6 +65,7 @@ internal sealed class MontgomeryContext
     {
         CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(_modulus.AsSpan()));
         CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(_rSquared.AsSpan()));
+        _mPrime = 0;
     }
 
     /// <summary>
@@ -97,7 +98,7 @@ internal sealed class MontgomeryContext
     /// </summary>
     /// <param name="a">First operand in Montgomery form (length <see cref="LimbCount"/>).</param>
     /// <param name="b">Second operand in Montgomery form (length <see cref="LimbCount"/>).</param>
-    /// <param name="result">Product in Montgomery form (length <see cref="LimbCount"/>). Must not alias <paramref name="a"/> or <paramref name="b"/>.</param>
+    /// <param name="result">Product in Montgomery form (length <see cref="LimbCount"/>). May alias <paramref name="a"/> or <paramref name="b"/>.</param>
     public void MontMul(ReadOnlySpan<ulong> a, ReadOnlySpan<ulong> b, Span<ulong> result)
     {
         int n = _limbCount;
@@ -105,7 +106,8 @@ internal sealed class MontgomeryContext
 
         // CIOS (Coarsely Integrated Operand Scanning) Montgomery multiplication
         // T has n+2 limbs to handle intermediate overflow
-        Span<ulong> t = stackalloc ulong[n + 2];
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[n + 2]);
+        Span<ulong> t = secrets.Take(n + 2);
         t.Clear();
 
         for (int i = 0; i < n; i++)
@@ -172,7 +174,7 @@ internal sealed class MontgomeryContext
     /// Computes Montgomery squaring: (a² · R⁻¹) mod m.
     /// </summary>
     /// <param name="a">Operand in Montgomery form (length <see cref="LimbCount"/>).</param>
-    /// <param name="result">Square in Montgomery form (length <see cref="LimbCount"/>). Must not alias <paramref name="a"/>.</param>
+    /// <param name="result">Square in Montgomery form (length <see cref="LimbCount"/>). May alias <paramref name="a"/>.</param>
     public void MontSquare(ReadOnlySpan<ulong> a, Span<ulong> result)
     {
         // For now, reuse MontMul. A dedicated squaring CIOS can be added later.
@@ -220,7 +222,7 @@ internal sealed class MontgomeryContext
 
         Span<ulong> temp = secrets.Take(n);
 
-        // Square-and-multiply-always (constant-time)
+        // Square-and-multiply-always
         for (int i = exponentBits - 1; i >= 0; i--)
         {
             // Always square
@@ -242,7 +244,7 @@ internal sealed class MontgomeryContext
     }
 
     /// <summary>
-    /// Computes (a + b) mod m in constant time.
+    /// Computes (a + b) mod m.
     /// </summary>
     /// <param name="a">First operand (less than modulus).</param>
     /// <param name="b">Second operand (less than modulus).</param>
@@ -253,7 +255,8 @@ internal sealed class MontgomeryContext
         ulong carry = BigUInt.Add(a, b, result);
 
         // Conditionally subtract modulus if result >= m
-        Span<ulong> temp = stackalloc ulong[n];
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[n]);
+        Span<ulong> temp = secrets.Take(n);
         ulong borrow = BigUInt.Sub(result, _modulus, temp);
 
         // subtract if: carry == 1 (overflow) or borrow == 0 (result >= m)
@@ -263,7 +266,7 @@ internal sealed class MontgomeryContext
     }
 
     /// <summary>
-    /// Computes (a - b) mod m in constant time.
+    /// Computes (a - b) mod m.
     /// </summary>
     /// <param name="a">First operand (less than modulus).</param>
     /// <param name="b">Second operand (less than modulus).</param>
@@ -274,7 +277,8 @@ internal sealed class MontgomeryContext
         ulong borrow = BigUInt.Sub(a, b, result);
 
         // If borrow, add modulus back
-        Span<ulong> temp = stackalloc ulong[n];
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[n]);
+        Span<ulong> temp = secrets.Take(n);
         BigUInt.Add(result, _modulus, temp);
         BigUInt.ConditionalCopy(borrow, result, temp);
     }
@@ -288,7 +292,7 @@ internal sealed class MontgomeryContext
     /// </summary>
     /// <param name="m0">The least significant limb of the modulus (must be odd).</param>
     /// <returns>The value m' such that m0 · m' ≡ -1 (mod 2⁶⁴).</returns>
-    private static ulong ComputeModInverse64(ulong m0)
+    private static ulong ComputeNegModInverse64(ulong m0)
     {
         // Newton's method: x_{n+1} = x_n(2 - m0·x_n) mod 2^{2^n}
         // Converges to m0⁻¹ mod 2⁶⁴ in 6 iterations (starting from mod 2)

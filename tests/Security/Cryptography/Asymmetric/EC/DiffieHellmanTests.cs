@@ -15,10 +15,11 @@ using Org.BouncyCastle.X509;
 using System;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
 using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 using PbeEncryptionAlgorithm = CryptoHives.Foundation.Security.Cryptography.PbeEncryptionAlgorithm;
-using X25519DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC.X25519DiffieHellman;
-using X448DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC.X448DiffieHellman;
+using X25519DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.X25519DiffieHellman;
+using X448DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetric.X448DiffieHellman;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -68,6 +69,30 @@ public class X25519DiffieHellmanTests : DiffieHellmanTests<X25519DiffieHellman>
     protected override string ExportPublicPem(X25519DiffieHellman key) => key.ExportSubjectPublicKeyInfoPem();
     protected override string ExportPrivatePem(X25519DiffieHellman key) =>
         KeyFormatAssert.PrivateKeyPem(key.GetPkcs8PrivateKeyPemSize(), key.TryExportPkcs8PrivateKeyPem);
+    protected override void ExportPrivate(X25519DiffieHellman key, Span<byte> destination) => key.ExportPrivateKey(destination);
+    protected override void ExportPublic(X25519DiffieHellman key, Span<byte> destination) => key.ExportPublicKey(destination);
+    protected override void Derive(X25519DiffieHellman key, X25519DiffieHellman other, Span<byte> destination) => key.DeriveRawSecretAgreement(other, destination);
+    protected override bool TryExportSpki(X25519DiffieHellman key, Span<byte> destination, out int bytesWritten) =>
+        key.TryExportSubjectPublicKeyInfo(destination, out bytesWritten);
+    protected override bool TryExportPkcs8(X25519DiffieHellman key, Span<byte> destination, out int bytesWritten) =>
+        key.TryExportPkcs8PrivateKey(destination, out bytesWritten);
+    protected override int GetPublicPemSize(X25519DiffieHellman key) => key.GetSubjectPublicKeyInfoPemSize();
+    protected override bool TryExportPublicPem(X25519DiffieHellman key, Span<char> destination, out int charsWritten) =>
+        key.TryExportSubjectPublicKeyInfoPem(destination, out charsWritten);
+    protected override X25519DiffieHellman ImportEncrypted(byte[] source, byte[] password) =>
+        X25519DiffieHellman.ImportEncryptedPkcs8PrivateKey(password, source);
+    protected override byte[] ExportEncrypted(X25519DiffieHellman key, byte[] password) => key.ExportEncryptedPkcs8PrivateKey(password, Pbe);
+    protected override X25519DiffieHellman ImportEncryptedPem(string source, byte[] password) =>
+        X25519DiffieHellman.ImportFromEncryptedPem(source, password);
+    protected override string ExportEncryptedPem(X25519DiffieHellman key, byte[] password) => key.ExportEncryptedPkcs8PrivateKeyPem(password, Pbe);
+    protected override bool TryExportEncrypted(X25519DiffieHellman key, string password, Span<byte> destination, out int bytesWritten) =>
+        key.TryExportEncryptedPkcs8PrivateKey(password.AsSpan(), Pbe, destination, out bytesWritten);
+    protected override bool TryExportEncrypted(X25519DiffieHellman key, byte[] password, Span<byte> destination, out int bytesWritten) =>
+        key.TryExportEncryptedPkcs8PrivateKey(password, Pbe, destination, out bytesWritten);
+    protected override bool TryExportEncryptedPem(X25519DiffieHellman key, string password, Span<char> destination, out int charsWritten) =>
+        key.TryExportEncryptedPkcs8PrivateKeyPem(password.AsSpan(), Pbe, destination, out charsWritten);
+    protected override bool TryExportEncryptedPem(X25519DiffieHellman key, byte[] password, Span<char> destination, out int charsWritten) =>
+        key.TryExportEncryptedPkcs8PrivateKeyPem(password, Pbe, destination, out charsWritten);
 
 #if NET11_0_OR_GREATER
     [Test]
@@ -149,6 +174,30 @@ public class X448DiffieHellmanTests : DiffieHellmanTests<X448DiffieHellman>
     protected override string ExportPublicPem(X448DiffieHellman key) => key.ExportSubjectPublicKeyInfoPem();
     protected override string ExportPrivatePem(X448DiffieHellman key) =>
         KeyFormatAssert.PrivateKeyPem(key.GetPkcs8PrivateKeyPemSize(), key.TryExportPkcs8PrivateKeyPem);
+    protected override void ExportPrivate(X448DiffieHellman key, Span<byte> destination) => key.ExportPrivateKey(destination);
+    protected override void ExportPublic(X448DiffieHellman key, Span<byte> destination) => key.ExportPublicKey(destination);
+    protected override void Derive(X448DiffieHellman key, X448DiffieHellman other, Span<byte> destination) => key.DeriveRawSecretAgreement(other, destination);
+    protected override bool TryExportSpki(X448DiffieHellman key, Span<byte> destination, out int bytesWritten) =>
+        key.TryExportSubjectPublicKeyInfo(destination, out bytesWritten);
+    protected override bool TryExportPkcs8(X448DiffieHellman key, Span<byte> destination, out int bytesWritten) =>
+        key.TryExportPkcs8PrivateKey(destination, out bytesWritten);
+    protected override int GetPublicPemSize(X448DiffieHellman key) => key.GetSubjectPublicKeyInfoPemSize();
+    protected override bool TryExportPublicPem(X448DiffieHellman key, Span<char> destination, out int charsWritten) =>
+        key.TryExportSubjectPublicKeyInfoPem(destination, out charsWritten);
+    protected override X448DiffieHellman ImportEncrypted(byte[] source, byte[] password) =>
+        X448DiffieHellman.ImportEncryptedPkcs8PrivateKey(password, source);
+    protected override byte[] ExportEncrypted(X448DiffieHellman key, byte[] password) => key.ExportEncryptedPkcs8PrivateKey(password, Pbe);
+    protected override X448DiffieHellman ImportEncryptedPem(string source, byte[] password) =>
+        X448DiffieHellman.ImportFromEncryptedPem(source, password);
+    protected override string ExportEncryptedPem(X448DiffieHellman key, byte[] password) => key.ExportEncryptedPkcs8PrivateKeyPem(password, Pbe);
+    protected override bool TryExportEncrypted(X448DiffieHellman key, string password, Span<byte> destination, out int bytesWritten) =>
+        key.TryExportEncryptedPkcs8PrivateKey(password.AsSpan(), Pbe, destination, out bytesWritten);
+    protected override bool TryExportEncrypted(X448DiffieHellman key, byte[] password, Span<byte> destination, out int bytesWritten) =>
+        key.TryExportEncryptedPkcs8PrivateKey(password, Pbe, destination, out bytesWritten);
+    protected override bool TryExportEncryptedPem(X448DiffieHellman key, string password, Span<char> destination, out int charsWritten) =>
+        key.TryExportEncryptedPkcs8PrivateKeyPem(password.AsSpan(), Pbe, destination, out charsWritten);
+    protected override bool TryExportEncryptedPem(X448DiffieHellman key, byte[] password, Span<char> destination, out int charsWritten) =>
+        key.TryExportEncryptedPkcs8PrivateKeyPem(password, Pbe, destination, out charsWritten);
 }
 
 /// <summary>
@@ -190,6 +239,21 @@ public abstract class DiffieHellmanTests<TKey> where TKey : class, IDisposable
     protected abstract string ExportEncryptedPem(TKey key, string password);
     protected abstract string ExportPublicPem(TKey key);
     protected abstract string ExportPrivatePem(TKey key);
+    protected abstract void ExportPrivate(TKey key, Span<byte> destination);
+    protected abstract void ExportPublic(TKey key, Span<byte> destination);
+    protected abstract void Derive(TKey key, TKey other, Span<byte> destination);
+    protected abstract bool TryExportSpki(TKey key, Span<byte> destination, out int bytesWritten);
+    protected abstract bool TryExportPkcs8(TKey key, Span<byte> destination, out int bytesWritten);
+    protected abstract int GetPublicPemSize(TKey key);
+    protected abstract bool TryExportPublicPem(TKey key, Span<char> destination, out int charsWritten);
+    protected abstract TKey ImportEncrypted(byte[] source, byte[] password);
+    protected abstract byte[] ExportEncrypted(TKey key, byte[] password);
+    protected abstract TKey ImportEncryptedPem(string source, byte[] password);
+    protected abstract string ExportEncryptedPem(TKey key, byte[] password);
+    protected abstract bool TryExportEncrypted(TKey key, string password, Span<byte> destination, out int bytesWritten);
+    protected abstract bool TryExportEncrypted(TKey key, byte[] password, Span<byte> destination, out int bytesWritten);
+    protected abstract bool TryExportEncryptedPem(TKey key, string password, Span<char> destination, out int charsWritten);
+    protected abstract bool TryExportEncryptedPem(TKey key, byte[] password, Span<char> destination, out int charsWritten);
 
     [Test]
     public void Rfc7748SharedSecret()
@@ -301,6 +365,115 @@ public abstract class DiffieHellmanTests<TKey> where TKey : class, IDisposable
         Assert.Throws<ArgumentNullException>(() => ImportPublic(null!));
         Assert.Throws<ArgumentNullException>(() => Derive(key, (byte[])null!));
         Assert.Throws<ArgumentNullException>(() => Derive(key, (TKey)null!));
+        Assert.Throws<ArgumentNullException>(() => Derive(key, (TKey)null!, new byte[Size]));
+        Assert.Throws<ArgumentNullException>(() => ImportSpki(null!));
+        Assert.Throws<ArgumentNullException>(() => ImportPkcs8(null!));
+    }
+
+    [Test]
+    public void SpanOverloadsMatchTheArrayOverloads()
+    {
+        using TKey key = Generate();
+        using TKey other = Generate();
+        byte[] privateKey = new byte[Size];
+        byte[] publicKey = new byte[Size];
+        byte[] secret = new byte[Size];
+
+        ExportPrivate(key, privateKey);
+        ExportPublic(key, publicKey);
+        Derive(key, other, secret);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(privateKey, Is.EqualTo(ExportPrivate(key)));
+            Assert.That(publicKey, Is.EqualTo(ExportPublic(key)));
+            Assert.That(secret, Is.EqualTo(Derive(other, key)));
+            Assert.Throws<ArgumentException>(() => ExportPrivate(key, new byte[Size - 1]));
+            Assert.Throws<ArgumentException>(() => ExportPublic(key, new byte[Size + 1]));
+            Assert.Throws<ArgumentException>(() => Derive(key, other, new byte[Size - 1]));
+        }
+
+        CryptographicOperations.ZeroMemory(privateKey);
+        CryptographicOperations.ZeroMemory(secret);
+    }
+
+    [Test]
+    public void TryExportsMatchTheAllocatingExports()
+    {
+        using TKey key = Generate();
+        byte[] spki = ExportSpki(key);
+        byte[] pkcs8 = ExportPkcs8(key);
+        string publicPem = ExportPublicPem(key);
+        byte[] buffer = new byte[pkcs8.Length + 16];
+        char[] chars = new char[GetPublicPemSize(key)];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TryExportSpki(key, buffer, out int written), Is.True);
+            Assert.That(buffer.AsSpan(0, written).ToArray(), Is.EqualTo(spki));
+            Assert.That(TryExportSpki(key, new byte[spki.Length - 1], out _), Is.False);
+            Assert.That(TryExportPkcs8(key, buffer, out written), Is.True);
+            Assert.That(buffer.AsSpan(0, written).ToArray(), Is.EqualTo(pkcs8));
+            Assert.That(TryExportPkcs8(key, new byte[pkcs8.Length - 1], out _), Is.False);
+            Assert.That(TryExportPublicPem(key, chars, out int charsWritten), Is.True);
+            Assert.That(new string(chars, 0, charsWritten), Is.EqualTo(publicPem));
+            Assert.That(TryExportPublicPem(key, new char[charsWritten - 1], out _), Is.False);
+        }
+
+        CryptographicOperations.ZeroMemory(buffer);
+        CryptographicOperations.ZeroMemory(pkcs8);
+    }
+
+    [Test]
+    public void BytePasswordsMatchCharacterPasswords()
+    {
+        byte[] password = Encoding.UTF8.GetBytes(Password);
+        using TKey key = Generate();
+        byte[] privateKey = ExportPrivate(key);
+
+        foreach (TKey imported in new[] {
+            ImportEncrypted(ExportEncrypted(key, password), Password),
+            ImportEncrypted(ExportEncrypted(key, Password), password),
+            ImportEncryptedPem(ExportEncryptedPem(key, password), Password),
+            ImportEncryptedPem(ExportEncryptedPem(key, Password), password) })
+        {
+            Assert.That(ExportPrivate(imported), Is.EqualTo(privateKey));
+            imported.Dispose();
+        }
+
+        string pem = ExportEncryptedPem(key, password);
+        Assert.Throws<ArgumentNullException>(() => ImportEncryptedPem((string)null!, password));
+        Assert.Throws<ArgumentNullException>(() => ImportEncryptedPem(pem, (byte[])null!));
+        CryptographicOperations.ZeroMemory(privateKey);
+    }
+
+    [Test]
+    public void TryEncryptedExportsRoundTrip()
+    {
+        byte[] password = Encoding.UTF8.GetBytes(Password);
+        using TKey key = Generate();
+        byte[] privateKey = ExportPrivate(key);
+        byte[] buffer = new byte[4096];
+        char[] chars = new char[8192];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TryExportEncrypted(key, Password, buffer, out int written), Is.True);
+            Assert.That(Decrypt(buffer.AsSpan(0, written).ToArray()), Is.EqualTo(privateKey));
+            Assert.That(TryExportEncrypted(key, password, buffer, out written), Is.True);
+            Assert.That(Decrypt(buffer.AsSpan(0, written).ToArray()), Is.EqualTo(privateKey));
+            Assert.That(TryExportEncrypted(key, Password, new byte[16], out _), Is.False);
+            Assert.That(TryExportEncrypted(key, password, new byte[16], out _), Is.False);
+
+            Assert.That(TryExportEncryptedPem(key, Password, chars, out int charsWritten), Is.True);
+            Assert.That(DecryptPem(new string(chars, 0, charsWritten)), Is.EqualTo(privateKey));
+            Assert.That(TryExportEncryptedPem(key, password, chars, out charsWritten), Is.True);
+            Assert.That(DecryptPem(new string(chars, 0, charsWritten)), Is.EqualTo(privateKey));
+            Assert.That(TryExportEncryptedPem(key, Password, new char[16], out _), Is.False);
+            Assert.That(TryExportEncryptedPem(key, password, new char[16], out _), Is.False);
+        }
+
+        CryptographicOperations.ZeroMemory(privateKey);
     }
 
     [Test]
@@ -347,6 +520,18 @@ public abstract class DiffieHellmanTests<TKey> where TKey : class, IDisposable
         Assert.Throws<ObjectDisposedException>(() => ExportPkcs8(disposed));
         Assert.Throws<ObjectDisposedException>(() => Derive(disposed, key));
         Assert.Throws<ObjectDisposedException>(() => Derive(key, disposed));
+    }
+
+    private byte[] Decrypt(byte[] encrypted)
+    {
+        using TKey key = ImportEncrypted(encrypted, Password);
+        return ExportPrivate(key);
+    }
+
+    private byte[] DecryptPem(string pem)
+    {
+        using TKey key = ImportEncryptedPem(pem, Password);
+        return ExportPrivate(key);
     }
 
     private static byte[] Change(byte[] source, int index)

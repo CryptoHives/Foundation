@@ -3,7 +3,7 @@
 
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.Rsa;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using CryptoHives.Foundation.Security.Cryptography.Rng;
 using System;
 using System.Numerics;

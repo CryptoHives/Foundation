@@ -5,6 +5,7 @@
 
 namespace Cryptography.Tests.Asymmetric.EC;
 
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 using CryptoHives.Foundation.Security.Cryptography.Rng;
 using NUnit.Framework;
@@ -414,7 +415,7 @@ public class Ed448Tests
         Array.Copy(lHex, lBytes, 56);
 
         Span<ulong> k = stackalloc ulong[7];
-        X25519.FromLittleEndianBytes(lBytes.AsSpan(0, 56), k);
+        BigUInt.FromLittleEndianBytes(lBytes.AsSpan(0, 56), k);
         byte[] result = new byte[57];
         Ed448.ScalarMulBaseEncoded(k, result);
 
@@ -446,7 +447,7 @@ public class Ed448Tests
             scalarBytes[0] = (byte)(scalar & 0xFF);
             if (scalar > 255) scalarBytes[1] = (byte)((scalar >> 8) & 0xFF);
 
-            X25519.FromLittleEndianBytes(scalarBytes, k);
+            BigUInt.FromLittleEndianBytes(scalarBytes, k);
             byte[] result = new byte[57];
             Ed448.ScalarMulBaseEncoded(k, result);
 

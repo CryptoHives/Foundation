@@ -1,9 +1,9 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace Cryptography.Tests.Asymmetric.BigInt;
+namespace Cryptography.Tests.Asymmetric.Arithmetic;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using CryptoHives.Foundation.Security.Cryptography.Rng;
 using NUnit.Framework;
 using System;
@@ -147,7 +147,7 @@ public class BigUIntTests
     }
 
     // ========================================================================
-    // Compare (constant-time)
+    // Compare
     // ========================================================================
 
     [Test]
@@ -500,6 +500,49 @@ public class BigUIntTests
         BigUInt.FromBigEndianBytes(input, limbs);
         Assert.That(limbs[0], Is.EqualTo(0UL));
         Assert.That(limbs[1], Is.EqualTo(1UL));
+    }
+
+    [Test]
+    public void LittleEndianRoundTripMatchesBigIntegerForEveryLength([Range(0, 33)] int length)
+    {
+        byte[] input = new byte[length];
+        for (int i = 0; i < length; i++) input[i] = (byte)((0xA5 ^ (i * 37)) & 0xFF);
+        byte[] reversed = (byte[])input.Clone();
+        Array.Reverse(reversed);
+
+        ulong[] limbs = [ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue];
+        BigUInt.FromLittleEndianBytes(input, limbs);
+        Assert.That(ToBigInteger(limbs), Is.EqualTo(FromBigEndian(reversed)));
+
+        byte[] output = new byte[length];
+        BigUInt.ToLittleEndianBytes(limbs, output);
+        Assert.That(output, Is.EqualTo(input));
+    }
+
+    [Test]
+    public void FromLittleEndianBytesThrowsWhenTheInputIsLongerThanTheLimbs()
+    {
+        Assert.Throws<ArgumentException>(() => BigUInt.FromLittleEndianBytes(new byte[9], new ulong[1]));
+    }
+
+    [Test]
+    public void ToLittleEndianBytesPadsWithTrailingZeros()
+    {
+        byte[] output = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+
+        BigUInt.ToLittleEndianBytes([0x0102UL], output);
+
+        Assert.That(output, Is.EqualTo(new byte[] { 0x02, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0 }));
+    }
+
+    [Test]
+    public void ToLittleEndianBytesTruncatesAValueThatDoesNotFit()
+    {
+        byte[] output = new byte[3];
+
+        BigUInt.ToLittleEndianBytes([0x0807_0605_0403_0201UL, 1UL], output);
+
+        Assert.That(output, Is.EqualTo(new byte[] { 0x01, 0x02, 0x03 }));
     }
 
     // ========================================================================

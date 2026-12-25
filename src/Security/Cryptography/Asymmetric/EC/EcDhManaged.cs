@@ -4,7 +4,7 @@
 #if NET462 || NETSTANDARD2_0
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric.EC;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric.BigInt;
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using CryptoHives.Foundation.Security.Cryptography.Mac;
 using System;
 using System.Security.Cryptography;
