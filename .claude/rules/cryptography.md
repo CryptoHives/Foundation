@@ -39,6 +39,13 @@ paths:
 - `Arithmetic/`: `BigUInt` (little-endian `ulong` limbs) and `MontgomeryContext`, internal and shared by all classical algorithms. Take buffers for secrets from `SecretBuffer` (`shared/`), which erases them on dispose. Describe the code as avoiding secret-dependent branches and memory accesses, never as constant time
 - The key formats use `KeyFormat` like the PQC types; the RFC 8410 private key is written by `CurvePrivateKey`
 
+**RSA (`src/Security/Cryptography/Asymmetric/Rsa/`):**
+- `RsaCipher`/`IRsaCipher` on every TFM, and `RsaManaged : RSA` from .NET 8. Both only call `RsaPkcs1`, `RsaPss` and `RsaOaep`, which build on `RsaCore`. Key generation is deliberately left to the platform (`RsaManaged` only)
+- `RsaCore.PrivateOp` uses CRT with blinding and checks the result with the public exponent before returning it; a faulty CRT result reveals the primes. `ModInverse` is variable-time, so it only gets the blinding factor multiplied by a second random value
+- `RsaKeyParameters` limits the modulus to 16384 bits, because the arithmetic takes its buffers from the stack
+- Decryption collects all padding checks without an early exit
+- Conformance: the CAVP vectors in `RsaCavpTests`. The files have no primes, so the tests derive them from n, e and d; values can lack leading zero digits. Interop vs BouncyCastle in `RsaCipherTests`, vs the platform in `RsaManagedTests`
+
 **NIST CAVP and ACVP vectors:** `CavpArchive` in the Cryptography tests reads the response files of the CAVP archives, and `AcvpFile` the JSON files of one ACVP-Server release (`acvp-archive-1`, gzipped copies). They are not checked in: `TestDownload` (`tests/Common/`) downloads a file on first use, checks its pinned SHA-256 and keeps it in the local application data of the user. It tries the GitHub release (`cavp-archive-1`, `acvp-archive-1`) first and NIST second. Mirrors of test data are tagged `<source>-archive-<number>`; never replace a file of such a release, add a new one. Offline the tests are skipped, on a build server they fail. Use `CavpArchive` for new CAVP vectors instead of literals; examples from the FIPS and SP documents are not in the archives and stay in the code
 
 **Mono JIT:** The Mono JIT miscompiles `(sum < addend ? 1 : 0)` carries on field-held state (s390x and ppc64le), so Poly1305 passes its accumulator to `MulReduce64` in locals only. A runtime check would not do: `HotPath` methods are compiled fully optimized on first call, often before a `static readonly` flag is initialized, and keep the check for good
