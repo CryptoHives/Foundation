@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:CryptoHives.Foundation.Security.Cryptography.Asymmetric.ECCurve</Target>
+    <Left>lib/netstandard2.0/CryptoHives.Foundation.Security.Cryptography.dll</Left>
+    <Right>lib/net462/CryptoHives.Foundation.Security.Cryptography.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:CryptoHives.Foundation.Security.Cryptography.Asymmetric.ECDsa</Target>
+    <Left>lib/netstandard2.0/CryptoHives.Foundation.Security.Cryptography.dll</Left>
+    <Right>lib/net462/CryptoHives.Foundation.Security.Cryptography.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:CryptoHives.Foundation.Security.Cryptography.Asymmetric.ECParameters</Target>
+    <Left>lib/netstandard2.0/CryptoHives.Foundation.Security.Cryptography.dll</Left>
+    <Right>lib/net462/CryptoHives.Foundation.Security.Cryptography.dll</Right>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:CryptoHives.Foundation.Security.Cryptography.Asymmetric.ECPoint</Target>
+    <Left>lib/netstandard2.0/CryptoHives.Foundation.Security.Cryptography.dll</Left>
+    <Right>lib/net462/CryptoHives.Foundation.Security.Cryptography.dll</Right>
+  </Suppression>
+</Suppressions>
