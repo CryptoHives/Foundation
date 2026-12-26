@@ -28,6 +28,10 @@
     <DefineConstants>$(DefineConstants);LIB_NETSTANDARD</DefineConstants>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(CustomTestTarget)' == 'netstandard2.0'">
+    <DefineConstants>$(DefineConstants);LIB_NETSTANDARD2_0</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" />
     <PackageReference Include="BouncyCastle.Cryptography" />

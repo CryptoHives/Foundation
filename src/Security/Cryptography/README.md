@@ -9,7 +9,7 @@ An open, community-driven collection of cryptography and performance libraries f
 [![NuGet](https://img.shields.io/nuget/v/CryptoHives.Foundation.Security.Cryptography.svg)](https://www.nuget.org/packages/CryptoHives.Foundation.Security.Cryptography)
 [![Tests](https://github.com/CryptoHives/Foundation/actions/workflows/buildandtest.yml/badge.svg)](https://github.com/CryptoHives/Foundation/actions/workflows/buildandtest.yml)
 
-Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors.
+Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, ECDSA, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors.
 
 No OS crypto dependency means deterministic results on every platform. Where the hardware supports it, intrinsics are used automatically — AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64; ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64 — in some cases outperforming the OS-provided implementation.
 
@@ -58,8 +58,9 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 | Cipher (regional) | SM4, ARIA (128/192/256), Camellia (128/192/256), Kuznyechik, Magma, Kalyna (128/256/512), SEED |
 | KDF | HKDF, KBKDF, ConcatKDF, PBKDF2, BLAKE3 DeriveKey |
 | Key wrap | AES-KW (RFC 3394), AES-KWP (RFC 5649), with the key wrap API of the in-box `Aes` type |
-| Key agreement | X25519, X448 (RFC 7748) |
+| Key agreement | X25519, X448 (RFC 7748); ECDH over the NIST and Brainpool curves |
 | RSA | PKCS#1 v1.5 and PSS signatures, PKCS#1 v1.5 and OAEP encryption (RFC 8017) |
+| ECDSA | NIST P-256/384/521, brainpoolP256r1/P384r1/P512r1 and secp256k1 (FIPS 186-5), with RFC 6979 deterministic nonces |
 | Post-quantum KEM | ML-KEM-512, ML-KEM-768, ML-KEM-1024 (FIPS 203) |
 | Post-quantum signatures | ML-DSA-44/65/87 (FIPS 204); SLH-DSA-{SHA2,SHAKE}-{128,192,256}{s,f} (FIPS 205); the HashML-DSA and HashSLH-DSA pre-hash variants |
 
@@ -68,6 +69,8 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 `X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both are in the `Asymmetric` namespace and have the same key formats (RFC 8410). An all-zero shared secret, the result of an invalid public key, throws `CryptographicException`.
 
 `RsaManaged` (.NET 8 and later) derives from the in-box `RSA` class, and `RsaCipher` offers the same operations on every target. Neither generates keys in managed code: `RsaManaged` takes a new key pair from the platform, and `RsaCipher` needs an existing key. Both are in the `Asymmetric` namespace.
+
+`ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name, `ECDsa` on every target except net462, `ECDiffieHellman` on every target except net462 and netstandard2.0. `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box counterparts, so changing the `using` ports the code.
 
 `AesKeyWrapPad` has the key wrap API of the in-box `Aes` type (KWP from .NET 10, KW from .NET 11) on every target, and `Aes128/192/256.Create(key)` creates an instance whose key is fixed and cannot be read back, as with the AEAD types.
 
@@ -186,6 +189,18 @@ bool valid = rsa.VerifyPss(hash, signature, "SHA256");
 
 For encryption use OAEP. Decryption with PKCS#1 v1.5 is there for older protocols: whoever learns that the padding was invalid can decrypt messages with many attempts, so do not reveal the exception to the sender.
 
+### ECDSA Signatures (`ECDsa`)
+
+```csharp
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
+
+using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+byte[] signature = ecdsa.SignData(data, HashAlgorithmName.SHA256);
+bool valid = ecdsa.VerifyData(data, signature, HashAlgorithmName.SHA256);
+```
+
+The signature is `r || s` with values of fixed size (IEEE P1363), as with the in-box `ECDsa`.
+
 ### Post-Quantum Key Encapsulation (`ML-KEM`)
 
 `MLKem` and `MLKemAlgorithm` carry the same names and the same member signatures as
@@ -301,9 +316,9 @@ cshake.Squeeze(derived);
 
 ## ⏱️ Side Channels
 
-The managed RSA, X25519 and X448 private-key operations are written to avoid branches and memory accesses
-that depend on secrets, and RSA also blinds its input. They are not proven to run in constant time: the JIT
-compiler gives no such guarantee.
+The managed RSA, ECDSA, ECDH, X25519 and X448 private-key operations are written to avoid branches and memory
+accesses that depend on secrets, and RSA also blinds its input. They are not proven to run in constant time: the
+JIT compiler gives no such guarantee.
 
 ## 🚨 Security Policy
 
