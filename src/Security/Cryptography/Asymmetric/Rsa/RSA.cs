@@ -30,7 +30,7 @@ public sealed class RSA : Bcl.RSA
 
     private RSA(int keySizeInBits)
     {
-        LegalKeySizesValue = [new Bcl.KeySizes(2048, 4096, 1024)];
+        LegalKeySizesValue = [new Bcl.KeySizes(1024, 16384, 64)];
         KeySize = keySizeInBits;
     }
 
@@ -43,8 +43,11 @@ public sealed class RSA : Bcl.RSA
     /// <summary>
     /// Creates an <see cref="RSA"/> with the specified key size.
     /// </summary>
-    /// <param name="keySizeInBits">The key size in bits (2048, 3072, or 4096).</param>
+    /// <param name="keySizeInBits">The key size in bits, from 1024 to 16384 in steps of 64.</param>
     /// <returns>The new instance.</returns>
+    /// <remarks>
+    /// The key is generated on first use, which fails on macOS for more than 8192 bits.
+    /// </remarks>
     /// <exception cref="Bcl.CryptographicException">The key size is not supported.</exception>
 #if NET462 || NETSTANDARD2_0
     public static RSA Create(int keySizeInBits) => new(keySizeInBits);

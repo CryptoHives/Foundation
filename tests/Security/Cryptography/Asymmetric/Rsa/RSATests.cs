@@ -319,16 +319,18 @@ public class RSATests
     }
 #endif
 
-    [Test]
-    public void KeyIsGeneratedOnFirstUse()
+    [TestCase(1024)]
+    [TestCase(2112)]
+    [TestCase(3072)]
+    public void KeyIsGeneratedOnFirstUse(int keySize)
     {
-        using var managed = Managed.RSA.Create(3072);
+        using var managed = Managed.RSA.Create(keySize);
         byte[] data = [1, 2, 3];
 
         byte[] signature = managed.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var platform = RSA.Create(managed.ExportParameters(false));
 
-        Assert.That(platform.KeySize, Is.EqualTo(3072));
+        Assert.That(platform.KeySize, Is.EqualTo(keySize));
         Assert.That(platform.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1), Is.True);
     }
 
@@ -345,10 +347,12 @@ public class RSATests
         Assert.That(managed.ExportParameters(false).Modulus, Has.Length.EqualTo(384));
     }
 
-    [Test]
-    public void UnsupportedKeySizeThrows()
+    [TestCase(512)]
+    [TestCase(1032)]
+    [TestCase(16448)]
+    public void UnsupportedKeySizeThrows(int keySize)
     {
-        Assert.Throws<CryptographicException>(() => Managed.RSA.Create(1024));
+        Assert.Throws<CryptographicException>(() => Managed.RSA.Create(keySize));
     }
 
     [Test]

@@ -529,8 +529,8 @@ and convert implicitly from and to the in-box ones.
   the platform (`RSACng`, `ECDsaOpenSsl`, `RSACryptoServiceProvider`) unchanged and report them.
 - **`Create()` without a curve** gives P-256 here and P-521 in .NET. Pass the curve explicitly:
   `Create(ECCurve.NamedCurves.nistP521)`.
-- **`RSA.Create()`** gives 2048 bits here and 1024 on .NET Framework. `Create(int)` accepts 2048, 3072 and
-  4096 bits; leave code that needs other sizes unchanged and report it.
+- **`RSA.Create()`** gives 2048 bits here and 1024 on .NET Framework. `Create(int)` accepts 1024 to
+  16384 bits in steps of 64; leave code that needs other sizes unchanged and report it.
 - **Not supported:** `DeriveKeyTls`, explicit curve parameters, RSA with SHA-3, ECDSA and ECDH on net462,
   and ECDH on netstandard2.0.
 

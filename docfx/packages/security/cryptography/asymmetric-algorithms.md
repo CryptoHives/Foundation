@@ -63,7 +63,7 @@ using CryptographicException = System.Security.Cryptography.CryptographicExcepti
 | Type | In-box | CryptoHives |
 |------|--------|-------------|
 | `RSA.Create()` | 2048 bits, 1024 on .NET Framework | 2048 bits |
-| `RSA.Create(int)` | Sizes depend on the platform | 2048, 3072 and 4096 bits |
+| `RSA.Create(int)` | From 512 bits (macOS: 1024) to 16384 bits (macOS: 8192) | 1024 to 16384 bits in steps of 64 (macOS: to 8192) |
 | `RSA` with SHA-3 | Depends on the platform | Not supported |
 | `ECDsa.Create()`, `ECDiffieHellman.Create()` | P-521 | P-256 |
 | Curves with explicit parameters | Depends on the platform | Not supported |
@@ -98,7 +98,7 @@ bool valid = publicKey.VerifyData(data, signature, HashAlgorithmName.SHA256, RSA
 ```
 
 - **Key generation:** a new key pair comes from the platform, on first use. All other operations are managed code.
-- **Key sizes:** new keys have 2048, 3072 or 4096 bits. Imported keys can have other sizes, up to 16384 bits.
+- **Key sizes:** new keys have 1024 to 16384 bits, in steps of 64. macOS cannot generate more than 8192 bits, which throws `CryptographicException` on first use. Imported keys can have any size up to 16384 bits. Use at least 2048 bits; smaller keys are there for old systems.
 - **PSS:** the salt has the length of the hash, as with the in-box type.
 - **Encryption:** use OAEP. PKCS#1 v1.5 is there for older protocols. Whoever learns that the padding was invalid can decrypt messages with many attempts, so do not reveal the exception to the sender.
 

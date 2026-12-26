@@ -211,8 +211,9 @@ namespace and convert implicitly from and to the in-box types.
 
 Where `RSA` differs from the in-box type:
 
-- `Create` accepts 2048, 3072 and 4096 bits, and `Create()` gives 2048 bits (1024 on .NET Framework). Imported
-  keys can have up to 16384 bits. A new key pair comes from the platform.
+- `Create` accepts 1024 to 16384 bits in steps of 64, and `Create()` gives 2048 bits (1024 on .NET
+  Framework). Imported keys can have any size up to 16384 bits. A new key pair comes from the platform, on
+  first use; macOS cannot generate more than 8192 bits.
 - PSS uses a salt of the hash length, and there is no SHA-3.
 - `CryptographicException` and files that need both namespaces: see ECDSA and ECDH below.
 
