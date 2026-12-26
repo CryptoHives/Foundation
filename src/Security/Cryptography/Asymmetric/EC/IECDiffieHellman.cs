@@ -14,7 +14,7 @@ using System;
 /// using elliptic curve Diffie-Hellman on short Weierstrass curves.
 /// </para>
 /// </remarks>
-public interface IEcDh : IDisposable
+public interface IECDiffieHellman : IDisposable
 {
     /// <summary>
     /// Gets the curve name (e.g., "P-256").

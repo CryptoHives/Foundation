@@ -14,7 +14,7 @@ using System;
 /// The curve is specified by name (e.g., "nistP256", "secp256k1") or by OID.
 /// </para>
 /// </remarks>
-public interface IEcDsa : IDisposable
+public interface IECDsa : IDisposable
 {
     /// <summary>
     /// Gets the curve name (e.g., "P-256").

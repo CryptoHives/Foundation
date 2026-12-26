@@ -15,7 +15,7 @@ using System.Security.Cryptography;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
-public class EcDhCipherTests
+public class ECDiffieHellmanCipherTests
 {
     [TestCase("nistP256", "P-256")]
     [TestCase("nistP384", "P-384")]
@@ -25,7 +25,7 @@ public class EcDhCipherTests
     [TestCase("brainpoolP512r1", "brainpoolP512r1")]
     public void SharedSecretMatchesBouncyCastle(string curveName, string referenceName)
     {
-        using var cipher = new EcDhCipher();
+        using var cipher = new ECDiffieHellmanCipher();
         cipher.GenerateKeyPair(curveName);
         (byte[] x, byte[] y) = cipher.ExportPublicKey();
 
@@ -49,7 +49,7 @@ public class EcDhCipherTests
     [Test]
     public void PublicKeyNotOnTheCurveThrows()
     {
-        using var cipher = new EcDhCipher();
+        using var cipher = new ECDiffieHellmanCipher();
         cipher.GenerateKeyPair("nistP256");
         byte[] one = new byte[32];
         one[31] = 1;
@@ -60,7 +60,7 @@ public class EcDhCipherTests
     [Test]
     public void MissingKeyThrows()
     {
-        using var cipher = new EcDhCipher();
+        using var cipher = new ECDiffieHellmanCipher();
 
         Assert.Throws<CryptographicException>(() => cipher.ExportPublicKey());
         Assert.Throws<CryptographicException>(() => cipher.DeriveSharedSecret(new byte[32], new byte[32]));

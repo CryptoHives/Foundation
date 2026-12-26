@@ -4,21 +4,21 @@
 #if !NET462 && !LIB_NETSTANDARD2_0
 namespace Cryptography.Tests.Asymmetric.EC;
 
-using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
 using System;
 using System.Security.Cryptography;
+using Managed = CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
-public class EcDsaManagedTests
+public class ECDsaTests
 {
     [TestCase("nistP256")]
     [TestCase("nistP384")]
     [TestCase("nistP521")]
     public void GeneratedKeyWorksWithPlatform(string curveName)
     {
-        using var managed = new EcDsaManaged();
+        using var managed = Managed.ECDsa.Create();
         managed.GenerateKey(ECCurve.CreateFromFriendlyName(curveName));
         using var platform = ECDsa.Create(managed.ExportParameters(true));
         byte[] data = [1, 2, 3];
@@ -31,18 +31,107 @@ public class EcDsaManagedTests
     }
 
     [Test]
+    public void CreateReturnsManagedType()
+    {
+        using ECDsa created = Managed.ECDsa.Create();
+        using ECDsa withCurve = Managed.ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        using ECDsa withKey = Managed.ECDsa.Create(withCurve.ExportParameters(true));
+
+        Assert.That(created, Is.TypeOf<Managed.ECDsa>());
+        Assert.That(withCurve, Is.TypeOf<Managed.ECDsa>());
+        Assert.That(withKey, Is.TypeOf<Managed.ECDsa>());
+        Assert.That(withKey.ExportParameters(true).D, Is.EqualTo(withCurve.ExportParameters(true).D));
+    }
+
+    [Test]
     public void DisposeDoesNotEraseImportedParameters()
     {
         using var platform = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         ECParameters parameters = platform.ExportParameters(true);
         byte[] expected = (byte[])parameters.D!.Clone();
 
-        var managed = new EcDsaManaged();
+        var managed = Managed.ECDsa.Create();
         managed.ImportParameters(parameters);
         managed.Dispose();
 
         Assert.That(parameters.D, Is.EqualTo(expected));
+        Assert.Throws<ObjectDisposedException>(() => managed.SignHash(new byte[32]));
+    }
+
+    [Test]
+    public void KeyIsGeneratedOnFirstUse()
+    {
+        using var managed = Managed.ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        byte[] hash = ComputeSha256([1, 2, 3]);
+
+        byte[] signature = managed.SignHash(hash);
+
+        using var platform = ECDsa.Create(managed.ExportParameters(false));
+        Assert.That(platform.KeySize, Is.EqualTo(384));
+        Assert.That(VerifyHashP1363(platform, hash, signature), Is.True);
+    }
+
+    [TestCase(256)]
+    [TestCase(384)]
+    [TestCase(521)]
+    public void KeySizeSelectsNistCurve(int keySize)
+    {
+        using var managed = Managed.ECDsa.Create(ECCurve.CreateFromValue("1.3.36.3.3.2.8.1.1.13"));
+
+        managed.KeySize = keySize;
+
+        Assert.That(managed.KeySize, Is.EqualTo(keySize));
+        Assert.That(managed.ExportParameters(false).Q.X, Has.Length.EqualTo((keySize + 7) / 8));
+    }
+
+    [Test]
+    public void KeySizesMatchThePlatform()
+    {
+        using var platform = ECDsa.Create();
+        using var managed = Managed.ECDsa.Create();
+
+        Assert.That(
+            Array.ConvertAll(managed.LegalKeySizes, s => (s.MinSize, s.MaxSize, s.SkipSize)),
+            Is.EqualTo(Array.ConvertAll(platform.LegalKeySizes, s => (s.MinSize, s.MaxSize, s.SkipSize))));
+        Assert.Throws<CryptographicException>(() => managed.KeySize = 512);
+    }
+
+    [Test]
+    public void PublicKeyIsComputedFromPrivateKey()
+    {
+        using var platform = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        ECParameters expected = platform.ExportParameters(true);
+
+        using var managed = Managed.ECDsa.Create();
+        managed.ImportParameters(new ECParameters { Curve = expected.Curve, D = expected.D });
+
+        Assert.That(managed.ExportParameters(false).Q.X, Is.EqualTo(expected.Q.X));
+        Assert.That(managed.ExportParameters(false).Q.Y, Is.EqualTo(expected.Q.Y));
+    }
+
+    [Test]
+    public void InvalidKeyIsRejected()
+    {
+        using var managed = Managed.ECDsa.Create();
+        byte[] one = new byte[32];
+        one[31] = 1;
+        ECCurve curve = ECCurve.NamedCurves.nistP256;
+
+        Assert.Throws<CryptographicException>(
+            () => managed.ImportParameters(new ECParameters { Curve = curve, Q = new ECPoint { X = one, Y = one } }));
+        Assert.Throws<CryptographicException>(
+            () => managed.ImportParameters(new ECParameters { Curve = curve, D = new byte[32] }));
+    }
+
+    [Test]
+    public void PublicKeyCannotSign()
+    {
+        using var platform = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var managed = Managed.ECDsa.Create();
+        managed.ImportParameters(platform.ExportParameters(false));
+
         Assert.Throws<CryptographicException>(() => managed.SignHash(new byte[32]));
+        Assert.Throws<CryptographicException>(() => managed.ExportParameters(true));
     }
 
     [TestCase("MD5")]
@@ -59,7 +148,7 @@ public class EcDsaManagedTests
         byte[] data = new byte[10000];
         for (int i = 0; i < data.Length; i++) data[i] = (byte)(i % 251);
 
-        using var managed = new EcDsaManaged();
+        using var managed = Managed.ECDsa.Create();
         managed.GenerateKey(ECCurve.NamedCurves.nistP256);
         byte[] signature = managed.SignData(new System.IO.MemoryStream(data), hashAlgorithm);
 
@@ -82,7 +171,7 @@ public class EcDsaManagedTests
         using var bclEcdsa = ECDsa.Create(bclCurve);
         var p = bclEcdsa.ExportParameters(true);
 
-        using var managed = new EcDsaManaged();
+        using var managed = Managed.ECDsa.Create();
         managed.ImportParameters(p);
 
         byte[] data = "Test ECDSA sign/verify"u8.ToArray();
@@ -108,7 +197,7 @@ public class EcDsaManagedTests
         using var bclEcdsa = ECDsa.Create(bclCurve);
         var p = bclEcdsa.ExportParameters(true);
 
-        using var managed = new EcDsaManaged();
+        using var managed = Managed.ECDsa.Create();
         managed.ImportParameters(p);
 
         byte[] data = "Cross-validation managed→BCL"u8.ToArray();
@@ -134,7 +223,7 @@ public class EcDsaManagedTests
         using var bclEcdsa = ECDsa.Create(bclCurve);
         var p = bclEcdsa.ExportParameters(true);
 
-        using var managed = new EcDsaManaged();
+        using var managed = Managed.ECDsa.Create();
         managed.ImportParameters(p);
 
         byte[] data = "Cross-validation BCL→managed"u8.ToArray();
@@ -156,7 +245,7 @@ public class EcDsaManagedTests
         using var bclEcdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var p = bclEcdsa.ExportParameters(true);
 
-        using var managed = new EcDsaManaged();
+        using var managed = Managed.ECDsa.Create();
         managed.ImportParameters(p);
 
         byte[] hash = ComputeSha256("Original"u8.ToArray());
@@ -174,7 +263,7 @@ public class EcDsaManagedTests
         using var bclEcdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var p = bclEcdsa.ExportParameters(true);
 
-        using var managed = new EcDsaManaged();
+        using var managed = Managed.ECDsa.Create();
         managed.ImportParameters(p);
 
         byte[] hash1 = ComputeSha256("Message 1"u8.ToArray());
@@ -196,7 +285,7 @@ public class EcDsaManagedTests
         using var bclEcdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var original = bclEcdsa.ExportParameters(true);
 
-        using var managed = new EcDsaManaged();
+        using var managed = Managed.ECDsa.Create();
         managed.ImportParameters(original);
         var exported = managed.ExportParameters(true);
 
@@ -214,7 +303,7 @@ public class EcDsaManagedTests
     [TestCase("1.3.36.3.3.2.8.1.1.13", "brainpoolP512r1")]
     public void BrainpoolSignVerifyRoundTrip(string oid, string name)
     {
-        using var managed = new EcDsaManaged();
+        using var managed = Managed.ECDsa.Create();
         managed.GenerateKey(ECCurve.CreateFromValue(oid));
 
         byte[] hash = ComputeSha256("Brainpool test"u8.ToArray());
@@ -236,7 +325,7 @@ public class EcDsaManagedTests
         using var bclEcdsa = ECDsa.Create(curve);
         var p = bclEcdsa.ExportParameters(true);
 
-        using var managed = new EcDsaManaged();
+        using var managed = Managed.ECDsa.Create();
         managed.ImportParameters(p);
 
         byte[] hash = ComputeSha256("Brainpool cross-validation"u8.ToArray());
@@ -258,7 +347,7 @@ public class EcDsaManagedTests
         using var bclEcdsa = ECDsa.Create(curve);
         var p = bclEcdsa.ExportParameters(true);
 
-        using var managed = new EcDsaManaged();
+        using var managed = Managed.ECDsa.Create();
         managed.ImportParameters(p);
 
         byte[] hash = ComputeSha256("Brainpool cross-validation BCL→managed"u8.ToArray());

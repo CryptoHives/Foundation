@@ -8,6 +8,7 @@ namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using System;
 using System.IO;
 using System.Security.Cryptography;
+using Bcl = System.Security.Cryptography;
 
 /// <summary>
 /// A fully managed RSA implementation that inherits from <see cref="RSA"/>
@@ -124,7 +125,7 @@ public sealed class RsaManaged : RSA
     }
 
     /// <inheritdoc />
-    public override byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm, RSASignaturePadding padding)
+    public override byte[] SignHash(byte[] hash, Bcl.HashAlgorithmName hashAlgorithm, RSASignaturePadding padding)
     {
         if (hash is null) throw new ArgumentNullException(nameof(hash));
         if (padding is null) throw new ArgumentNullException(nameof(padding));
@@ -143,7 +144,7 @@ public sealed class RsaManaged : RSA
     }
 
     /// <inheritdoc />
-    public override bool VerifyHash(byte[] hash, byte[] signature, HashAlgorithmName hashAlgorithm, RSASignaturePadding padding)
+    public override bool VerifyHash(byte[] hash, byte[] signature, Bcl.HashAlgorithmName hashAlgorithm, RSASignaturePadding padding)
     {
         if (hash is null) throw new ArgumentNullException(nameof(hash));
         if (signature is null) throw new ArgumentNullException(nameof(signature));
@@ -215,11 +216,11 @@ public sealed class RsaManaged : RSA
     }
 
     /// <inheritdoc />
-    protected override byte[] HashData(byte[] data, int offset, int count, HashAlgorithmName hashAlgorithm) =>
+    protected override byte[] HashData(byte[] data, int offset, int count, Bcl.HashAlgorithmName hashAlgorithm) =>
         CryptoHelper.HashData(hashAlgorithm, data.AsSpan(offset, count));
 
     /// <inheritdoc />
-    protected override byte[] HashData(Stream data, HashAlgorithmName hashAlgorithm) =>
+    protected override byte[] HashData(Stream data, Bcl.HashAlgorithmName hashAlgorithm) =>
         CryptoHelper.HashData(hashAlgorithm, data);
 
     /// <inheritdoc />

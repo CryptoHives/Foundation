@@ -139,6 +139,9 @@ internal static class CryptoHelper
         if (hashAlgorithm == HashAlgorithmName.SHA512) return new CH.Mac.HmacSha512(key);
         if (hashAlgorithm == HashAlgorithmName.SHA1) return new CH.Mac.HmacSha1(key);
         if (hashAlgorithm == HashAlgorithmName.MD5) return new CH.Mac.HmacMd5(key);
+        if (hashAlgorithm.Name == "SHA3-256") return new CH.Mac.HmacSha3_256(key);
+        if (hashAlgorithm.Name == "SHA3-384") return new CH.Mac.HmacSha3_384(key);
+        if (hashAlgorithm.Name == "SHA3-512") return new CH.Mac.HmacSha3_512(key);
         throw new CryptographicException($"Unsupported HMAC hash: {hashAlgorithm.Name}");
     }
 #pragma warning restore CS0618

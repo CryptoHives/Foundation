@@ -7,10 +7,11 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
 using System.Security.Cryptography;
 using System.Text;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
-public class EcDsaCoreTests
+public class ECDsaCoreTests
 {
     /// <summary>RFC 6979 Appendix A.2.5 to A.2.7.</summary>
     [TestCase("nistP256", "SHA256", "sample",
@@ -106,11 +107,11 @@ public class EcDsaCoreTests
     public void Rfc6979DeterministicSignature(
         string curveName, string hashName, string message, string privateKey, string expectedR, string expectedS)
     {
-        var curve = EcDsaCipher.ResolveCurve(curveName);
+        var curve = ECDsaCipher.ResolveCurve(curveName);
         var hashAlgorithm = new HashAlgorithmName(hashName);
         byte[] hash = CryptoHelper.HashData(hashAlgorithm, Encoding.ASCII.GetBytes(message));
 
-        var (r, s) = EcDsaCore.Sign(hash, TestHelpers.FromHexString(privateKey), curve, hashAlgorithm);
+        var (r, s) = ECDsaCore.Sign(hash, TestHelpers.FromHexString(privateKey), curve, hashAlgorithm);
 
         Assert.That(r, Is.EqualTo(TestHelpers.FromHexString(expectedR)));
         Assert.That(s, Is.EqualTo(TestHelpers.FromHexString(expectedS)));
@@ -121,7 +122,7 @@ public class EcDsaCoreTests
     [TestCase("nistP521")]
     public void ValueLongerThanFieldIsRejected(string curveName)
     {
-        var curve = EcDsaCipher.ResolveCurve(curveName);
+        var curve = ECDsaCipher.ResolveCurve(curveName);
         byte[] hash = CryptoHelper.HashData(HashAlgorithmName.SHA256, [1, 2, 3]);
         byte[] privateKey = new byte[curve.FieldSize];
         privateKey[^1] = 5;
@@ -129,15 +130,15 @@ public class EcDsaCoreTests
         scalar[0] = 5;
         byte[] x = new byte[curve.FieldSize];
         byte[] y = new byte[curve.FieldSize];
-        new EcMath(curve).ScalarMulBase(scalar, x, y);
+        new ECMath(curve).ScalarMulBase(scalar, x, y);
 
-        var (r, s) = EcDsaCore.Sign(hash, privateKey, curve, HashAlgorithmName.SHA256);
+        var (r, s) = ECDsaCore.Sign(hash, privateKey, curve, HashAlgorithmName.SHA256);
 
-        Assert.That(EcDsaCore.Verify(hash, r, s, x, y, curve), Is.True);
-        Assert.That(EcDsaCore.Verify(hash, Extend(r), s, x, y, curve), Is.False);
-        Assert.That(EcDsaCore.Verify(hash, r, Extend(s), x, y, curve), Is.False);
-        Assert.That(EcDsaCore.Verify(hash, r, s, Extend(x), y, curve), Is.False);
-        Assert.That(EcDsaCore.Verify(hash, r, s, x, Extend(y), curve), Is.False);
+        Assert.That(ECDsaCore.Verify(hash, r, s, x, y, curve), Is.True);
+        Assert.That(ECDsaCore.Verify(hash, Extend(r), s, x, y, curve), Is.False);
+        Assert.That(ECDsaCore.Verify(hash, r, Extend(s), x, y, curve), Is.False);
+        Assert.That(ECDsaCore.Verify(hash, r, s, Extend(x), y, curve), Is.False);
+        Assert.That(ECDsaCore.Verify(hash, r, s, x, Extend(y), curve), Is.False);
 
         // The added leading byte lies beyond the limbs of the curve.
         byte[] Extend(byte[] value)

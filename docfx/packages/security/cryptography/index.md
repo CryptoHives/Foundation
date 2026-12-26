@@ -189,11 +189,16 @@ input of a KDF such as HKDF.
 | brainpoolP512r1 | RFC 5639 | 1.3.36.3.3.2.8.1.1.13 |
 | secp256k1 | SEC 2 | 1.3.132.0.10 |
 
-- `EcDsaCipher` and `EcDhCipher` work on every target framework and generate their keys in managed code.
-- `EcDsaManaged` derives from `System.Security.Cryptography.ECDsa`, and `EcDhManaged` from `ECDiffieHellman`. Neither is
-  in the netstandard2.0 build, and `EcDsaManaged` is not in the net462 build.
+- `ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name. To port code, replace
+  `using System.Security.Cryptography;` with `using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`. The types
+  `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box
+  counterparts.
+- Both generate a key on first use, unless a key was imported before. The default curve is P-256. They are not in the
+  net462 and netstandard2.0 builds, and `ECDiffieHellman` does not support `DeriveKeyTls`.
+- `ECDsaCipher` and `ECDiffieHellmanCipher` have their own API, work on every target framework and generate their keys in
+  managed code.
 - ECDSA signatures are deterministic (RFC 6979) and have the format `r || s` (IEEE P1363).
-- `EcDhCipher` returns the X coordinate of the shared point. Use it only as input of a KDF such as HKDF.
+- `ECDiffieHellmanCipher` returns the X coordinate of the shared point. Use it only as input of a KDF such as HKDF.
 
 ### Key Encapsulation Mechanisms (KEM)
 

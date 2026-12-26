@@ -10,7 +10,7 @@ using System.Security.Cryptography;
 /// <summary>
 /// Provides ECDSA signature generation and verification using RFC 6979 deterministic k.
 /// </summary>
-internal static class EcDsaCore
+internal static class ECDsaCore
 {
     /// <summary>
     /// Signs a hash using ECDSA with deterministic k (RFC 6979).
@@ -26,7 +26,7 @@ internal static class EcDsaCore
         WeierstrassCurve curve,
         HashAlgorithmName hashAlgorithm)
     {
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         int n = curve.LimbCount;
         int fs = curve.FieldSize;
         using var secrets = new SecretBuffer<ulong>(stackalloc ulong[9 * n]);
@@ -123,7 +123,7 @@ internal static class EcDsaCore
         ReadOnlySpan<byte> publicKeyY,
         WeierstrassCurve curve)
     {
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         int n = curve.LimbCount;
         int fs = curve.FieldSize;
 

@@ -12,6 +12,7 @@ using System.Linq;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 
 /// <summary>
 /// RSA signatures with PKCS#1 v1.5 and PSS, and the raw private-key operation, with the vectors of the NIST CAVP.

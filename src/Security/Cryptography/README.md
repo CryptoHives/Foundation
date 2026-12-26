@@ -70,7 +70,7 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 
 `RsaManaged` (.NET 8 and later) derives from the in-box `RSA` class, and `RsaCipher` offers the same operations on every target. Neither generates keys in managed code: `RsaManaged` takes a new key pair from the platform, and `RsaCipher` needs an existing key. Both are in the `Asymmetric` namespace.
 
-`EcDsaCipher` and `EcDhCipher` work on every target and generate their keys in managed code. `EcDsaManaged` derives from the in-box `ECDsa` class and `EcDhManaged` from `ECDiffieHellman`, neither in the netstandard2.0 build, and `EcDsaManaged` not in the net462 build.
+`ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name, from .NET Framework 4.7.2, netstandard2.1 and .NET 8. `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box counterparts, so changing the `using` ports the code. `ECDsaCipher` and `ECDiffieHellmanCipher` have their own API and work on every target.
 
 `AesKeyWrapPad` has the key wrap API of the in-box `Aes` type (KWP from .NET 10, KW from .NET 11) on every target, and `Aes128/192/256.Create(key)` creates an instance whose key is fixed and cannot be read back, as with the AEAD types.
 
@@ -189,13 +189,13 @@ bool valid = rsa.VerifyPss(hash, signature, "SHA256");
 
 For encryption use OAEP. Decryption with PKCS#1 v1.5 is there for older protocols: whoever learns that the padding was invalid can decrypt messages with many attempts, so do not reveal the exception to the sender.
 
-### ECDSA Signatures (`EcDsaCipher`)
+### ECDSA Signatures (`ECDsaCipher`)
 
 ```csharp
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using CryptoHives.Foundation.Security.Cryptography.Hash;
 
-using var ecdsa = new EcDsaCipher("nistP256");
+using var ecdsa = new ECDsaCipher("nistP256");
 using var sha256 = SHA256.Create();
 byte[] hash = sha256.ComputeHash(data);
 

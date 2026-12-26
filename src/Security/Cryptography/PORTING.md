@@ -241,30 +241,39 @@ exported one is a copy that you dispose. Prefer OAEP and PSS. Do not reveal an e
 Curves, by name or OID: `nistP256`, `nistP384`, `nistP521`, `brainpoolP256r1`, `brainpoolP384r1`,
 `brainpoolP512r1` and `secp256k1`. Coordinates and scalars are big-endian `byte[]`.
 
-- **`EcDsaCipher`** (all targets, `IEcDsa`) — `new EcDsaCipher(string curveName)` generates a key;
-  `new EcDsaCipher()` has none until an import.
-- **`EcDhCipher`** (all targets, `IEcDh`) — call `GenerateKeyPair` before use.
-- **`EcDsaManaged`** derives from `ECDsa`. Not in the net462 and netstandard2.0 builds.
-- **`EcDhManaged`** derives from `ECDiffieHellman`. Not in the netstandard2.0 build; the net462 build
-  supports P-256 only.
+- **`ECDsa`** and **`ECDiffieHellman`** derive from the in-box classes of the same name. Replace
+  `using System.Security.Cryptography;` with the namespace above; the code stays the same. `ECCurve`,
+  `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` (.NET 8 and later) are in the same
+  namespace and convert implicitly from and to the in-box types.
+- **`ECDsaCipher`** (all targets, `IECDsa`) — `new ECDsaCipher(string curveName)` generates a key;
+  `new ECDsaCipher()` has none until an import.
+- **`ECDiffieHellmanCipher`** (all targets, `IECDiffieHellman`) — call `GenerateKeyPair` before use.
+
+Where `ECDsa` and `ECDiffieHellman` differ from the in-box types:
+
+- `Create()` without a curve gives P-256, not P-521.
+- They support named curves only, `DeriveKeyTls` throws, and the net462 and netstandard2.0 builds do not
+  have them.
+- Do not import both namespaces (CS0104). If a file needs other types of the in-box namespace, keep that
+  one and add `using ECDsa = CryptoHives.Foundation.Security.Cryptography.Asymmetric.ECDsa;`.
+- There is no `CryptographicException` of ours. Files that catch it need
+  `using CryptographicException = System.Security.Cryptography.CryptographicException;`.
 
 ```csharp
-using var ecdsa = new EcDsaCipher("nistP256");
+using var ecdsa = new ECDsaCipher("nistP256");
 byte[] signature = ecdsa.SignHash(hash);                   // the hash, not the data; r || s
 bool valid = ecdsa.VerifyHash(hash, signature);
 
-using var ecdh = new EcDhCipher();
+using var ecdh = new ECDiffieHellmanCipher();
 ecdh.GenerateKeyPair("nistP256");
 (byte[] x, byte[] y) = ecdh.ExportPublicKey();
 byte[] secret = ecdh.DeriveSharedSecret(otherX, otherY);   // raw X coordinate: use it as KDF input
 ```
 
-`EcDsaCipher` also has `ImportKey(d, x, y, curveName)`, `ImportPublicKey(x, y, curveName)`,
+`ECDsaCipher` also has `ImportKey(d, x, y, curveName)`, `ImportPublicKey(x, y, curveName)`,
 `ExportPublicKey()`, `ExportPrivateKey()`, `HasPrivateKey`, `CurveName` and `KeySizeBits`.
 
-**Hard rules:** `EcDsaManaged` and, except on net462, `EcDhManaged` have no key until `GenerateKey` or
-`ImportParameters` is called, unlike the in-box types, which generate one on first use. Erase a shared
-secret with `CryptographicOperations.ZeroMemory`.
+**Hard rule:** erase a shared secret with `CryptographicOperations.ZeroMemory`.
 
 ---
 

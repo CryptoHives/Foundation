@@ -26,7 +26,7 @@ using CryptographicException = System.Security.Cryptography.CryptographicExcepti
 /// guarantee of constant time.
 /// </para>
 /// </remarks>
-internal sealed class EcMath
+internal sealed class ECMath
 {
     private readonly MontgomeryContext _field;
     private readonly WeierstrassCurve _curve;
@@ -39,7 +39,7 @@ internal sealed class EcMath
     /// Initializes EC math for the given curve.
     /// </summary>
     /// <param name="curve">The Weierstrass curve parameters.</param>
-    public EcMath(WeierstrassCurve curve)
+    public ECMath(WeierstrassCurve curve)
     {
         _curve = curve;
         _n = curve.LimbCount;
@@ -359,7 +359,7 @@ internal sealed class EcMath
     /// <returns>The private key d in [1, n-1] and the public key Q = d·G, each padded to the field size.</returns>
     public static (byte[] d, byte[] x, byte[] y) GenerateKeyPair(WeierstrassCurve curve)
     {
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         int n = curve.LimbCount;
         int excessBits = (curve.FieldSize * 8) - ec._orderBits;
 
@@ -403,7 +403,7 @@ internal sealed class EcMath
         BigUInt.FromBigEndianBytes(privateKey, scalar);
         if (BigUInt.IsZero(scalar) || BigUInt.Compare(scalar, order) >= 0) return false;
 
-        new EcMath(curve).ScalarMulBase(scalar, publicKeyX, publicKeyY);
+        new ECMath(curve).ScalarMulBase(scalar, publicKeyX, publicKeyY);
         return true;
     }
 
@@ -419,7 +419,7 @@ internal sealed class EcMath
     public static byte[] DeriveSharedSecret(
         WeierstrassCurve curve, ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> publicKeyX, ReadOnlySpan<byte> publicKeyY)
     {
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         int n = curve.LimbCount;
         int fieldSize = curve.FieldSize;
 

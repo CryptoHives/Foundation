@@ -12,16 +12,16 @@ using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.Cry
 /// </summary>
 /// <remarks>
 /// <para>
-/// Delegates to <see cref="EcMath"/> for elliptic curve arithmetic.
+/// Delegates to <see cref="ECMath"/> for elliptic curve arithmetic.
 /// Key generation uses <see cref="Rng.RandomNumberGenerator"/> to produce a random scalar d
-/// in [1, n-1], then computes the public key Q = d · G via <see cref="EcMath.ScalarMulBase"/>.
+/// in [1, n-1], then computes the public key Q = d · G via <see cref="ECMath.ScalarMulBase"/>.
 /// </para>
 /// <para>
 /// The shared secret is the X coordinate of the point S = d · Q, where d is the local
 /// private key and Q is the remote public key.
 /// </para>
 /// </remarks>
-public sealed class EcDhCipher : IEcDh
+public sealed class ECDiffieHellmanCipher : IECDiffieHellman
 {
     private WeierstrassCurve? _curve;
     private byte[]? _privateKey;
@@ -32,9 +32,9 @@ public sealed class EcDhCipher : IEcDh
     public string CurveName => _curve?.Name ?? string.Empty;
 
     /// <summary>
-    /// Initializes a new <see cref="EcDhCipher"/> with no key.
+    /// Initializes a new <see cref="ECDiffieHellmanCipher"/> with no key.
     /// </summary>
-    public EcDhCipher()
+    public ECDiffieHellmanCipher()
     {
     }
 
@@ -43,9 +43,9 @@ public sealed class EcDhCipher : IEcDh
     {
         if (curveName is null) throw new ArgumentNullException(nameof(curveName));
 
-        var curve = EcDsaCipher.ResolveCurve(curveName);
+        var curve = ECDsaCipher.ResolveCurve(curveName);
         ErasePrivateKey();
-        (_privateKey, _publicKeyX, _publicKeyY) = EcMath.GenerateKeyPair(curve);
+        (_privateKey, _publicKeyX, _publicKeyY) = ECMath.GenerateKeyPair(curve);
         _curve = curve;
     }
 
@@ -66,7 +66,7 @@ public sealed class EcDhCipher : IEcDh
         if (_privateKey is null || _curve is null)
             throw new CryptographicException("Private key required.");
 
-        return EcMath.DeriveSharedSecret(_curve, _privateKey, otherPublicKeyX, otherPublicKeyY);
+        return ECMath.DeriveSharedSecret(_curve, _privateKey, otherPublicKeyX, otherPublicKeyY);
     }
 
     /// <inheritdoc />

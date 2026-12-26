@@ -12,19 +12,19 @@ using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.Cry
 /// </summary>
 /// <remarks>
 /// <para>
-/// Delegates to <see cref="EcDsaCore"/> for signature generation and verification,
-/// and to <see cref="EcMath"/> for elliptic curve arithmetic.
+/// Delegates to <see cref="ECDsaCore"/> for signature generation and verification,
+/// and to <see cref="ECMath"/> for elliptic curve arithmetic.
 /// </para>
 /// <para>
 /// Key generation uses <see cref="RandomNumberGenerator"/> to produce a random scalar d
-/// in [1, n-1], then computes the public key Q = d · G via <see cref="EcMath.ScalarMulBase"/>.
+/// in [1, n-1], then computes the public key Q = d · G via <see cref="ECMath.ScalarMulBase"/>.
 /// </para>
 /// <para>
 /// Supported curves: nistP256, nistP384, nistP521, secp256k1,
 /// brainpoolP256r1, brainpoolP384r1, brainpoolP512r1, and their OID forms.
 /// </para>
 /// </remarks>
-public sealed class EcDsaCipher : IEcDsa
+public sealed class ECDsaCipher : IECDsa
 {
     private WeierstrassCurve? _curve;
     private byte[]? _privateKey;
@@ -41,18 +41,18 @@ public sealed class EcDsaCipher : IEcDsa
     public bool HasPrivateKey => _privateKey is not null;
 
     /// <summary>
-    /// Initializes a new <see cref="EcDsaCipher"/> with no key.
+    /// Initializes a new <see cref="ECDsaCipher"/> with no key.
     /// </summary>
-    public EcDsaCipher()
+    public ECDsaCipher()
     {
     }
 
     /// <summary>
-    /// Initializes a new <see cref="EcDsaCipher"/> and generates a key pair for the specified curve.
+    /// Initializes a new <see cref="ECDsaCipher"/> and generates a key pair for the specified curve.
     /// </summary>
     /// <param name="curveName">The curve name or OID (e.g., "nistP256").</param>
     /// <exception cref="CryptographicException">The curve is not supported.</exception>
-    public EcDsaCipher(string curveName)
+    public ECDsaCipher(string curveName)
     {
         GenerateKey(curveName);
     }
@@ -105,7 +105,7 @@ public sealed class EcDsaCipher : IEcDsa
         if (_curve is null) throw new CryptographicException("No key imported.");
 
         HashAlgorithmName hashAlg = GetDefaultHashAlgorithm(_curve);
-        var (r, s) = EcDsaCore.Sign(hash, _privateKey, _curve, hashAlg);
+        var (r, s) = ECDsaCore.Sign(hash, _privateKey, _curve, hashAlg);
 
         int fs = _curve.FieldSize;
         byte[] signature = new byte[fs * 2];
@@ -128,7 +128,7 @@ public sealed class EcDsaCipher : IEcDsa
             return false;
         }
 
-        return EcDsaCore.Verify(
+        return ECDsaCore.Verify(
             hash,
             signature[..fs],
             signature[fs..],
@@ -168,7 +168,7 @@ public sealed class EcDsaCipher : IEcDsa
     {
         var curve = ResolveCurve(curveName);
         ErasePrivateKey();
-        (_privateKey, _publicKeyX, _publicKeyY) = EcMath.GenerateKeyPair(curve);
+        (_privateKey, _publicKeyX, _publicKeyY) = ECMath.GenerateKeyPair(curve);
         _curve = curve;
     }
 
