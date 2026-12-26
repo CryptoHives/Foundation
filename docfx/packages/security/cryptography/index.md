@@ -1,13 +1,13 @@
 ---
 title: Security.Cryptography Package
-_description: CryptoHives.Foundation.Security.Cryptography — fully managed, OS-independent implementations of hashes, MACs, ciphers, AEAD, KDFs, X25519 and X448 key agreement, RSA, ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), with hash and cipher types that drop in for the System.Security.Cryptography base types, with optional hardware acceleration. Targets net462 through net11.0.
+_description: CryptoHives.Foundation.Security.Cryptography — fully managed, OS-independent implementations of hashes, MACs, ciphers, AEAD, KDFs, X25519 and X448 key agreement, RSA, ECDSA, ECDH, ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), with hash and cipher types that drop in for the System.Security.Cryptography base types, with optional hardware acceleration. Targets net462 through net11.0.
 ---
 
 # CryptoHives.Foundation.Security.Cryptography Package
 
 ## Overview
 
-Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. No OS crypto dependency means deterministic results on every platform. Where the hardware supports it, intrinsics are used automatically — AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64; ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64 — in some cases outperforming the OS-provided implementation.
+Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, ECDSA, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. No OS crypto dependency means deterministic results on every platform. Where the hardware supports it, intrinsics are used automatically — AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64; ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64 — in some cases outperforming the OS-provided implementation.
 
 ## Key Features
 
@@ -19,6 +19,7 @@ Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, ke
 - **Key management** — AES Key Wrap (RFC 3394) and AES Key Wrap with Padding (RFC 5649), with the key wrap API of the in-box `Aes` type
 - **Key agreement** — X25519 and X448 (RFC 7748) on every target framework, mirroring the .NET 11 `X25519DiffieHellman` API
 - **RSA** — PKCS#1 v1.5 and PSS signatures, PKCS#1 v1.5 and OAEP encryption (RFC 8017) on every target framework
+- **ECDSA and ECDH** — NIST P-256/384/521, Brainpool and secp256k1 curves on every target framework, with managed key generation
 - **Post-quantum KEM** — ML-KEM-512/768/1024 (FIPS 203) on every target framework, mirroring the .NET 10 `MLKem` API
 - **Post-quantum signatures** — ML-DSA-44/65/87 (FIPS 204) and SLH-DSA (FIPS 205, all 12 parameter sets) on every target framework, mirroring the .NET 10 `MLDsa`/`SlhDsa` APIs — the complete NIST PQC trio
 - **Key formats** — PKCS#8, SubjectPublicKeyInfo and PEM import/export for ML-KEM, ML-DSA, SLH-DSA, X25519 and X448 keys, including PBES2-encrypted PKCS#8; the post-quantum formats match .NET 10 byte for byte
@@ -62,7 +63,7 @@ using CryptoHives.Foundation.Security.Cryptography.Cipher;
 using CryptoHives.Foundation.Security.Cryptography.Kdf;
 ```
 
-### Key Agreement and RSA
+### Key Agreement, RSA and ECDSA
 
 ```csharp
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
@@ -175,6 +176,24 @@ input of a KDF such as HKDF.
   was imported before.
 - Use OAEP for encryption. Decryption with PKCS#1 v1.5 is there for older protocols: whoever learns that the padding was
   invalid can decrypt messages with many attempts, so do not reveal the exception to the sender.
+
+### ECDSA and ECDH
+
+| Curve | Standard | OID |
+|-------|----------|-----|
+| nistP256 | SP 800-186 | 1.2.840.10045.3.1.7 |
+| nistP384 | SP 800-186 | 1.3.132.0.34 |
+| nistP521 | SP 800-186 | 1.3.132.0.35 |
+| brainpoolP256r1 | RFC 5639 | 1.3.36.3.3.2.8.1.1.7 |
+| brainpoolP384r1 | RFC 5639 | 1.3.36.3.3.2.8.1.1.11 |
+| brainpoolP512r1 | RFC 5639 | 1.3.36.3.3.2.8.1.1.13 |
+| secp256k1 | SEC 2 | 1.3.132.0.10 |
+
+- `EcDsaCipher` and `EcDhCipher` work on every target framework and generate their keys in managed code.
+- `EcDsaManaged` derives from `System.Security.Cryptography.ECDsa`, and `EcDhManaged` from `ECDiffieHellman`. Neither is
+  in the netstandard2.0 build, and `EcDsaManaged` is not in the net462 build.
+- ECDSA signatures are deterministic (RFC 6979) and have the format `r || s` (IEEE P1363).
+- `EcDhCipher` returns the X coordinate of the shared point. Use it only as input of a KDF such as HKDF.
 
 ### Key Encapsulation Mechanisms (KEM)
 
@@ -475,6 +494,7 @@ Every implementation is verified against its official test vectors:
 - **RFC 2104**: HMAC
 - **RFC 7748**: X25519, X448 (BouncyCastle interop)
 - **RFC 8017**: RSA PKCS#1 v1.5, PSS and OAEP (NIST CAVP vectors for the signatures and the private-key operation, BouncyCastle interop)
+- **RFC 6979**: ECDSA (platform interop)
 - **RFC 3610**: AES-CCM
 - **RFC 4231**: HMAC-SHA-2 test vectors
 - **RFC 5869**: HKDF (HMAC-based Key Derivation)
@@ -537,6 +557,7 @@ Every implementation uses fixed-size internal buffers sized to its block size �
 | X25519 (RFC 7748) | Yes (all TFMs, fully managed) | .NET 11+ only (OS-dependent) |
 | X448 (RFC 7748) | Yes (all TFMs, fully managed) | No |
 | RSA (RFC 8017) | Yes (all TFMs, managed; new keys from the platform) | Yes (OS-dependent) |
+| ECDSA, ECDH | Yes (all TFMs, fully managed) | Yes (OS-dependent, also for the curves) |
 | ML-KEM (FIPS 203) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
 | ML-DSA (FIPS 204) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
 | SLH-DSA (FIPS 205) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
@@ -547,9 +568,9 @@ Every implementation uses fixed-size internal buffers sized to its block size �
 
 ## Side Channels
 
-The managed RSA, X25519 and X448 private-key operations are written to avoid branches and memory accesses that depend on
-secrets, and RSA also blinds its input. They are not proven to run in constant time: the JIT compiler gives no such
-guarantee.
+The managed RSA, ECDSA, ECDH, X25519 and X448 private-key operations are written to avoid branches and memory accesses
+that depend on secrets, and RSA also blinds its input. They are not proven to run in constant time: the JIT compiler
+gives no such guarantee.
 
 ## Thread Safety
 

@@ -10,7 +10,7 @@ against the shipped source. Do not invent members. Human-oriented docs live in `
   `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) and the `PbeOptions` family;
   `.Rng` holds `RandomNumberGenerator` (see *Random numbers* below)
 - **What it is:** fully managed, deterministic, cross-platform implementations of hashes,
-  MACs, KDFs, ciphers, X25519/X448 key agreement, RSA, and post-quantum KEMs and signatures. Hash and cipher types **extend the
+  MACs, KDFs, ciphers, X25519/X448 key agreement, RSA, ECDSA/ECDH, and post-quantum KEMs and signatures. Hash and cipher types **extend the
   `System.Security.Cryptography` base types**, and `.Kem` / `.Dsa` **mirror their names and
   signatures**, so they are drop-in where those are expected — with the deliberate exceptions
   listed under *Key formats*, which are compile errors rather than silent behaviour changes.
@@ -231,6 +231,40 @@ bool valid = rsa.VerifyPss(hash, signature, "SHA256");
 **Hard rules:** an imported `RsaKeyParameters` belongs to the cipher, which erases it on dispose; an
 exported one is a copy that you dispose. Prefer OAEP and PSS. Do not reveal an exception of
 `DecryptPkcs1` to the sender of the message, since it can be used as a padding oracle.
+
+---
+
+## ECDSA and ECDH — `…Asymmetric`
+
+`using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`
+
+Curves, by name or OID: `nistP256`, `nistP384`, `nistP521`, `brainpoolP256r1`, `brainpoolP384r1`,
+`brainpoolP512r1` and `secp256k1`. Coordinates and scalars are big-endian `byte[]`.
+
+- **`EcDsaCipher`** (all targets, `IEcDsa`) — `new EcDsaCipher(string curveName)` generates a key;
+  `new EcDsaCipher()` has none until an import.
+- **`EcDhCipher`** (all targets, `IEcDh`) — call `GenerateKeyPair` before use.
+- **`EcDsaManaged`** derives from `ECDsa`. Not in the net462 and netstandard2.0 builds.
+- **`EcDhManaged`** derives from `ECDiffieHellman`. Not in the netstandard2.0 build; the net462 build
+  supports P-256 only.
+
+```csharp
+using var ecdsa = new EcDsaCipher("nistP256");
+byte[] signature = ecdsa.SignHash(hash);                   // the hash, not the data; r || s
+bool valid = ecdsa.VerifyHash(hash, signature);
+
+using var ecdh = new EcDhCipher();
+ecdh.GenerateKeyPair("nistP256");
+(byte[] x, byte[] y) = ecdh.ExportPublicKey();
+byte[] secret = ecdh.DeriveSharedSecret(otherX, otherY);   // raw X coordinate: use it as KDF input
+```
+
+`EcDsaCipher` also has `ImportKey(d, x, y, curveName)`, `ImportPublicKey(x, y, curveName)`,
+`ExportPublicKey()`, `ExportPrivateKey()`, `HasPrivateKey`, `CurveName` and `KeySizeBits`.
+
+**Hard rules:** `EcDsaManaged` and, except on net462, `EcDhManaged` have no key until `GenerateKey` or
+`ImportParameters` is called, unlike the in-box types, which generate one on first use. Erase a shared
+secret with `CryptographicOperations.ZeroMemory`.
 
 ---
 
