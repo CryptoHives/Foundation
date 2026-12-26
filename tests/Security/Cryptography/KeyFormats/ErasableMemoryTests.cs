@@ -70,6 +70,8 @@ public class ErasableMemoryTests
             AssertNoStringPasswords<MLDsa>();
             AssertNoStringPasswords<SlhDsa>();
             AssertNoStringPasswords<X25519DiffieHellman>();
+            AssertNoStringPasswords<Ed25519>();
+            AssertNoStringPasswords<Ed448>();
             AssertNoStringPasswords<X448DiffieHellman>();
         }
     }
@@ -83,6 +85,8 @@ public class ErasableMemoryTests
             AssertNoSecretStringReturns<MLDsa>();
             AssertNoSecretStringReturns<SlhDsa>();
             AssertNoSecretStringReturns<X25519DiffieHellman>();
+            AssertNoSecretStringReturns<Ed25519>();
+            AssertNoSecretStringReturns<Ed448>();
             AssertNoSecretStringReturns<X448DiffieHellman>();
         }
     }
@@ -96,6 +100,8 @@ public class ErasableMemoryTests
             AssertPlaintextPemSurface<MLDsa>();
             AssertPlaintextPemSurface<SlhDsa>();
             AssertPlaintextPemSurface<X25519DiffieHellman>();
+            AssertPlaintextPemSurface<Ed25519>();
+            AssertPlaintextPemSurface<Ed448>();
             AssertPlaintextPemSurface<X448DiffieHellman>();
         }
     }
@@ -399,6 +405,8 @@ public class ErasableMemoryTests
             AssertPemParity<MLDsa>();
             AssertPemParity<SlhDsa>();
             AssertPemParity<X25519DiffieHellman>();
+            AssertPemParity<Ed25519>();
+            AssertPemParity<Ed448>();
             AssertPemParity<X448DiffieHellman>();
         }
     }

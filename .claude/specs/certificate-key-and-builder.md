@@ -268,8 +268,8 @@ Before managed private-key operations may be used, fix the following under `Cryp
 
 | Code | Problem | Fix |
 | --- | --- | --- |
-| `ECMath.ScalarMul`, `Ed25519.ScalarMulPoint`, `Ed448.ScalarMulPoint` | The number of iterations is the bit length of the scalar. For a nonce this can reveal the private key after many signatures | Always iterate over the bit length of the group order, or of the clamped scalar if that is longer |
-| `Ed25519` and `Ed448`: `ReduceWideMod`, `ComputeS` | Branches on the nonce hash and on intermediate values of the secret scalar | Fixed iteration count, `ConditionalCopy`, no early exit |
+| `ECMath.ScalarMul`, `EdwardsCurve.MultiplyBase` | The number of iterations is the bit length of the scalar. For a nonce this can reveal the private key after many signatures | Always iterate over the bit length of the group order, or of the clamped scalar if that is longer |
+| `EdwardsCurve`: `ReduceScalar`, `MultiplyAddScalar` | Branches on the nonce hash and on intermediate values of the secret scalar | Fixed iteration count, `ConditionalCopy`, no early exit |
 | `RSACore.ModReduce` | Branches while reducing modulo the secret primes | The same |
 | `MontgomeryContext.ModExp` | The number of iterations is the bit length of the exponent, also for `dp` and `dq` | Use the length of the prime for secret exponents |
 | `RSACore.ModInverse` | Variable-time `BigInteger` inverse of the blinding factor | Invert the product with a second random value, then multiply that value out; or use a constant-time inverse |

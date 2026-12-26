@@ -1,13 +1,13 @@
 ---
 title: Security.Cryptography Package
-_description: CryptoHives.Foundation.Security.Cryptography — fully managed, OS-independent implementations of hashes, MACs, ciphers, AEAD, KDFs, X25519 and X448 key agreement, RSA, ECDSA, ECDH, ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), with hash and cipher types that drop in for the System.Security.Cryptography base types, with optional hardware acceleration. Targets net462 through net11.0.
+_description: CryptoHives.Foundation.Security.Cryptography — fully managed, OS-independent implementations of hashes, MACs, ciphers, AEAD, KDFs, X25519 and X448 key agreement, RSA, ECDSA, ECDH, Ed25519, Ed448, ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), with hash and cipher types that drop in for the System.Security.Cryptography base types, with optional hardware acceleration. Targets net462 through net11.0.
 ---
 
 # CryptoHives.Foundation.Security.Cryptography Package
 
 ## Overview
 
-Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, ECDSA, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. No OS crypto dependency means deterministic results on every platform. Where the hardware supports it, intrinsics are used automatically — AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64; ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64 — in some cases outperforming the OS-provided implementation.
+Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, ECDSA, EdDSA, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. No OS crypto dependency means deterministic results on every platform. Where the hardware supports it, intrinsics are used automatically — AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64; ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64 — in some cases outperforming the OS-provided implementation.
 
 ## Key Features
 
@@ -18,11 +18,12 @@ Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, EC
 - **AEAD support** — AES-GCM, AES-CCM, AES-GCM-SIV, ChaCha20-Poly1305, XChaCha20-Poly1305, Ascon-AEAD128, GCM/CCM over the regional block ciphers (SM4, ARIA, Camellia, SEED, Kuznyechik), and Kuznyechik-MGM and Magma-MGM
 - **Key management** — AES Key Wrap (RFC 3394) and AES Key Wrap with Padding (RFC 5649), with the key wrap API of the in-box `Aes` type
 - **Key agreement** — X25519 and X448 (RFC 7748) on every target framework, mirroring the .NET 11 `X25519DiffieHellman` API
+- **EdDSA** — Ed25519 and Ed448 signatures (RFC 8032) on every target framework; .NET has no in-box type
 - **RSA** — PKCS#1 v1.5 and PSS signatures, PKCS#1 v1.5 and OAEP encryption (RFC 8017) on every target framework, as a drop-in replacement of the in-box `RSA`; new key pairs come from the platform
 - **ECDSA and ECDH** — NIST P-256/384/521, Brainpool and secp256k1 curves with managed key generation, as drop-in replacements of the in-box `ECDsa` (not on net462) and `ECDiffieHellman` (not on net462 and netstandard2.0)
 - **Post-quantum KEM** — ML-KEM-512/768/1024 (FIPS 203) on every target framework, mirroring the .NET 10 `MLKem` API
 - **Post-quantum signatures** — ML-DSA-44/65/87 (FIPS 204) and SLH-DSA (FIPS 205, all 12 parameter sets) on every target framework, mirroring the .NET 10 `MLDsa`/`SlhDsa` APIs — the complete NIST PQC trio
-- **Key formats** — PKCS#8, SubjectPublicKeyInfo and PEM import/export for ML-KEM, ML-DSA, SLH-DSA, X25519 and X448 keys, including PBES2-encrypted PKCS#8; the post-quantum formats match .NET 10 byte for byte
+- **Key formats** — PKCS#8, SubjectPublicKeyInfo and PEM import/export for ML-KEM, ML-DSA, SLH-DSA, X25519, X448, Ed25519 and Ed448 keys, including PBES2-encrypted PKCS#8; the post-quantum formats match .NET 10 byte for byte
 - **Erasable memory** — apart from the members that `RSA`, `ECDsa` and `ECDiffieHellman` inherit from .NET, no member takes a password or returns a plaintext private key as a `string`; secrets stay in spans the caller can wipe with the public `CryptographicOperations.ZeroMemory` (see [Erasable Memory](erasable-memory.md))
 - **Variable-length output** — XOF support for SHAKE, cSHAKE, TurboSHAKE, KT128/256, KMAC, BLAKE3 and Ascon-XOF128
 - **Keyed hashing** — built-in MAC modes for BLAKE2, BLAKE3, and KMAC
@@ -83,7 +84,7 @@ using CryptoHives.Foundation.Security.Cryptography.Dsa;
 
 ### Key Formats, Password-Based Encryption and Helpers
 
-`PbeOptions`, `PbeEncryptionAlgorithm`, `Pbkdf2Prf` and `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) live in the root namespace. The key-format members themselves are on `MLKem`, `MLDsa`, `SlhDsa`, `X25519DiffieHellman` and `X448DiffieHellman`.
+`PbeOptions`, `PbeEncryptionAlgorithm`, `Pbkdf2Prf` and `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) live in the root namespace. The key-format members themselves are on `MLKem`, `MLDsa`, `SlhDsa`, `Ed25519`, `Ed448`, `X25519DiffieHellman` and `X448DiffieHellman`.
 
 ```csharp
 using CryptoHives.Foundation.Security.Cryptography;
@@ -160,6 +161,7 @@ using CryptoHives.Foundation.Security.Cryptography.Rng;
 | RSA encryption (OAEP, PKCS#1 v1.5) | RFC 8017 | [Details](asymmetric-algorithms.md#rsa) |
 | ECDSA | FIPS 186-5, RFC 6979 | [Details](asymmetric-algorithms.md#ecdsa) |
 | ECDH | NIST SP 800-56A | [Details](asymmetric-algorithms.md#ecdh) |
+| Ed25519, Ed448 | RFC 8032 | [Details](asymmetric-algorithms.md#ed25519-and-ed448) |
 | X25519, X448 | RFC 7748 | [Details](asymmetric-algorithms.md#x25519-and-x448) |
 
 ### Key Encapsulation Mechanisms (KEM)
@@ -455,13 +457,14 @@ Every implementation is verified against its official test vectors:
 - **NIST SP 800-38B**: AES-CMAC
 - **NIST SP 800-38D**: AES-GCM
 - **NIST SP 800-108r1**: KBKDF Counter Mode
-- **NIST SP 800-56A/56C**: Concat KDF (One-Step)
+- **NIST SP 800-56A/56C**: Concat KDF (One-Step), ECDH (NIST CAVP vectors, platform and BouncyCastle interop)
 - **NIST SP 800-185**: cSHAKE, KMAC
 - **NIST SP 800-232**: Ascon-Hash256, Ascon-XOF128
 - **RFC 2104**: HMAC
 - **RFC 7748**: X25519, X448 (BouncyCastle interop)
+- **RFC 8032**: Ed25519, Ed448 (RFC and NIST ACVP vectors, BouncyCastle interop)
 - **RFC 8017**: RSA PKCS#1 v1.5, PSS and OAEP (NIST CAVP vectors for the signatures and the private-key operation, BouncyCastle interop)
-- **RFC 6979**: ECDSA (RFC vectors, platform and BouncyCastle interop)
+- **RFC 6979**: ECDSA (RFC and NIST CAVP vectors, platform and BouncyCastle interop)
 - **RFC 3610**: AES-CCM
 - **RFC 4231**: HMAC-SHA-2 test vectors
 - **RFC 5869**: HKDF (HMAC-based Key Derivation)
@@ -523,6 +526,7 @@ Every implementation uses fixed-size internal buffers sized to its block size �
 | HKDF | Yes (all TFMs, pluggable HMAC) | .NET Core 3.0+ only |
 | X25519 (RFC 7748) | Yes (all TFMs, fully managed) | .NET 11+ only (OS-dependent) |
 | X448 (RFC 7748) | Yes (all TFMs, fully managed) | No |
+| Ed25519, Ed448 (RFC 8032) | Yes (all TFMs, fully managed) | No |
 | RSA (RFC 8017) | Yes (all TFMs, managed; new keys from the platform) | Yes (OS-dependent) |
 | ECDSA, ECDH | Yes (fully managed; not on net462, ECDH not on netstandard2.0) | Yes (OS-dependent, also for the curves) |
 | ML-KEM (FIPS 203) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
@@ -535,9 +539,9 @@ Every implementation uses fixed-size internal buffers sized to its block size �
 
 ## Side Channels
 
-The managed RSA, ECDSA, ECDH, Ed25519, Ed448, X25519 and X448 private-key operations are written to avoid
-branches and memory accesses that depend on secrets, and RSA also blinds its input. They are not proven to run in
-constant time: the JIT compiler gives no such guarantee.
+The managed RSA, ECDSA, ECDH, Ed25519, Ed448, X25519 and X448 private-key operations are written to avoid branches and memory accesses
+that depend on secrets, and RSA also blinds its input. They are not proven to run in constant time: the JIT compiler
+gives no such guarantee.
 
 ## Thread Safety
 

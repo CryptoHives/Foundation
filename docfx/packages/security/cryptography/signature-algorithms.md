@@ -478,7 +478,7 @@ key formats that the whole post-quantum set needed first.
 | SLH-DSA, all 12 parameter sets (pure) | FIPS 205 | ✅ Implemented |
 | HashML-DSA / HashSLH-DSA (pre-hash variants) | FIPS 204 §5.4 / FIPS 205 §10.2 | ✅ Implemented |
 | External-μ signing (`SignMu`/`VerifyMu`) | FIPS 204 §6.2 | 🔲 Planned |
-| Ed25519 | RFC 8032 | 🔲 Under review |
+| [Ed25519, Ed448](asymmetric-algorithms.md#ed25519-and-ed448) | RFC 8032 | ✅ Implemented |
 | PKCS#8 / SPKI / PEM key formats | RFC 5958 / RFC 5280 / RFC 7468 | ✅ Implemented |
 
 ---

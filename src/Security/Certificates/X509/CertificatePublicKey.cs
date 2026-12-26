@@ -148,9 +148,9 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
         switch (Algorithm)
         {
             case CertificateKeyAlgorithm.Ed25519:
-                return Ed25519.Verify(KeyBits.Span, data, signature);
+                return EdDsaCore.Verify(EdwardsCurve.Ed25519, KeyBits.Span, default, data, signature);
             case CertificateKeyAlgorithm.Ed448:
-                return Ed448.Verify(KeyBits.Span, data, signature);
+                return EdDsaCore.Verify(EdwardsCurve.Ed448, KeyBits.Span, default, data, signature);
             case CertificateKeyAlgorithm.MLDsa:
                 using (MLDsa mlDsa = MLDsa.ImportMLDsaPublicKey(_mlDsa!, KeyBits.Span)) return mlDsa.VerifyData(data, signature);
             default:
@@ -356,7 +356,7 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
         else if (oid.SequenceEqual(KnownOids.Ed448))
         {
             Algorithm = CertificateKeyAlgorithm.Ed448;
-            expectedLength = Ed448.PublicKeySize;
+            expectedLength = Ed448.PublicKeySizeInBytes;
         }
         else if (oid.SequenceEqual(KnownOids.X25519))
         {

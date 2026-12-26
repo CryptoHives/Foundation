@@ -31,11 +31,11 @@ internal sealed class EdDsaCertificateKey : CertificateKey
     /// <param name="seed">The private key.</param>
     public static EdDsaCertificateKey FromEd25519Seed(ReadOnlySpan<byte> seed)
     {
-        if (seed.Length != Ed25519.SeedSize)
-            throw new ArgumentException($"An Ed25519 seed has {Ed25519.SeedSize} bytes.", nameof(seed));
+        if (seed.Length != Ed25519.PrivateKeySizeInBytes)
+            throw new ArgumentException($"An Ed25519 seed has {Ed25519.PrivateKeySizeInBytes} bytes.", nameof(seed));
 
-        byte[] publicKey = new byte[Ed25519.PublicKeySize];
-        Ed25519.PublicKeyFromSeed(seed, publicKey);
+        byte[] publicKey = new byte[Ed25519.PublicKeySizeInBytes];
+        EdDsaCore.DerivePublicKey(EdwardsCurve.Ed25519, seed, publicKey);
         return new EdDsaCertificateKey(CertificatePublicKey.Create(KnownOids.Ed25519, default, publicKey), seed);
     }
 
@@ -45,17 +45,22 @@ internal sealed class EdDsaCertificateKey : CertificateKey
     /// <param name="seed">The private key.</param>
     public static EdDsaCertificateKey FromEd448Seed(ReadOnlySpan<byte> seed)
     {
-        if (seed.Length != Ed448.SeedSize)
-            throw new ArgumentException($"An Ed448 seed has {Ed448.SeedSize} bytes.", nameof(seed));
+        if (seed.Length != Ed448.PrivateKeySizeInBytes)
+            throw new ArgumentException($"An Ed448 seed has {Ed448.PrivateKeySizeInBytes} bytes.", nameof(seed));
 
-        byte[] publicKey = new byte[Ed448.PublicKeySize];
-        Ed448.PublicKeyFromSeed(seed, publicKey);
+        byte[] publicKey = new byte[Ed448.PublicKeySizeInBytes];
+        EdDsaCore.DerivePublicKey(EdwardsCurve.Ed448, seed, publicKey);
         return new EdDsaCertificateKey(CertificatePublicKey.Create(KnownOids.Ed448, default, publicKey), seed);
     }
 
     /// <inheritdoc/>
-    protected override byte[] SignDataCore(ReadOnlySpan<byte> data, CertificateSignatureAlgorithm algorithm) =>
-        PublicKey.Algorithm == CertificateKeyAlgorithm.Ed25519 ? Ed25519.Sign(_seed, data) : Ed448.Sign(_seed, data);
+    protected override byte[] SignDataCore(ReadOnlySpan<byte> data, CertificateSignatureAlgorithm algorithm)
+    {
+        EdwardsCurve curve = PublicKey.Algorithm == CertificateKeyAlgorithm.Ed25519 ? EdwardsCurve.Ed25519 : EdwardsCurve.Ed448;
+        byte[] signature = new byte[2 * curve.EncodedSize];
+        EdDsaCore.Sign(curve, _seed, PublicKey.KeyBits.Span, default, data, signature);
+        return signature;
+    }
 
     /// <inheritdoc/>
     protected override void Dispose(bool disposing) => CryptographicOperations.ZeroMemory(_seed);

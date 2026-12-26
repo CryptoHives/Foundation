@@ -9,7 +9,7 @@ An open, community-driven collection of cryptography and performance libraries f
 [![NuGet](https://img.shields.io/nuget/v/CryptoHives.Foundation.Security.Cryptography.svg)](https://www.nuget.org/packages/CryptoHives.Foundation.Security.Cryptography)
 [![Tests](https://github.com/CryptoHives/Foundation/actions/workflows/buildandtest.yml/badge.svg)](https://github.com/CryptoHives/Foundation/actions/workflows/buildandtest.yml)
 
-Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, ECDSA, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors.
+Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, ECDSA, EdDSA, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors.
 
 No OS crypto dependency means deterministic results on every platform. Where the hardware supports it, intrinsics are used automatically — AES-NI, PCLMULQDQ/VPCLMULQDQ, SSE2, SSSE3, AVX2 and AVX-512 on x86/x64; ARM AES, ARM SHA-1/SHA-2, PMULL and NEON on Arm64 — in some cases outperforming the OS-provided implementation.
 
@@ -61,12 +61,15 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 | Key agreement | X25519, X448 (RFC 7748); ECDH over the NIST and Brainpool curves |
 | RSA | PKCS#1 v1.5 and PSS signatures, PKCS#1 v1.5 and OAEP encryption (RFC 8017) |
 | ECDSA | NIST P-256/384/521, brainpoolP256r1/P384r1/P512r1 and secp256k1 (FIPS 186-5), with RFC 6979 deterministic nonces |
+| EdDSA | Ed25519, Ed448 (RFC 8032) |
 | Post-quantum KEM | ML-KEM-512, ML-KEM-768, ML-KEM-1024 (FIPS 203) |
 | Post-quantum signatures | ML-DSA-44/65/87 (FIPS 204); SLH-DSA-{SHA2,SHAKE}-{128,192,256}{s,f} (FIPS 205); the HashML-DSA and HashSLH-DSA pre-hash variants |
 
 `MLKem`, `MLDsa` and `SlhDsa` deliberately mirror the names and signatures of .NET 10's in-box types, so moving from them is a `using` swap for everything but the encrypted key exports, which take a `PbeOptions` — and unlike them, `IsSupported` is always `true` on every target down to net462, because nothing here depends on Windows CNG or OpenSSL.
 
 `X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both are in the `Asymmetric` namespace and have the same key formats (RFC 8410). An all-zero shared secret, the result of an invalid public key, throws `CryptographicException`.
+
+`Ed25519` has the members that are planned for .NET, which has no such type yet, and `Ed448` has the same members with an optional context. Both are in the `Asymmetric` namespace and have the RFC 8410 key formats.
 
 `RSA` derives from the in-box class of the same name on every target, with `RSAParameters`, `RSASignaturePadding` and `RSAEncryptionPadding` that convert from and to their in-box counterparts. A new key pair comes from the platform. It is in the `Asymmetric` namespace.
 
@@ -170,6 +173,16 @@ Span<byte> secret = stackalloc byte[X25519DiffieHellman.SecretAgreementSizeInByt
 key.DeriveRawSecretAgreement(otherPartyPublicKey, secret);
 // Derive keys from the secret, for example with HKDF. Do not use it directly.
 CryptographicOperations.ZeroMemory(secret);
+```
+
+### EdDSA Signatures (`Ed25519`)
+
+```csharp
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
+
+using var key = Ed25519.GenerateKey();
+byte[] signature = key.SignData(data);
+bool valid = key.VerifyData(data, signature);
 ```
 
 ### RSA Signatures (`RSA`)
@@ -312,8 +325,8 @@ cshake.Squeeze(derived);
 ## ⏱️ Side Channels
 
 The managed RSA, ECDSA, ECDH, Ed25519, Ed448, X25519 and X448 private-key operations are written to avoid
-branches and memory accesses that depend on secrets, and RSA also blinds its input. They are not proven to run in
-constant time: the JIT compiler gives no such guarantee.
+branches and memory accesses that depend on secrets, and RSA also blinds its input. They are not proven to run
+in constant time: the JIT compiler gives no such guarantee.
 
 ## 🚨 Security Policy
 
