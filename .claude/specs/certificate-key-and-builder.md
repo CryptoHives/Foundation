@@ -82,7 +82,7 @@ Paths are relative to `src/Security/`.
 | `Cryptography/KeyFormats/PqcKeyOids.cs` | OIDs for all ML-DSA, SLH-DSA and ML-KEM parameter sets | Use, do not repeat |
 | `Cryptography/Asymmetric/EC/EcDsaCipher.cs` | Signatures are raw `r \|\| s`, each padded to the field size | X.509 needs DER `SEQUENCE { r, s }`; see `Certificates/Common/X509DerEncoding.cs` |
 | `Cryptography/Asymmetric/` signing | ECDSA, Ed25519 and Ed448 scalar multiplication depends on the nonce's bit length; RSA reduces modulo the secret primes with branches, and its blinding inverse is variable-time | **Fix first**, as in section 5, "Managed algorithms". New code must not sign with them before that. Verification is fine, as it has no secrets |
-| `Cryptography/Asymmetric/EC/EcDsaManaged.cs`, `EcDhManaged.cs` | `GenerateKey` calls the platform's `ECDsa.Create` and `ECDiffieHellman.Create`, except in the net462 and netstandard2.0 version of `EcDhManaged`; `EcDsaManaged` hashes with the platform's `IncrementalHash` | Use the managed key generation that `EcDsaCipher` already has, and the managed hashes |
+| `Cryptography/Asymmetric/EC/EcDsaManaged.cs`, `EcDhManaged.cs` | `GenerateKey` calls the platform's `ECDsa.Create` and `ECDiffieHellman.Create`, except in the net462 version of `EcDhManaged`; `EcDsaManaged` hashes with the platform's `IncrementalHash` | Use the managed key generation that `EcDsaCipher` already has, and the managed hashes |
 | `Cryptography/Asymmetric/Rsa/RsaManaged.cs` | Documents a constructor that creates a key, but has no key generation | Generate on first use, as `RSA` does; see section 5 |
 | `Certificates/Common/KeyEncoding.cs` | A second implementation of SPKI, PKCS#8 and encrypted PKCS#8 | Do not use in new code. Remove it once nothing calls it |
 | `Certificates/X509/X509Name.cs` | Re-encodes names; splits on `,`; no `DC`, escaping or multi-valued RDN | Replace as in section 6 |
@@ -1388,14 +1388,14 @@ Before the merge:
 - [ ] **Sign-off:** `33cc1d6`, `651535d` and `49582c0` have no `Signed-off-by`. Their author has to agree to the remediation commit.
 - [ ] **CI:** GitHub Actions does not run the Certificates tests, only Azure on .NET 8. Add them to `buildandtest.yml`, then
       look at the code coverage again.
+- [x] **netstandard:** `EcDhManaged` is not part of netstandard2.0, which has no `ECDiffieHellman`; `EcDhCipher` covers key
+      agreement there. The tests build and run against the netstandard libraries.
 - [ ] **Test runs:** the full suites on Linux and macOS with the current code, and the full Cryptography suite on .NET 10.
 - [ ] **Documentation:** a README and docs pages for the Certificates package, with an example that downloads CRLs. Update the
       lists of known gaps and planned work in the PR description.
 
 To decide in the review:
 
-- [ ] `ECDiffieHellman` is declared in the `System.Security.Cryptography` namespace for targets without that class. Proposal:
-      remove it and leave `EcDhManaged` out of these targets, after checking that `EcDhCipher` covers key agreement there.
 - [ ] Merge as one PR, or split it.
 - [ ] Step 18, older PEM private keys. Proposal: include it, as it is small.
 - [ ] Whether a helper that downloads CRLs and OCSP responses is wanted. Today the caller does it, see section 15.

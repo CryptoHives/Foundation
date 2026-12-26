@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-#if NET462 || NETSTANDARD2_0
+#if NET462
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
@@ -30,17 +30,6 @@ public sealed class EcDhManaged : ECDiffieHellman
         GenerateKeyPair(WeierstrassCurve.P256);
     }
 
-#if NETSTANDARD2_0
-    /// <summary>
-    /// Initializes a new <see cref="EcDhManaged"/> with the specified curve.
-    /// </summary>
-    /// <param name="curve">The elliptic curve to use.</param>
-    public EcDhManaged(ECCurve curve)
-    {
-        GenerateKey(curve);
-    }
-#endif
-
     /// <inheritdoc />
     public override string KeyExchangeAlgorithm => "ECDH";
 
@@ -56,14 +45,6 @@ public sealed class EcDhManaged : ECDiffieHellman
             return new EcDhManagedPublicKey((byte[])_publicKeyX!.Clone(), (byte[])_publicKeyY!.Clone(), _curve!.Name);
         }
     }
-
-#if NETSTANDARD2_0
-    /// <inheritdoc />
-    public override void GenerateKey(ECCurve curve)
-    {
-        GenerateKeyPair(ResolveCurve(curve));
-    }
-#endif
 
     /// <inheritdoc />
     public override byte[] DeriveKeyMaterial(ECDiffieHellmanPublicKey otherPartyPublicKey)
@@ -112,18 +93,6 @@ public sealed class EcDhManaged : ECDiffieHellman
         using var secretBuffer = new SecretBuffer<byte>(secret);
         return PHash(secret, Concat(prfLabel, prfSeed), 48);
     }
-
-#if NETSTANDARD2_0
-    /// <summary>
-    /// Derives the raw shared secret from the private key and the other party's public key.
-    /// </summary>
-    /// <param name="otherPartyPublicKey">The other party's public key parameters.</param>
-    /// <returns>The shared secret X coordinate (big-endian bytes).</returns>
-    public byte[] DeriveRawSecretAgreement(ECParameters otherPartyPublicKey)
-    {
-        return DeriveRawSecretAgreement(otherPartyPublicKey.Q.X!, otherPartyPublicKey.Q.Y!);
-    }
-#endif
 
     /// <summary>
     /// Derives the raw shared secret from the private key and the other party's public key coordinates.
@@ -177,40 +146,6 @@ public sealed class EcDhManaged : ECDiffieHellman
 
         return DeriveRawSecretAgreement(key.X, key.Y);
     }
-
-#if NETSTANDARD2_0
-    private static WeierstrassCurve ResolveCurve(ECCurve curve)
-    {
-        string? oid = curve.Oid?.Value;
-        return oid switch
-        {
-            "1.2.840.10045.3.1.7" => WeierstrassCurve.P256,
-            "1.3.132.0.34" => WeierstrassCurve.P384,
-            "1.3.132.0.35" => WeierstrassCurve.P521,
-            "1.3.132.0.10" => WeierstrassCurve.Secp256k1,
-            "1.3.36.3.3.2.8.1.1.7" => WeierstrassCurve.BrainpoolP256r1,
-            "1.3.36.3.3.2.8.1.1.11" => WeierstrassCurve.BrainpoolP384r1,
-            "1.3.36.3.3.2.8.1.1.13" => WeierstrassCurve.BrainpoolP512r1,
-            _ => ResolveCurveByName(curve)
-        };
-    }
-
-    private static WeierstrassCurve ResolveCurveByName(ECCurve curve)
-    {
-        string? name = curve.Oid?.FriendlyName;
-        return name switch
-        {
-            "nistP256" or "ECDH_P256" or "ECDSA_P256" => WeierstrassCurve.P256,
-            "nistP384" or "ECDH_P384" or "ECDSA_P384" => WeierstrassCurve.P384,
-            "nistP521" or "ECDH_P521" or "ECDSA_P521" => WeierstrassCurve.P521,
-            "secP256k1" => WeierstrassCurve.Secp256k1,
-            "brainpoolP256r1" => WeierstrassCurve.BrainpoolP256r1,
-            "brainpoolP384r1" => WeierstrassCurve.BrainpoolP384r1,
-            "brainpoolP512r1" => WeierstrassCurve.BrainpoolP512r1,
-            _ => throw new CryptographicException($"Unsupported curve: {name}")
-        };
-    }
-#endif
 
     private void EnsurePublicKey()
     {
@@ -309,7 +244,7 @@ public sealed class EcDhManaged : ECDiffieHellman
         }
     }
 }
-#else
+#elif !NETSTANDARD2_0
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
 using System;

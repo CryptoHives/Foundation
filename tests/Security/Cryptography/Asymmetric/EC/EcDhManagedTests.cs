@@ -1,6 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+#if !LIB_NETSTANDARD2_0
 namespace Cryptography.Tests.Asymmetric.EC;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
@@ -18,20 +19,14 @@ public class EcDhManagedTests
     [TestCase("nistP521")]
     public void SharedSecretAgreement(string curveName)
     {
-#if NET462 || NETSTANDARD2_0
+#if NET462
         using var alice = new EcDhManaged();
         using var bob = new EcDhManaged();
 
-#if NETSTANDARD2_0
-        var curve = ResolveCurve(curveName);
-        alice.GenerateKey(curve);
-        bob.GenerateKey(curve);
-#else
         if (!string.Equals(curveName, "nistP256", StringComparison.Ordinal))
         {
             Assert.Ignore("Curve selection is limited on net462 polyfill path.");
         }
-#endif
 
         var alicePub = alice.PublicKey.ToByteArray();
         var bobPub = bob.PublicKey.ToByteArray();
@@ -68,7 +63,7 @@ public class EcDhManagedTests
 #endif
     }
 
-#if !(NET462 || NETSTANDARD2_0)
+#if !NET462
     [TestCase("nistP256")]
     [TestCase("nistP384")]
     [TestCase("nistP521")]
@@ -101,7 +96,7 @@ public class EcDhManagedTests
     }
 #endif
 
-#if !(NET462 || NETSTANDARD2_0 || NETFRAMEWORK)
+#if !NETFRAMEWORK
     [Test]
     [TestCase("nistP256")]
     [TestCase("nistP384")]
@@ -128,7 +123,7 @@ public class EcDhManagedTests
     [Test]
     public void InvalidPublicKeyThrows()
     {
-#if NET462 || NETSTANDARD2_0
+#if NET462
         using var managed = new EcDhManaged();
         var badX = new byte[32];
         var badY = new byte[32];
@@ -157,7 +152,7 @@ public class EcDhManagedTests
 #endif
     }
 
-#if NET462 || NETSTANDARD2_0
+#if NET462
     private static void ParsePublicBlob(byte[] blob, out string curveName, out byte[] x, out byte[] y)
     {
         int offset = 0;
@@ -185,18 +180,6 @@ public class EcDhManagedTests
         offset += 4;
         return value;
     }
-
-#if NETSTANDARD2_0
-    private static ECCurve ResolveCurve(string curveName)
-    {
-        return curveName switch
-        {
-            "nistP256" => ECCurve.NamedCurves.nistP256,
-            "nistP384" => ECCurve.NamedCurves.nistP384,
-            "nistP521" => ECCurve.NamedCurves.nistP521,
-            _ => throw new ArgumentOutOfRangeException(nameof(curveName))
-        };
-    }
-#endif
 #endif
 }
+#endif

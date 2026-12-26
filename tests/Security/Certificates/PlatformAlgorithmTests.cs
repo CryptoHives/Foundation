@@ -75,7 +75,7 @@ public class PlatformAlgorithmTests
             }
         }
 
-#if NETFRAMEWORK
+#if NETFRAMEWORK || LIB_NETSTANDARD
         Assert.That(rsaCreateFound, Is.False, "RsaManaged is not part of this target.");
 #else
         Assert.That(rsaCreateFound, Is.True, "The scan must find the known use.");

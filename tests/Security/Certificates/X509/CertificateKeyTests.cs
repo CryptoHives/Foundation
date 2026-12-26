@@ -153,11 +153,11 @@ public class CertificateKeyTests
         }
     }
 
-#if NET462
+#if NET462 || LIB_NETSTANDARD2_0
     [Test]
     public void PlatformECDsaKeyCannotBeCopied()
     {
-        using var ecdsa = new ECDsaCng();
+        using var ecdsa = ECDsa.Create();
 
         Assert.Throws<PlatformNotSupportedException>(() => CertificateKey.Create(ecdsa));
     }
