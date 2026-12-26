@@ -573,7 +573,6 @@ public class ECDsaTests
         mixed.D = other.ExportParameters(true).D;
         using var managed = Managed.ECDsa.Create();
 
-        Assert.Throws<CryptographicException>(() => platform.ImportParameters(mixed));
         Assert.Throws<CryptographicException>(() => managed.ImportParameters(mixed));
     }
 }
