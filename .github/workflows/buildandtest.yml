@@ -26,9 +26,22 @@ on:
         description: 'Force macOS tests to run (arm64/Apple Silicon) on this run, even for a branch push.'
         type: boolean
         default: false
+      customtesttarget:
+        description: 'Test only this target, as tests/customtest.bat does. .NET Framework targets run on Windows only.'
+        type: choice
+        default: 'default'
+        options:
+          - 'default'
+          - 'net462'
+          - 'netstandard2.0'
+          - 'netstandard2.1'
+          - 'net48'
+          - 'net8.0'
+          - 'net10.0'
+          - 'net11.0'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.customtesttarget }}
   cancel-in-progress: true
 
 jobs:
@@ -42,7 +55,7 @@ jobs:
         # macOS (arm64/Apple Silicon) runners are costly, so only include macOS on main,
         # on pull requests, or when manually dispatched with run_macos=true. Other pushes
         # (e.g. feature branches) run ubuntu + windows only.
-        os: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event.inputs.run_macos == 'true') && fromJSON('["ubuntu-latest", "windows-latest", "macOS-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
+        os: ${{ startsWith(inputs.customtesttarget, 'net4') && fromJSON('["windows-latest"]') || (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event.inputs.run_macos == 'true') && fromJSON('["ubuntu-latest", "windows-latest", "macOS-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
         csproj:
           - name: Threading
             folder: './tests'
@@ -50,9 +63,8 @@ jobs:
             folder: './tests'
           - name: Cryptography
             folder: './tests/Security'
-        framework: 
-          - 'net10.0'
-          - 'net11.0'
+        # The CustomTestTarget in targets.props. The netstandard targets run their tests on .NET 10.
+        framework: ${{ (inputs.customtesttarget || 'default') != 'default' && fromJSON(format('["{0}"]', inputs.customtesttarget)) || fromJSON('["net10.0", "net11.0"]') }}
         configuration:
           - 'Release'
           - 'Debug'
@@ -71,11 +83,6 @@ jobs:
               folder: './tests'
           - os: macOS-latest
             framework: 'net10.0'
-        include:
-          - framework: 'net10.0'
-            customtesttarget: 'net10.0'
-          - framework: 'net11.0'
-            customtesttarget: 'net11.0'
 
     env:
       OS: ${{ matrix.os }}
@@ -96,17 +103,18 @@ jobs:
         dotnet-version: |
           10.0.x
           11.0.x
+          ${{ matrix.framework == 'net8.0' && '8.0.x' || '' }}
 
     - name: Set Cloud Version
       shell: pwsh
       run: ./.azurepipelines/set-version.ps1
 
     - name: Build
-      run: dotnet build ${{ env.CSPROJECT }} --force --framework ${{ matrix.framework }} --configuration ${{ matrix.configuration }} /p:CustomTestTarget=${{ matrix.customtesttarget }}
+      run: dotnet build ${{ env.CSPROJECT }} --force --configuration ${{ matrix.configuration }} /p:CustomTestTarget=${{ matrix.framework }}
 
     - name: Test
       # note: /p:CollectCoverage=true is only used to disable deterministic builds
-      run: dotnet test ${{ env.CSPROJECT }} --no-build --framework ${{ matrix.framework }} --logger trx --configuration ${{ matrix.configuration }} /p:CollectCoverage=true /p:CustomTestTarget=${{ matrix.customtesttarget }} --collect:"XPlat Code Coverage" --settings ./tests/coverlet.runsettings.xml --results-directory ${{ env.TESTRESULTS }} 
+      run: dotnet test ${{ env.CSPROJECT }} --no-build --logger trx --configuration ${{ matrix.configuration }} /p:CollectCoverage=true /p:CustomTestTarget=${{ matrix.framework }} --collect:"XPlat Code Coverage" --settings ./tests/coverlet.runsettings.xml --results-directory ${{ env.TESTRESULTS }} 
 
     - name: Upload test results
       uses: actions/upload-artifact@v7

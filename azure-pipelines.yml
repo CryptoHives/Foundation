@@ -129,7 +129,7 @@ stages:
   jobs:
   - template: .azurepipelines/test.yml
     parameters:
-      framework: net8.0
+      framework: net10.0
       configuration: Release
       jobnamesuffix: netstandard20
       agents: '@{ windows = "windows-2022"; linux="ubuntu-22.04"}'
@@ -141,7 +141,7 @@ stages:
   jobs:
   - template: .azurepipelines/test.yml
     parameters:
-      framework: net8.0
+      framework: net10.0
       configuration: Release
       jobnamesuffix: netstandard21
       customtestarget: netstandard2.1
