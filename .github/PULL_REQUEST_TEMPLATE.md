@@ -9,18 +9,27 @@ Closes #
 
 <!-- Check all that apply. -->
 
-- [ ] 🐛 Bug fix (non-breaking change that fixes an issue)
-- [ ] ✨ New feature / algorithm (non-breaking change that adds functionality)
-- [ ] 💥 Breaking change (fix or feature that changes existing public API or behavior)
+- [ ] 🐛 Bug fix (corrects wrong behavior)
+- [ ] ✨ New feature / algorithm
+- [ ] 🔒 Security hardening (report vulnerabilities privately, see [SECURITY.md](https://github.com/CryptoHives/Foundation/blob/main/SECURITY.md))
+- [ ] ⚡ Performance (same results, add benchmark numbers below)
+- [ ] ♻️ Refactor / cleanup (no functional change)
+- [ ] 🧪 Tests / test vectors / benchmarks
 - [ ] 📝 Documentation
 - [ ] 🏗️ Build / CI / tooling
-- [ ] ♻️ Refactor / performance (no functional change)
+- [ ] 📦 Dependency update
+
+**Impact**
+
+- [ ] 💥 This is a breaking change (public API or behavior)
 
 ## Affected package(s)
 
 - see auto labels
 
 ## Checklist
+
+<!-- Leave items unchecked that do not apply. -->
 
 - [ ] The solution builds clean with `TreatWarningsAsErrors=true`.
 - [ ] `dotnet format "CryptoHives .NET Foundation.sln"` changes are committed.
