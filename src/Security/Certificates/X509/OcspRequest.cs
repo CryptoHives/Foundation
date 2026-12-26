@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Linq;
 using System.Security.Cryptography;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 
 /// <summary>
 /// Identifies a certificate in an OCSP request per RFC 6960 §4.1.1.

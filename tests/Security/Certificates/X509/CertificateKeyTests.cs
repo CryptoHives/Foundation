@@ -19,7 +19,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using BcPublicKeyFactory = Org.BouncyCastle.Security.PublicKeyFactory;
 using Dsa = CryptoHives.Foundation.Security.Cryptography.Dsa;
+using ECDsa = System.Security.Cryptography.ECDsa;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 using X509Certificate = CryptoHives.Foundation.Security.Certificates.X509.X509Certificate;
+#if !NET462
+using ECCurve = System.Security.Cryptography.ECCurve;
+#endif
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -339,7 +344,7 @@ public class CertificateKeyTests
     public void ExternalECDsaSignsInBothFormats(
         [Values("P-256", "P-384", "P-521")] string curve, [Values] ECDsaSignatureFormat format, [Values] ECDsaSignatureFormat declared)
     {
-        using var ecdsa = new EcDsaCipher(curve);
+        using var ecdsa = new ECDsaKey(curve);
         CertificatePublicKey publicKey = TestKey.GetPublicKey(ecdsa);
         using CertificateKey key = CertificateKey.CreateExternal(publicKey, (digest, _) => {
             byte[] signature = ecdsa.SignHash(digest);
@@ -522,7 +527,7 @@ public class CertificateKeyTests
 
     private static CertificateKey CreateEc(string curve)
     {
-        using var cipher = new EcDsaCipher(curve);
+        using var cipher = new ECDsaKey(curve);
         return CertificateKey.CreateECDsa(curve, cipher.ExportPrivateKey());
     }
 

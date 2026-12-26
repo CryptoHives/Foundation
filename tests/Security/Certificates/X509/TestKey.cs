@@ -50,14 +50,14 @@ internal sealed class TestKey : IDisposable
                 Key = CertificateKey.Create(slhDsa);
                 break;
             default:
-                using (var cipher = new EcDsaCipher(name)) Key = CertificateKey.CreateECDsa(name, cipher.ExportPrivateKey());
+                using (var cipher = new ECDsaKey(name)) Key = CertificateKey.CreateECDsa(name, cipher.ExportPrivateKey());
                 break;
         }
     }
 
     public CertificateKey Key { get; }
 
-    public static CertificatePublicKey GetPublicKey(EcDsaCipher cipher)
+    public static CertificatePublicKey GetPublicKey(ECDsaKey cipher)
     {
         (byte[] x, byte[] y) = cipher.ExportPublicKey();
         WeierstrassCurve curve = cipher.KeySizeBits switch {

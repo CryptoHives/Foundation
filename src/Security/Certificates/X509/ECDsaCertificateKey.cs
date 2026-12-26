@@ -7,6 +7,11 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using System;
 using System.Security.Cryptography;
 using CH = CryptoHives.Foundation.Security.Cryptography;
+using ECDsa = System.Security.Cryptography.ECDsa;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
+#if !NET462
+using ECParameters = System.Security.Cryptography.ECParameters;
+#endif
 
 /// <summary>
 /// An ECDSA key that signs with managed code.
@@ -107,7 +112,7 @@ internal sealed class ECDsaCertificateKey : CertificateKey
     {
         HashAlgorithmName hash = algorithm.HashAlgorithm!.Value;
         byte[] digest = CryptoHelper.HashData(hash, data);
-        (byte[] r, byte[] s) = EcDsaCore.Sign(digest, _privateKey, PublicKey.Curve!, hash);
+        (byte[] r, byte[] s) = ECDsaCore.Sign(digest, _privateKey, PublicKey.Curve!, hash);
         return X509DerEncoding.EncodeEcdsaSignature(r, s);
     }
 
@@ -120,7 +125,7 @@ internal sealed class ECDsaCertificateKey : CertificateKey
     {
         byte[] x = new byte[curve.FieldSize];
         byte[] y = new byte[curve.FieldSize];
-        if (!EcMath.TryDerivePublicKey(curve, privateKey, x, y)) throw new CryptographicException("The EC private key is out of range.");
+        if (!ECMath.TryDerivePublicKey(curve, privateKey, x, y)) throw new CryptographicException("The EC private key is out of range.");
 
         if ((expectedX is not null && !x.AsSpan().SequenceEqual(expectedX)) || (expectedY is not null && !y.AsSpan().SequenceEqual(expectedY)))
             throw new CryptographicException("The EC public key does not belong to the private key.");
@@ -133,7 +138,7 @@ internal sealed class ECDsaCertificateKey : CertificateKey
         WeierstrassCurve curve;
         try
         {
-            curve = EcDsaCipher.ResolveCurve(name);
+            curve = ECDsaKey.ResolveCurve(name);
         }
         catch (CryptographicException e)
         {

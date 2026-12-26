@@ -11,6 +11,7 @@ using System.Formats.Asn1;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]

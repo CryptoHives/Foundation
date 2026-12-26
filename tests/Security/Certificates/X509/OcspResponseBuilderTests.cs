@@ -305,7 +305,7 @@ public class OcspResponseBuilderTests
     [Test]
     public async Task AsynchronousKeyOnlySignsAsynchronously()
     {
-        using var ecdsa = new EcDsaCipher("P-256");
+        using var ecdsa = new ECDsaKey("P-256");
         using CertificateKey key = CertificateKey.CreateExternal(TestKey.GetPublicKey(ecdsa), async (digest, _, _) => {
             await Task.Yield();
             return ecdsa.SignHash(digest.Span);

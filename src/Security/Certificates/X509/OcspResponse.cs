@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Linq;
 using System.Security.Cryptography;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 
 /// <summary>
 /// Represents the overall status of an OCSP response per RFC 6960 §4.2.1.

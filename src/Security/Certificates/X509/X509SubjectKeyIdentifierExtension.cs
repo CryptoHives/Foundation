@@ -7,6 +7,7 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using System;
 using System.Globalization;
 using System.Security.Cryptography;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 
 /// <summary>
 /// Identifies the key of a certificate (RFC 5280 §4.2.1.2).

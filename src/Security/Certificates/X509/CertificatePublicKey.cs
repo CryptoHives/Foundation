@@ -8,6 +8,7 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using System;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 using MLDsa = CryptoHives.Foundation.Security.Cryptography.Dsa.MLDsa;
 using MLDsaAlgorithm = CryptoHives.Foundation.Security.Cryptography.Dsa.MLDsaAlgorithm;
 using MLKem = CryptoHives.Foundation.Security.Cryptography.Kem.MLKem;
@@ -267,7 +268,7 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
         if (!X509DerDecoding.TryReadECDsaSignature(signature, r, s)) return false;
 
         ReadOnlySpan<byte> point = KeyBits.Span.Slice(1);
-        return EcDsaCore.Verify(digest, r, s, point.Slice(0, fieldSize), point.Slice(fieldSize), _curve);
+        return ECDsaCore.Verify(digest, r, s, point.Slice(0, fieldSize), point.Slice(fieldSize), _curve);
     }
 
     private static CertificatePublicKey Parse(ReadOnlyMemory<byte> encoded)
@@ -337,7 +338,7 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
 
         Check(point.Length == 1 + (2 * fieldSize) && point[0] == UncompressedPoint, "The EC point is malformed.");
         Check(
-            new EcMath(_curve).IsOnCurve(point.Slice(1, fieldSize), point.Slice(1 + fieldSize)),
+            new ECMath(_curve).IsOnCurve(point.Slice(1, fieldSize), point.Slice(1 + fieldSize)),
             "The EC point is not on the curve.");
 
         Algorithm = CertificateKeyAlgorithm.ECDsa;

@@ -15,6 +15,7 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 using Platform = System.Security.Cryptography.X509Certificates;
 
 [TestFixture]
@@ -372,7 +373,7 @@ public class CrlTests
     public async Task ChangesWhileSigningHaveNoEffect()
     {
         var pending = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var ecdsa = new EcDsaCipher("P-256");
+        using var ecdsa = new ECDsaKey("P-256");
         ReadOnlyMemory<byte> digest = default;
         using CertificateKey key = CertificateKey.CreateExternal(TestKey.GetPublicKey(ecdsa), (d, _, _) => {
             digest = d;
@@ -395,7 +396,7 @@ public class CrlTests
     [Test]
     public void CancellationReachesCaller()
     {
-        using var ecdsa = new EcDsaCipher("P-256");
+        using var ecdsa = new ECDsaKey("P-256");
         using var cancellation = new CancellationTokenSource();
         using CertificateKey key = CertificateKey.CreateExternal(
             TestKey.GetPublicKey(ecdsa),

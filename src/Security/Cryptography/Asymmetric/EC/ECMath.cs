@@ -26,7 +26,7 @@ using CryptographicException = System.Security.Cryptography.CryptographicExcepti
 /// guarantee of constant time.
 /// </para>
 /// </remarks>
-internal sealed class EcMath
+internal sealed class ECMath
 {
     private readonly MontgomeryContext _field;
     private readonly WeierstrassCurve _curve;
@@ -39,7 +39,7 @@ internal sealed class EcMath
     /// Initializes EC math for the given curve.
     /// </summary>
     /// <param name="curve">The Weierstrass curve parameters.</param>
-    public EcMath(WeierstrassCurve curve)
+    public ECMath(WeierstrassCurve curve)
     {
         _curve = curve;
         _n = curve.LimbCount;
@@ -359,7 +359,7 @@ internal sealed class EcMath
     /// <returns>The private key d in [1, n-1] and the public key Q = d·G, each padded to the field size.</returns>
     public static (byte[] d, byte[] x, byte[] y) GenerateKeyPair(WeierstrassCurve curve)
     {
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         int n = curve.LimbCount;
         int excessBits = (curve.FieldSize * 8) - ec._orderBits;
 
@@ -403,8 +403,48 @@ internal sealed class EcMath
         BigUInt.FromBigEndianBytes(privateKey, scalar);
         if (BigUInt.IsZero(scalar) || BigUInt.Compare(scalar, order) >= 0) return false;
 
-        new EcMath(curve).ScalarMulBase(scalar, publicKeyX, publicKeyY);
+        new ECMath(curve).ScalarMulBase(scalar, publicKeyX, publicKeyY);
         return true;
+    }
+
+    /// <summary>
+    /// Checks a key and copies it, with values of the field size.
+    /// </summary>
+    /// <param name="curve">The elliptic curve.</param>
+    /// <param name="privateKey">The private key d (big-endian), or <c>null</c> for a public key.</param>
+    /// <param name="publicKeyX">The X coordinate (big-endian).</param>
+    /// <param name="publicKeyY">The Y coordinate (big-endian).</param>
+    /// <returns>The key. The public key is computed if both coordinates are <c>null</c>.</returns>
+    /// <exception cref="CryptographicException">
+    /// The private key is out of range, the public key is not on the curve, or they do not belong together.
+    /// </exception>
+    public static (byte[]? d, byte[] x, byte[] y) ImportKey(
+        WeierstrassCurve curve, byte[]? privateKey, byte[]? publicKeyX, byte[]? publicKeyY)
+    {
+        int fieldSize = curve.FieldSize;
+        byte[] x = new byte[fieldSize];
+        byte[] y = new byte[fieldSize];
+
+        if (privateKey is not null)
+        {
+            if (privateKey.Length > fieldSize || !TryDerivePublicKey(curve, privateKey, x, y))
+                throw new CryptographicException("The private key is out of range.");
+            if (publicKeyX is null && publicKeyY is null) return (PadLeft(privateKey, fieldSize), x, y);
+        }
+
+        if (publicKeyX is null || publicKeyY is null || publicKeyX.Length > fieldSize || publicKeyY.Length > fieldSize
+            || !new ECMath(curve).IsOnCurve(publicKeyX, publicKeyY))
+        {
+            throw new CryptographicException("The public key is not a point on the curve.");
+        }
+
+        byte[] paddedX = PadLeft(publicKeyX, fieldSize);
+        byte[] paddedY = PadLeft(publicKeyY, fieldSize);
+        if (privateKey is null) return (null, paddedX, paddedY);
+
+        if (!x.AsSpan().SequenceEqual(paddedX) || !y.AsSpan().SequenceEqual(paddedY))
+            throw new CryptographicException("The private key does not belong to the public key.");
+        return (PadLeft(privateKey, fieldSize), x, y);
     }
 
     /// <summary>
@@ -419,7 +459,7 @@ internal sealed class EcMath
     public static byte[] DeriveSharedSecret(
         WeierstrassCurve curve, ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> publicKeyX, ReadOnlySpan<byte> publicKeyY)
     {
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         int n = curve.LimbCount;
         int fieldSize = curve.FieldSize;
 
@@ -516,6 +556,13 @@ internal sealed class EcMath
     // ========================================================================
     // Private Helpers
     // ========================================================================
+
+    private static byte[] PadLeft(byte[] value, int length)
+    {
+        byte[] padded = new byte[length];
+        value.CopyTo(padded, length - value.Length);
+        return padded;
+    }
 
     /// <summary>
     /// Sets a Jacobian point to infinity (1, 1, 0) in Montgomery form.

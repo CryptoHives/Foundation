@@ -9,6 +9,7 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
 using System;
 using System.Security.Cryptography;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]

@@ -13,6 +13,7 @@ using Org.BouncyCastle.Crypto.Signers;
 using System;
 using System.Linq;
 using System.Security.Cryptography;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]

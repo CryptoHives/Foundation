@@ -19,6 +19,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
 using Platform = System.Security.Cryptography.X509Certificates;
 
@@ -420,7 +421,7 @@ public class CertificateBuilderTests
     public async Task ChangesWhileSigningHaveNoEffect()
     {
         var pending = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var ecdsa = new EcDsaCipher("P-256");
+        using var ecdsa = new ECDsaKey("P-256");
         ReadOnlyMemory<byte> digest = default;
         using CertificateKey key = CertificateKey.CreateExternal(TestKey.GetPublicKey(ecdsa), (d, _, _) => {
             digest = d;
@@ -443,7 +444,7 @@ public class CertificateBuilderTests
     [Test]
     public void FailuresOfAsynchronousSignerReachCaller()
     {
-        using var ecdsa = new EcDsaCipher("P-256");
+        using var ecdsa = new ECDsaKey("P-256");
         using var cancellation = new CancellationTokenSource();
         using CertificateKey canceled = CertificateKey.CreateExternal(TestKey.GetPublicKey(ecdsa), async (_, _, token) => {
             await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);

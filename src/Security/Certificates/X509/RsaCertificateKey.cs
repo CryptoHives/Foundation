@@ -8,6 +8,7 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric.Arithmetic;
 using System;
 using System.Security.Cryptography;
+using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 
 /// <summary>
 /// An RSA key that signs with managed code.

@@ -11,7 +11,7 @@ using System.Numerics;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
-public class EcMathTests
+public class ECMathTests
 {
     // ========================================================================
     // Point Validation
@@ -21,7 +21,7 @@ public class EcMathTests
     public void GeneratorIsOnCurveP256()
     {
         var curve = WeierstrassCurve.P256;
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         Assert.That(ec.IsOnCurve(curve.Gx, curve.Gy), Is.True);
     }
 
@@ -29,7 +29,7 @@ public class EcMathTests
     public void GeneratorIsOnCurveP384()
     {
         var curve = WeierstrassCurve.P384;
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         Assert.That(ec.IsOnCurve(curve.Gx, curve.Gy), Is.True);
     }
 
@@ -37,7 +37,7 @@ public class EcMathTests
     public void GeneratorIsOnCurveP521()
     {
         var curve = WeierstrassCurve.P521;
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         Assert.That(ec.IsOnCurve(curve.Gx, curve.Gy), Is.True);
     }
 
@@ -45,7 +45,7 @@ public class EcMathTests
     public void GeneratorIsOnCurveSecp256k1()
     {
         var curve = WeierstrassCurve.Secp256k1;
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         Assert.That(ec.IsOnCurve(curve.Gx, curve.Gy), Is.True);
     }
 
@@ -53,7 +53,7 @@ public class EcMathTests
     public void WrongPointNotOnCurve()
     {
         var curve = WeierstrassCurve.P256;
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
 
         // Modify Gy by 1 — should not be on curve
         byte[] badY = (byte[])curve.Gy.Clone();
@@ -69,7 +69,7 @@ public class EcMathTests
     public void ScalarMulBaseOneEqualsGenerator()
     {
         var curve = WeierstrassCurve.P256;
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         int fs = curve.FieldSize;
 
         Span<ulong> k = stackalloc ulong[curve.LimbCount];
@@ -88,7 +88,7 @@ public class EcMathTests
     public void ScalarMulBaseTwoEqualsDoubleGenerator()
     {
         var curve = WeierstrassCurve.P256;
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         int n = curve.LimbCount;
         int fs = curve.FieldSize;
 
@@ -112,7 +112,7 @@ public class EcMathTests
     public void ScalarMulBaseThreeIsOnCurve()
     {
         var curve = WeierstrassCurve.P256;
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         int n = curve.LimbCount;
         int fs = curve.FieldSize;
 
@@ -139,8 +139,8 @@ public class EcMathTests
     [TestCaseSource(nameof(CurveNames))]
     public void ScalarMulBaseOfNegativeScalarIsNegatedPoint(string curveName)
     {
-        var curve = EcDsaCipher.ResolveCurve(curveName);
-        var ec = new EcMath(curve);
+        var curve = ECDsaKey.ResolveCurve(curveName);
+        var ec = new ECMath(curve);
         var order = ToInteger(curve.N);
         var prime = ToInteger(curve.P);
 
@@ -159,8 +159,8 @@ public class EcMathTests
     [TestCaseSource(nameof(CurveNames))]
     public void ScalarMulBaseOfZeroAndOrderIsInfinity(string curveName)
     {
-        var curve = EcDsaCipher.ResolveCurve(curveName);
-        var ec = new EcMath(curve);
+        var curve = ECDsaKey.ResolveCurve(curveName);
+        var ec = new ECMath(curve);
 
         foreach (var scalar in new[] { BigInteger.Zero, ToInteger(curve.N) })
         {
@@ -174,12 +174,12 @@ public class EcMathTests
     [Test]
     public void ScalarLongerThanOrderThrows()
     {
-        var ec = new EcMath(WeierstrassCurve.P521);
+        var ec = new ECMath(WeierstrassCurve.P521);
 
         Assert.Throws<ArgumentException>(() => MultiplyBase(ec, BigInteger.One << 521));
     }
 
-    private static (byte[] x, byte[] y) MultiplyBase(EcMath ec, BigInteger scalar)
+    private static (byte[] x, byte[] y) MultiplyBase(ECMath ec, BigInteger scalar)
     {
         ulong[] k = new ulong[ec.LimbCount];
         for (int i = 0; i < k.Length; i++)
@@ -232,7 +232,7 @@ public class EcMathTests
         BigUInt.FromBigEndianBytes(p.D!, k);
 
         // Our scalar multiply
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         byte[] ourX = new byte[fs];
         byte[] ourY = new byte[fs];
         ec.ScalarMulBase(k, ourX, ourY);
@@ -251,7 +251,7 @@ public class EcMathTests
         // NIST ECDSA test vector: k = 1 → G (already tested above)
         // k = n - 1 should give (Gx, p - Gy)
         var curve = WeierstrassCurve.P256;
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         int n = curve.LimbCount;
         int fs = curve.FieldSize;
 
@@ -286,7 +286,7 @@ public class EcMathTests
     public void Secp256k1GeneratorMultiplyOnCurve()
     {
         var curve = WeierstrassCurve.Secp256k1;
-        var ec = new EcMath(curve);
+        var ec = new ECMath(curve);
         int n = curve.LimbCount;
         int fs = curve.FieldSize;
 
@@ -324,28 +324,28 @@ public class EcMathTests
     [TestCase("brainpoolP512r1")]
     public void GeneratedKeyPairsAgreeOnSecret(string curveName)
     {
-        var curve = EcDsaCipher.ResolveCurve(curveName);
-        var (d1, x1, y1) = EcMath.GenerateKeyPair(curve);
-        var (d2, x2, y2) = EcMath.GenerateKeyPair(curve);
+        var curve = ECDsaKey.ResolveCurve(curveName);
+        var (d1, x1, y1) = ECMath.GenerateKeyPair(curve);
+        var (d2, x2, y2) = ECMath.GenerateKeyPair(curve);
 
         Assert.That(d1, Is.Not.EqualTo(d2));
-        Assert.That(new EcMath(curve).IsOnCurve(x1, y1), Is.True);
+        Assert.That(new ECMath(curve).IsOnCurve(x1, y1), Is.True);
 
-        byte[] secret = EcMath.DeriveSharedSecret(curve, d1, x2, y2);
-        Assert.That(secret, Is.EqualTo(EcMath.DeriveSharedSecret(curve, d2, x1, y1)));
+        byte[] secret = ECMath.DeriveSharedSecret(curve, d1, x2, y2);
+        Assert.That(secret, Is.EqualTo(ECMath.DeriveSharedSecret(curve, d2, x1, y1)));
         Assert.That(secret, Has.Length.EqualTo(curve.FieldSize));
     }
 
     [Test]
     public void DeriveSharedSecretRejectsCoordinateLongerThanField()
     {
-        var curve = EcDsaCipher.ResolveCurve("nistP256");
-        var (d, x, y) = EcMath.GenerateKeyPair(curve);
+        var curve = ECDsaKey.ResolveCurve("nistP256");
+        var (d, x, y) = ECMath.GenerateKeyPair(curve);
         byte[] longX = new byte[x.Length + 1];
         longX[0] = 1;
         x.CopyTo(longX, 1);
 
         Assert.Throws<System.Security.Cryptography.CryptographicException>(
-            () => EcMath.DeriveSharedSecret(curve, d, longX, y));
+            () => ECMath.DeriveSharedSecret(curve, d, longX, y));
     }
 }

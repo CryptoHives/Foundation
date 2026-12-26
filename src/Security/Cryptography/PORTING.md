@@ -10,7 +10,7 @@ against the shipped source. Do not invent members. Human-oriented docs live in `
   `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) and the `PbeOptions` family;
   `.Rng` holds `RandomNumberGenerator` (see *Random numbers* below)
 - **What it is:** fully managed, deterministic, cross-platform implementations of hashes,
-  MACs, KDFs, ciphers, X25519/X448 key agreement, RSA, and post-quantum KEMs and signatures. Hash and cipher types **extend the
+  MACs, KDFs, ciphers, X25519/X448 key agreement, RSA, ECDSA/ECDH, and post-quantum KEMs and signatures. Hash and cipher types **extend the
   `System.Security.Cryptography` base types**, and `.Kem` / `.Dsa` **mirror their names and
   signatures**, so they are drop-in where those are expected — with the deliberate exceptions
   listed under *Key formats*, which are compile errors rather than silent behaviour changes.
@@ -231,6 +231,41 @@ bool valid = rsa.VerifyPss(hash, signature, "SHA256");
 **Hard rules:** an imported `RsaKeyParameters` belongs to the cipher, which erases it on dispose; an
 exported one is a copy that you dispose. Prefer OAEP and PSS. Do not reveal an exception of
 `DecryptPkcs1` to the sender of the message, since it can be used as a padding oracle.
+
+---
+
+## ECDSA and ECDH — `…Asymmetric`
+
+`using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`
+
+Curves, by name or OID: `nistP256`, `nistP384`, `nistP521`, `brainpoolP256r1`, `brainpoolP384r1`,
+`brainpoolP512r1` and `secp256k1`. Coordinates and scalars are big-endian `byte[]`.
+
+- **`ECDsa`** and **`ECDiffieHellman`** derive from the in-box classes of the same name. Replace
+  `using System.Security.Cryptography;` with the namespace above; the code stays the same. `ECCurve`,
+  `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` (.NET 8 and later) are in the same
+  namespace and convert implicitly from and to the in-box types.
+
+Where `ECDsa` and `ECDiffieHellman` differ from the in-box types:
+
+- `Create()` without a curve gives P-256, not P-521.
+- They support named curves only, and `DeriveKeyTls` throws. The net462 build has neither, the
+  netstandard2.0 build has only `ECDsa`.
+- Do not import both namespaces (CS0104). If a file needs other types of the in-box namespace, keep that
+  one and add `using ECDsa = CryptoHives.Foundation.Security.Cryptography.Asymmetric.ECDsa;`.
+- There is no `CryptographicException` of ours. Files that catch it need
+  `using CryptographicException = System.Security.Cryptography.CryptographicException;`.
+
+```csharp
+using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+byte[] signature = ecdsa.SignData(data, HashAlgorithmName.SHA256);      // r || s
+bool valid = ecdsa.VerifyData(data, signature, HashAlgorithmName.SHA256);
+
+using ECDiffieHellman ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+byte[] key = ecdh.DeriveKeyFromHash(otherPublicKey, HashAlgorithmName.SHA256);
+```
+
+**Hard rule:** erase a shared secret with `CryptographicOperations.ZeroMemory`.
 
 ---
 
