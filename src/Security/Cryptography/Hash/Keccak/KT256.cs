@@ -426,6 +426,7 @@ public sealed class KT256 : HashAlgorithm, IExtendableOutput
         {
             _inner.Dispose();
             _outer.Dispose();
+            ClearBuffer(_customization);
 
             if (_head != null)
             {

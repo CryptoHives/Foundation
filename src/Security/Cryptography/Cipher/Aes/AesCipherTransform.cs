@@ -390,8 +390,11 @@ internal sealed unsafe class AesCipherTransform : ICipherTransform
     {
         if (!_disposed)
         {
-            // Clear sensitive data
-            _buffers = default;
+            fixed (AesCipherBuffers* buffers = &_buffers)
+            {
+                CryptographicOperations.ZeroMemory(buffers, 1);
+            }
+
             _disposed = true;
         }
     }

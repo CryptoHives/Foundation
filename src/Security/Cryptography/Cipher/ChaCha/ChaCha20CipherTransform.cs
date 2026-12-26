@@ -181,7 +181,6 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
         if (!_disposed)
         {
             CryptographicOperations.ZeroMemory(_key);
-            CryptographicOperations.ZeroMemory(_nonce);
             CryptographicOperations.ZeroMemory(_keystreamBuffer);
             _disposed = true;
         }

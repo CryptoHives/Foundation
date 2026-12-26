@@ -430,6 +430,7 @@ public sealed class KT128 : HashAlgorithm, IExtendableOutput
         {
             _inner.Dispose();
             _outer.Dispose();
+            ClearBuffer(_customization);
 
             if (_head != null)
             {

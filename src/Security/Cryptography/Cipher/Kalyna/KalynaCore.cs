@@ -250,6 +250,17 @@ internal unsafe struct KalynaCore
     }
 
     /// <summary>
+    /// Erases the round keys.
+    /// </summary>
+    public void Clear()
+    {
+        fixed (ulong* roundKeys = _roundKeys)
+        {
+            CryptographicOperations.ZeroMemory(roundKeys, MaxRoundKeyWords);
+        }
+    }
+
+    /// <summary>
     /// Encrypts a single Kalyna block.
     /// </summary>
     [MethodImpl(MethodImplOptionsEx.HotPath)]

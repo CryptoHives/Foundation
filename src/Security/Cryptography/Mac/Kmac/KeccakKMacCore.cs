@@ -188,6 +188,7 @@ public abstract class KeccakKMacCore : KeccakCore, IExtendableOutput
         if (disposing)
         {
             ClearBuffer(_encodedKey);
+            ClearBuffer(_encodedCustomization);
         }
         base.Dispose(disposing);
     }
@@ -234,8 +235,7 @@ public abstract class KeccakKMacCore : KeccakCore, IExtendableOutput
         {
             if (pooledBuffer is not null)
             {
-                // Erased before the return for uniformity; this buffer holds only the public
-                // function-name and customization strings.
+                // The customization string is chosen by the caller and can hold private data.
                 CryptographicOperations.ZeroMemory(pooledBuffer);
                 ArrayPool<byte>.Shared.Return(pooledBuffer);
             }

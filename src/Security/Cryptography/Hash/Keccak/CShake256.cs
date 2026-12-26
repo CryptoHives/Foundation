@@ -129,6 +129,17 @@ public sealed class CShake256 : KeccakCore, IExtendableOutput
             customization == null ? null : Encoding.UTF8.GetBytes(customization));
 
     /// <inheritdoc/>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            ClearBuffer(_encodedFunctionName);
+            ClearBuffer(_encodedCustomization);
+        }
+        base.Dispose(disposing);
+    }
+
+    /// <inheritdoc/>
     public override void Initialize()
     {
         base.Initialize();
@@ -263,6 +274,7 @@ public sealed class CShake256 : KeccakCore, IExtendableOutput
         {
             if (pooledBuffer != null)
             {
+                // The customization string is chosen by the caller and can hold private data.
                 CryptographicOperations.ZeroMemory(pooledBuffer);
                 ArrayPool<byte>.Shared.Return(pooledBuffer);
             }

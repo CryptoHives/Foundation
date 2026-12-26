@@ -283,8 +283,6 @@ internal abstract class BlockCipherTransform : ICipherTransform
         if (!_disposed)
         {
             _disposed = true;
-            CryptographicOperations.ZeroMemory(_iv);
-            CryptographicOperations.ZeroMemory(_counter);
             CryptographicOperations.ZeroMemory(_feedback);
             CryptographicOperations.ZeroMemory(_held);
             ClearState();
