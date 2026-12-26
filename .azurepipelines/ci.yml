@@ -53,7 +53,7 @@ jobs:
       arguments: '--framework ${{ parameters.framework }} --configuration Release ${{ parameters.buildoption }} /p:RCS=true'
   - task: DotNetCoreCLI@2
     displayName: Pack Release Libraries
-    condition: eq(variables['poolImage'], 'windows-2022')
+    condition: and(succeeded(), startsWith(variables['poolImage'], 'windows'))
     inputs:
       command: pack
       packagesToPack:  'src/**/*.csproj'
@@ -67,7 +67,7 @@ jobs:
       arguments: '--framework ${{ parameters.framework }} --configuration Debug ${{ parameters.buildoption }} /p:RCS=true'
   - task: DotNetCoreCLI@2
     displayName: Pack Debug Libraries
-    condition: eq(variables['poolImage'], 'windows-2022')
+    condition: and(succeeded(), startsWith(variables['poolImage'], 'windows'))
     inputs:
       command: pack
       packagesToPack:  'src/**/*.csproj'
