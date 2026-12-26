@@ -37,7 +37,6 @@ on:
           - 'netstandard2.1'
           - 'net48'
           - 'net8.0'
-          - 'net9.0'
           - 'net10.0'
           - 'net11.0'
 
@@ -104,7 +103,7 @@ jobs:
         dotnet-version: |
           10.0.x
           11.0.x
-          ${{ matrix.framework == 'net8.0' && '8.0.x' || matrix.framework == 'net9.0' && '9.0.x' || '' }}
+          ${{ matrix.framework == 'net8.0' && '8.0.x' || '' }}
 
     - name: Set Cloud Version
       shell: pwsh

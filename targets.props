@@ -11,7 +11,7 @@
   A build with all custom targets which are not part of a regular build
   is scheduled once a week in the DevOps build pipeline.
   Uncomment the following lines to test a custom test target 
-  supported values: net462, netstandard2.0, netstandard2.1, net472, net48, net6.0, net8.0, net9.0, net10.0, net11.0
+  supported values: net462, netstandard2.0, netstandard2.1, net472, net48, net6.0, net8.0, net10.0, net11.0
    -->
 
   <!--
@@ -107,18 +107,6 @@
         <CryptolibTargetFrameworks>net8.0</CryptolibTargetFrameworks>
       </PropertyGroup>
     </When>
-    <When  Condition="'$(CustomTestTarget)' == 'net9.0'">
-      <PropertyGroup>
-        <AnalysisLevel>preview</AnalysisLevel>
-        <AnalysisMode>all</AnalysisMode>
-        <AnalysisModeStyle>default</AnalysisModeStyle>
-        <AppTargetFrameworks>net9.0</AppTargetFrameworks>
-        <AppTargetFramework>net9.0</AppTargetFramework>
-        <TestsTargetFrameworks>net9.0</TestsTargetFrameworks>
-        <LibTargetFrameworks>net9.0</LibTargetFrameworks>
-        <CryptolibTargetFrameworks>net9.0</CryptolibTargetFrameworks>
-      </PropertyGroup>
-    </When>
     <When  Condition="'$(CustomTestTarget)' == 'net10.0'">
       <PropertyGroup>
         <AnalysisLevel>preview</AnalysisLevel>
@@ -172,7 +160,7 @@
       </PropertyGroup>
     </When>
     
-    <!-- Visual Studio 2022, supports .NET Framework 4.6.2, .NET Standard2.0/2.1, .NET 8/9-->
+    <!-- Visual Studio 2022, supports .NET Framework 4.6.2, .NET Standard2.0/2.1, .NET 8-->
     <When  Condition="'$(VisualStudioVersion)' == '17.0'">
       <PropertyGroup>
         <AnalysisLevel>preview</AnalysisLevel>
@@ -180,9 +168,9 @@
         <AnalysisModeStyle>default</AnalysisModeStyle>
         <AppTargetFrameworks>net8.0;net48</AppTargetFrameworks>
         <AppTargetFramework>net8.0</AppTargetFramework>
-        <TestsTargetFrameworks>net48;net8.0;net9.0</TestsTargetFrameworks>
-        <LibTargetFrameworks>net462;netstandard2.0;netstandard2.1;net8.0;net9.0</LibTargetFrameworks>
-        <CryptolibTargetFrameworks>net462;net472;netstandard2.0;netstandard2.1;net8.0;net9.0</CryptolibTargetFrameworks>
+        <TestsTargetFrameworks>net48;net8.0</TestsTargetFrameworks>
+        <LibTargetFrameworks>net462;netstandard2.0;netstandard2.1;net8.0</LibTargetFrameworks>
+        <CryptolibTargetFrameworks>net462;net472;netstandard2.0;netstandard2.1;net8.0</CryptolibTargetFrameworks>
       </PropertyGroup>
     </When>
     
