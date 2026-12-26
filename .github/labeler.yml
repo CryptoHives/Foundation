@@ -31,3 +31,8 @@ nuget:
       - '**/*.csproj'
       - 'Directory.Packages.props'
       - 'Directory.Build.props'
+
+# Only when nothing else changed: most code changes come with tests.
+tests:
+  - changed-files:
+    - any-glob-to-all-files: 'tests/**'
