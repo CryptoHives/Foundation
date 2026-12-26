@@ -85,23 +85,8 @@ internal sealed class ECManagedKey : IDisposable
     {
         ThrowIfDisposed();
         WeierstrassCurve curve = ResolveCurve(parameters.Curve);
-        int fieldSize = curve.FieldSize;
-        if (parameters.D?.Length > fieldSize) throw new CryptographicException("The private key is too long.");
-
-        ECPoint q;
-        if (parameters.Q.X is null && parameters.Q.Y is null && parameters.D is not null)
-        {
-            q = new ECPoint { X = new byte[fieldSize], Y = new byte[fieldSize] };
-            if (!ECMath.TryDerivePublicKey(curve, parameters.D, q.X, q.Y))
-                throw new CryptographicException("The private key is out of range.");
-        }
-        else
-        {
-            q = ValidatePoint(curve, parameters.Q);
-        }
-
-        byte[]? d = parameters.D is null ? null : PadLeft(parameters.D, fieldSize);
-        Replace(parameters.Curve, curve, new ECParameters { Curve = parameters.Curve, Q = q, D = d });
+        var (d, x, y) = ECMath.ImportKey(curve, parameters.D, parameters.Q.X, parameters.Q.Y);
+        Replace(parameters.Curve, curve, new ECParameters { Curve = parameters.Curve, Q = new ECPoint { X = x, Y = y }, D = d });
     }
 
     /// <summary>
@@ -137,25 +122,6 @@ internal sealed class ECManagedKey : IDisposable
     {
         ErasePrivateKey();
         _disposed = true;
-    }
-
-    private static ECPoint ValidatePoint(WeierstrassCurve curve, ECPoint point)
-    {
-        int fieldSize = curve.FieldSize;
-        if (point.X is null || point.Y is null || point.X.Length > fieldSize || point.Y.Length > fieldSize
-            || !new ECMath(curve).IsOnCurve(point.X, point.Y))
-        {
-            throw new CryptographicException("The public key is not a point on the curve.");
-        }
-
-        return new ECPoint { X = PadLeft(point.X, fieldSize), Y = PadLeft(point.Y, fieldSize) };
-    }
-
-    private static byte[] PadLeft(byte[] value, int length)
-    {
-        byte[] padded = new byte[length];
-        value.CopyTo(padded, length - value.Length);
-        return padded;
     }
 
     private ECParameters GetParameters()

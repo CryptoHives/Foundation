@@ -5,6 +5,8 @@ namespace Cryptography.Tests.Asymmetric.EC;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
+using Org.BouncyCastle.Math;
+using Org.BouncyCastle.Utilities;
 using System.Security.Cryptography;
 using System.Text;
 using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
@@ -115,6 +117,53 @@ public class ECDsaCoreTests
 
         Assert.That(r, Is.EqualTo(TestHelpers.FromHexString(expectedR)));
         Assert.That(s, Is.EqualTo(TestHelpers.FromHexString(expectedS)));
+    }
+
+    /// <summary>
+    /// With r = R.x, s = r and Q = d·G, the signature of the digest z is valid if R = (z/r)·G + Q.
+    /// </summary>
+    [TestCase("nistP256", 0, true)]
+    [TestCase("nistP256", 1, true)]
+    [TestCase("nistP256", -1, false)]
+    [TestCase("nistP384", 0, true)]
+    [TestCase("nistP384", 1, true)]
+    [TestCase("nistP384", -1, false)]
+    [TestCase("nistP521", 0, true)]
+    [TestCase("nistP521", 1, true)]
+    [TestCase("nistP521", -1, false)]
+    [TestCase("secp256k1", 0, true)]
+    [TestCase("secp256k1", 1, true)]
+    [TestCase("secp256k1", -1, false)]
+    [TestCase("brainpoolP512r1", 0, true)]
+    [TestCase("brainpoolP512r1", 1, true)]
+    [TestCase("brainpoolP512r1", -1, false)]
+    public void VerifyHandlesSpecialPointAdditions(string curveName, int digestOverR, bool isValid)
+    {
+        var curve = ECDsaCipher.ResolveCurve(curveName);
+        int size = curve.FieldSize;
+        var n = new BigInteger(1, curve.N);
+
+        // u2 = 1, so that the sum is Q + 0, Q + Q or -Q + Q with Q = G.
+        BigInteger x = digestOverR == 1 ? Double(curve) : new BigInteger(1, curve.Gx);
+        BigInteger r = x.Mod(n);
+        BigInteger z = r.Multiply(BigInteger.ValueOf(digestOverR)).Mod(n);
+
+        // The digest is cut to the bit length of the order.
+        int shift = (size * 8) - n.BitLength;
+        byte[] digest = BigIntegers.AsUnsignedByteArray(size, z.ShiftLeft(shift));
+        byte[] signature = BigIntegers.AsUnsignedByteArray(size, r);
+
+        Assert.That(ECDsaCore.Verify(digest, signature, signature, curve.Gx, curve.Gy, curve), Is.EqualTo(isValid));
+
+        static BigInteger Double(WeierstrassCurve curve)
+        {
+            byte[] x = new byte[curve.FieldSize];
+            byte[] y = new byte[curve.FieldSize];
+            ulong[] two = new ulong[curve.LimbCount];
+            two[0] = 2;
+            new ECMath(curve).ScalarMulBase(two, x, y);
+            return new BigInteger(1, x);
+        }
     }
 
     [TestCase("nistP256")]

@@ -12,6 +12,7 @@ using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Utilities;
+using CryptographicException = System.Security.Cryptography.CryptographicException;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -48,5 +49,29 @@ public class ECDsaCipherTests
             Is.EqualTo(Arrays.Concatenate(
                 BigIntegers.AsUnsignedByteArray(size, expected[0]), BigIntegers.AsUnsignedByteArray(size, expected[1]))));
         Assert.That(cipher.VerifyHash(hash, signature), Is.True);
+    }
+
+    [Test]
+    public void ImportRejectsInvalidKeyAndKeepsCurrentKey([Values("nistP256", "nistP521", "secp256k1")] string curveName)
+    {
+        using var source = new ECDsaCipher(curveName);
+        using var other = new ECDsaCipher(curveName);
+        using var cipher = new ECDsaCipher(curveName);
+        var (currentX, _) = cipher.ExportPublicKey();
+        byte[] d = source.ExportPrivateKey()!;
+        var (x, y) = source.ExportPublicKey();
+        byte[] offCurve = (byte[])y.Clone();
+        offCurve[^1] ^= 1;
+
+        Assert.Throws<CryptographicException>(() => cipher.ImportPublicKey(x, offCurve, curveName));
+        Assert.Throws<CryptographicException>(() => cipher.ImportKey(d, x, offCurve, curveName));
+        Assert.Throws<CryptographicException>(() => cipher.ImportKey(other.ExportPrivateKey()!, x, y, curveName));
+        Assert.Throws<CryptographicException>(() => cipher.ImportKey(new byte[d.Length], x, y, curveName));
+        Assert.Throws<CryptographicException>(() => cipher.ImportKey(ECDsaCipher.ResolveCurve(curveName).N, x, y, curveName));
+        Assert.That(cipher.ExportPublicKey().x, Is.EqualTo(currentX));
+        Assert.That(cipher.HasPrivateKey, Is.True);
+
+        cipher.ImportKey(d, x, y, curveName);
+        Assert.That(cipher.ExportPublicKey().x, Is.EqualTo(x));
     }
 }

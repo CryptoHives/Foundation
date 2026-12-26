@@ -38,6 +38,9 @@ public interface IECDsa : IDisposable
     /// <param name="publicKeyX">The public key X coordinate (big-endian).</param>
     /// <param name="publicKeyY">The public key Y coordinate (big-endian).</param>
     /// <param name="curveName">The curve name or OID.</param>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">
+    /// The curve is not supported, a value is out of range, or the keys do not belong together.
+    /// </exception>
     void ImportKey(byte[] privateKey, byte[] publicKeyX, byte[] publicKeyY, string curveName);
 
     /// <summary>
@@ -46,6 +49,9 @@ public interface IECDsa : IDisposable
     /// <param name="publicKeyX">The public key X coordinate (big-endian).</param>
     /// <param name="publicKeyY">The public key Y coordinate (big-endian).</param>
     /// <param name="curveName">The curve name or OID.</param>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">
+    /// The curve is not supported, or the public key is not a point on the curve.
+    /// </exception>
     void ImportPublicKey(byte[] publicKeyX, byte[] publicKeyY, string curveName);
 
     /// <summary>

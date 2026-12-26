@@ -563,5 +563,18 @@ public class ECDsaTests
 
         Buffer.BlockCopy(integerBytes, sourceOffset, destination, destinationOffset + fieldSize - length, length);
     }
+
+    [Test]
+    public void ImportRejectsPrivateKeyOfAnotherKey()
+    {
+        using var platform = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        ECParameters mixed = platform.ExportParameters(false);
+        mixed.D = other.ExportParameters(true).D;
+        using var managed = Managed.ECDsa.Create();
+
+        Assert.Throws<CryptographicException>(() => platform.ImportParameters(mixed));
+        Assert.Throws<CryptographicException>(() => managed.ImportParameters(mixed));
+    }
 }
 #endif

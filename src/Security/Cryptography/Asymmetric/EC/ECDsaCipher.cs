@@ -65,11 +65,7 @@ public sealed class ECDsaCipher : IECDsa
         if (publicKeyY is null) throw new ArgumentNullException(nameof(publicKeyY));
         if (curveName is null) throw new ArgumentNullException(nameof(curveName));
 
-        _curve = ResolveCurve(curveName);
-        ErasePrivateKey();
-        _privateKey = (byte[])privateKey.Clone();
-        _publicKeyX = (byte[])publicKeyX.Clone();
-        _publicKeyY = (byte[])publicKeyY.Clone();
+        Import(privateKey, publicKeyX, publicKeyY, curveName);
     }
 
     /// <inheritdoc />
@@ -79,10 +75,7 @@ public sealed class ECDsaCipher : IECDsa
         if (publicKeyY is null) throw new ArgumentNullException(nameof(publicKeyY));
         if (curveName is null) throw new ArgumentNullException(nameof(curveName));
 
-        _curve = ResolveCurve(curveName);
-        ErasePrivateKey();
-        _publicKeyX = (byte[])publicKeyX.Clone();
-        _publicKeyY = (byte[])publicKeyY.Clone();
+        Import(null, publicKeyX, publicKeyY, curveName);
     }
 
     /// <inheritdoc />
@@ -132,8 +125,8 @@ public sealed class ECDsaCipher : IECDsa
             hash,
             signature[..fs],
             signature[fs..],
-            PadLeft(_publicKeyX, fs),
-            PadLeft(_publicKeyY, fs),
+            _publicKeyX,
+            _publicKeyY,
             _curve);
     }
 
@@ -172,6 +165,15 @@ public sealed class ECDsaCipher : IECDsa
         _curve = curve;
     }
 
+    private void Import(byte[]? privateKey, byte[] publicKeyX, byte[] publicKeyY, string curveName)
+    {
+        // A key that is not valid must leave the current key in place.
+        WeierstrassCurve curve = ResolveCurve(curveName);
+        var (d, x, y) = ECMath.ImportKey(curve, privateKey, publicKeyX, publicKeyY);
+        ErasePrivateKey();
+        (_curve, _privateKey, _publicKeyX, _publicKeyY) = (curve, d, x, y);
+    }
+
     private void ErasePrivateKey()
     {
         if (_privateKey is not null) CryptographicOperations.ZeroMemory(_privateKey);
@@ -185,18 +187,6 @@ public sealed class ECDsaCipher : IECDsa
             <= 384 => HashAlgorithmName.SHA384,
             _ => HashAlgorithmName.SHA512
         };
-    }
-
-    private static byte[] PadLeft(byte[] data, int length)
-    {
-        if (data.Length >= length)
-        {
-            return data;
-        }
-
-        byte[] padded = new byte[length];
-        Buffer.BlockCopy(data, 0, padded, length - data.Length, data.Length);
-        return padded;
     }
 
     private static void PadCopyTo(byte[] src, Span<byte> dst)
