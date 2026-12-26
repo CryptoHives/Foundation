@@ -57,9 +57,9 @@ public class CertificateKeyTests
     private static IEnumerable<TestCaseData> SigningKeys()
     {
         yield return Case("RSA", CreateRsaKey, _rsaAlgorithms);
-        yield return Case("P-256", () => CreateEc("P-256"), _ecdsaAlgorithms);
-        yield return Case("P-384", () => CreateEc("P-384"), _ecdsaAlgorithms);
-        yield return Case("P-521", () => CreateEc("P-521"), _ecdsaAlgorithms);
+        yield return Case("P-256", () => CertificateKey.GenerateECDsa("P-256"), _ecdsaAlgorithms);
+        yield return Case("P-384", () => CertificateKey.GenerateECDsa("P-384"), _ecdsaAlgorithms);
+        yield return Case("P-521", () => CertificateKey.GenerateECDsa("P-521"), _ecdsaAlgorithms);
         yield return Case("Ed25519", () => CertificateKey.CreateEd25519(new byte[32]), [CertificateSignatureAlgorithm.Ed25519]);
         yield return Case("Ed448", () => CertificateKey.CreateEd448(new byte[57]), [CertificateSignatureAlgorithm.Ed448]);
         yield return Case("ML-DSA", () => CertificateKey.Create(_mlDsa), [CertificateSignatureAlgorithm.ForMLDsa(_mlDsa.Algorithm)]);
@@ -158,7 +158,7 @@ public class CertificateKeyTests
         }
     }
 
-#if NET462 || LIB_NETSTANDARD2_0
+#if NET462
     [Test]
     public void PlatformECDsaKeyCannotBeCopied()
     {
@@ -258,6 +258,26 @@ public class CertificateKeyTests
         signer.BlockUpdate(_data, 0, _data.Length);
 
         Assert.That(key.VerifyData(_data, signer.GenerateSignature(), CertificateSignatureAlgorithm.RsaPssSha256), Is.True);
+    }
+
+    [Test]
+    public void GeneratedECDsaKeyRoundTrips([Values("P-256", "nistP384", "1.3.132.0.35")] string curve)
+    {
+        using CertificateKey key = CertificateKey.GenerateECDsa(curve);
+        using CertificateKey other = CertificateKey.GenerateECDsa(curve);
+        using CertificateKey imported = CertificateKey.ImportPkcs8PrivateKey(key.ExportPkcs8PrivateKey());
+
+        Assert.That(imported.PublicKey, Is.EqualTo(key.PublicKey));
+        Assert.That(other.PublicKey, Is.Not.EqualTo(key.PublicKey));
+        Assert.That(key.PublicKey.VerifyData(_data, imported.SignData(_data), key.DefaultSignatureAlgorithm!), Is.True);
+    }
+
+    [Test]
+    public void UnsupportedCurvesAreNotGenerated()
+    {
+        Assert.Throws<ArgumentNullException>(() => CertificateKey.GenerateECDsa(null!));
+        Assert.Throws<ArgumentException>(() => CertificateKey.GenerateECDsa("secp256k1"));
+        Assert.Throws<ArgumentException>(() => CertificateKey.GenerateECDsa("unknown"));
     }
 
     [Test]
@@ -523,12 +543,6 @@ public class CertificateKeyTests
     {
         RSAParameters parameters = rsa.ExportParameters(false);
         return CertificatePublicKey.FromRsa(parameters.Modulus, parameters.Exponent);
-    }
-
-    private static CertificateKey CreateEc(string curve)
-    {
-        using var cipher = new ECDsaKey(curve);
-        return CertificateKey.CreateECDsa(curve, cipher.ExportPrivateKey());
     }
 
     private static byte[] Hash(HashAlgorithmName name, byte[] data)

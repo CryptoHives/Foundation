@@ -80,9 +80,8 @@ Paths are relative to `src/Security/`.
 | `Cryptography/KeyFormats/Spki.cs`, `Pkcs8.cs` | Write and read an algorithm OID **without** parameters; reading rejects parameters | Add support for parameters: RSA needs NULL, EC needs a curve OID. Keep the strict PQC behaviour |
 | `Cryptography/Dsa/MLDsa*`, `Dsa/SlhDsa/*`, `Kem/MLKem*` | Complete, with `ImportSubjectPublicKeyInfo`, `ExportSubjectPublicKeyInfo` and PKCS#8 | Use as they are. `SignData`/`VerifyData` with the default context is what certificates need |
 | `Cryptography/KeyFormats/PqcKeyOids.cs` | OIDs for all ML-DSA, SLH-DSA and ML-KEM parameter sets | Use, do not repeat |
-| `Cryptography/Asymmetric/EC/EcDsaCipher.cs` | Signatures are raw `r \|\| s`, each padded to the field size | X.509 needs DER `SEQUENCE { r, s }`; see `Certificates/Common/X509DerEncoding.cs` |
+| `Cryptography/Asymmetric/EC/ECDsaKey.cs` | Signatures are raw `r \|\| s`, each padded to the field size | X.509 needs DER `SEQUENCE { r, s }`; see `Certificates/Common/X509DerEncoding.cs` |
 | `Cryptography/Asymmetric/` signing | ECDSA, Ed25519 and Ed448 scalar multiplication depends on the nonce's bit length; RSA reduces modulo the secret primes with branches, and its blinding inverse is variable-time | **Fix first**, as in section 5, "Managed algorithms". New code must not sign with them before that. Verification is fine, as it has no secrets |
-| `Cryptography/Asymmetric/EC/EcDsaManaged.cs`, `EcDhManaged.cs` | `GenerateKey` calls the platform's `ECDsa.Create` and `ECDiffieHellman.Create`, except in the net462 version of `EcDhManaged`; `EcDsaManaged` hashes with the platform's `IncrementalHash` | Use the managed key generation that `EcDsaCipher` already has, and the managed hashes |
 | `Cryptography/Asymmetric/Rsa/RsaManaged.cs` | Documents a constructor that creates a key, but has no key generation | Generate on first use, as `RSA` does; see section 5 |
 | `Certificates/Common/KeyEncoding.cs` | A second implementation of SPKI, PKCS#8 and encrypted PKCS#8 | Do not use in new code. Remove it once nothing calls it |
 | `Certificates/X509/X509Name.cs` | Re-encodes names; splits on `,`; no `DC`, escaping or multi-valued RDN | Replace as in section 6 |
@@ -154,6 +153,7 @@ public abstract class CertificateKey : IDisposable
     public static CertificateKey Create(RSA key);
     [Obsolete] public static CertificateKey CreateLegacy(RSA key);      // from 1024 bits, SHA-1 possible
     public static CertificateKey Create(ECDsa key);
+    public static CertificateKey GenerateECDsa(string curveName);
     public static CertificateKey CreateECDsa(string curveName, ReadOnlySpan<byte> privateKey);
     public static CertificateKey Create(MLDsa key);
     public static CertificateKey Create(SlhDsa key);
@@ -269,13 +269,13 @@ Before managed private-key operations may be used, fix the following under `Cryp
 
 | Code | Problem | Fix |
 | --- | --- | --- |
-| `EcMath.ScalarMul`, `Ed25519.ScalarMulPoint`, `Ed448.ScalarMulPoint` | The number of iterations is the bit length of the scalar. For a nonce this can reveal the private key after many signatures | Always iterate over the bit length of the group order, or of the clamped scalar if that is longer |
+| `ECMath.ScalarMul`, `Ed25519.ScalarMulPoint`, `Ed448.ScalarMulPoint` | The number of iterations is the bit length of the scalar. For a nonce this can reveal the private key after many signatures | Always iterate over the bit length of the group order, or of the clamped scalar if that is longer |
 | `Ed25519` and `Ed448`: `ReduceWideMod`, `ComputeS` | Branches on the nonce hash and on intermediate values of the secret scalar | Fixed iteration count, `ConditionalCopy`, no early exit |
 | `RsaCore.ModReduce` | Branches while reducing modulo the secret primes | The same |
 | `MontgomeryContext.ModExp` | The number of iterations is the bit length of the exponent, also for `dp` and `dq` | Use the length of the prime for secret exponents |
 | `RsaCore.ModInverse` | Variable-time `BigInteger` inverse of the blinding factor | Invert the product with a second random value, then multiply that value out; or use a constant-time inverse |
 | `RsaCore.PrivateOp` | The CRT result is returned unchecked. A single calculation fault can reveal a prime | Check the result with the public exponent before returning it |
-| `EcDsaCore.Rfc6979K` | Keeps the low bits of the candidate where RFC 6979 §2.3.2 takes the leftmost ones, which differs for P-521; the hash is not reduced modulo n as in §2.3.4 | Follow the RFC |
+| `ECDsaCore.Rfc6979K` | Keeps the low bits of the candidate where RFC 6979 §2.3.2 takes the leftmost ones, which differs for P-521; the hash is not reduced modulo n as in §2.3.4 | Follow the RFC |
 | All private-key operations | Nonces, scalars, CRT values and blinding factors stay in memory; keys are erased with `Array.Clear` | `CryptographicOperations.ZeroMemory` in a `finally` |
 
 Review every other branch and table index that depends on a secret, in the X25519 and X448 code as well,
@@ -291,7 +291,7 @@ are the temporary values within `MontgomeryContext`, which take their buffers fr
 | Key | Private operation | Default signature | Also allowed |
 | --- | --- | --- | --- |
 | RSA | Managed `RsaCipher` | PKCS#1 v1.5 with SHA-256 | PKCS#1 with SHA-384/512, PSS with SHA-256/384/512 |
-| EC P-256, P-384, P-521 | Managed `EcDsaCipher`, nonce from RFC 6979 | SHA-256, SHA-384, SHA-512 by curve size | Any of the three |
+| EC P-256, P-384, P-521 | Managed `ECDsaCore`, nonce from RFC 6979 | SHA-256, SHA-384, SHA-512 by curve size | Any of the three |
 | Ed25519, Ed448 | Managed | Itself | Nothing |
 | ML-DSA | Managed `MLDsa.SignData`, empty context | Itself | Nothing |
 | SLH-DSA | Managed `SlhDsa.SignData`, empty context | Itself | Nothing |
@@ -308,8 +308,8 @@ are the temporary values within `MontgomeryContext`, which take their buffers fr
 - Managed ECDSA returns `r || s`; convert it to DER. The ML-DSA and SLH-DSA signature is the raw
   signature as the BIT STRING content.
 - `ECDsa.ExportParameters` does not exist on net462. There `Create(ECDsa)` throws
-  `PlatformNotSupportedException` and `CreateECDsa` is used, which takes the private key as bytes and
-  computes the public key. Both exist on all targets.
+  `PlatformNotSupportedException`. `GenerateECDsa` makes a new key and `CreateECDsa` takes the private key as
+  bytes and computes the public key. Both exist on all targets.
 - PSS works on every target, including .NET Framework, as it does not depend on the platform.
 - A key is checked when it is created: the private key is in range and the public key belongs to it.
 
@@ -405,7 +405,7 @@ them without parameters, as §2.1 prefers and the platform does.
 
 ### Verification
 
-`CertificatePublicKey` rejects an EC point that is not on its curve; `EcDsaCore.Verify` does not check it.
+`CertificatePublicKey` rejects an EC point that is not on its curve; `ECDsaCore.Verify` does not check it.
 
 `VerifyData` returns false for a wrong signature, a malformed signature, or an algorithm that does
 not fit the key. It throws only for misuse by the caller (`null`, or `CanVerify` is false). A
@@ -1388,8 +1388,8 @@ Before the merge:
 - [x] **Sign-off:** a remediation commit adds the `Signed-off-by` that seven commits lacked.
 - [ ] **CI:** GitHub Actions does not run the Certificates tests, only Azure on .NET 8. Add them to `buildandtest.yml`, then
       look at the code coverage again.
-- [x] **netstandard:** `EcDhManaged` is not part of netstandard2.0, which has no `ECDiffieHellman`; `EcDhCipher` covers key
-      agreement there. The tests build and run against the netstandard libraries.
+- [x] **netstandard:** `ECDiffieHellman` is not part of netstandard2.0, which lacks the base class. The tests build and run
+      against the netstandard libraries.
 - [ ] **Test runs:** the full suites on Linux and macOS with the current code, and the full Cryptography suite on .NET 10.
 - [ ] **Documentation:** a README and docs pages for the Certificates package, with an example that downloads CRLs. Update the
       lists of known gaps and planned work in the PR description.

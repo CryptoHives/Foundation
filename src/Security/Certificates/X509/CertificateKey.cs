@@ -131,12 +131,24 @@ public abstract class CertificateKey : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is <c>null</c>.</exception>
     /// <exception cref="ArgumentException">The curve is not P-256, P-384 or P-521.</exception>
     /// <exception cref="CryptographicException">The private key cannot be exported, or is not valid.</exception>
-    /// <exception cref="PlatformNotSupportedException">The target framework cannot export the parameters. Use
-    /// <see cref="CreateECDsa"/>.</exception>
+    /// <exception cref="PlatformNotSupportedException">.NET Framework 4.6.2 cannot export the parameters. Use
+    /// <see cref="GenerateECDsa"/> or <see cref="CreateECDsa"/>.</exception>
     public static CertificateKey Create(ECDsa key)
     {
         if (key is null) throw new ArgumentNullException(nameof(key));
         return ECDsaCertificateKey.Import(key);
+    }
+
+    /// <summary>
+    /// Generates an ECDSA key.
+    /// </summary>
+    /// <param name="curveName">The name or OID of P-256, P-384 or P-521.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="curveName"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">The curve is not supported.</exception>
+    public static CertificateKey GenerateECDsa(string curveName)
+    {
+        if (curveName is null) throw new ArgumentNullException(nameof(curveName));
+        return ECDsaCertificateKey.Generate(curveName);
     }
 
     /// <summary>

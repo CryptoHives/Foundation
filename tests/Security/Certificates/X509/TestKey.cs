@@ -50,7 +50,7 @@ internal sealed class TestKey : IDisposable
                 Key = CertificateKey.Create(slhDsa);
                 break;
             default:
-                using (var cipher = new ECDsaKey(name)) Key = CertificateKey.CreateECDsa(name, cipher.ExportPrivateKey());
+                Key = CertificateKey.GenerateECDsa(name);
                 break;
         }
     }

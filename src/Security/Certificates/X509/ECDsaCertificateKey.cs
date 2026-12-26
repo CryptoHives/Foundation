@@ -31,12 +31,23 @@ internal sealed class ECDsaCertificateKey : CertificateKey
     private protected override bool ChecksSignatures => true;
 
     /// <summary>
+    /// Generates a key.
+    /// </summary>
+    /// <param name="curveName">The curve name or OID.</param>
+    public static ECDsaCertificateKey Generate(string curveName)
+    {
+        WeierstrassCurve curve = ResolveCurve(curveName, nameof(curveName));
+        (byte[] d, byte[] x, byte[] y) = ECMath.GenerateKeyPair(curve);
+        return new ECDsaCertificateKey(CertificatePublicKey.FromPoint(curve, x, y), d);
+    }
+
+    /// <summary>
     /// Copies and checks the parameters of an ECDSA key.
     /// </summary>
     /// <param name="key">The platform key.</param>
     public static ECDsaCertificateKey Import(ECDsa key)
     {
-#if NET472_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET
+#if !NET462
         ECParameters source;
         try
         {
@@ -68,7 +79,7 @@ internal sealed class ECDsaCertificateKey : CertificateKey
         }
 #else
         throw new PlatformNotSupportedException(
-            $"This target framework cannot export the parameters of an ECDsa key. Use {nameof(CreateECDsa)}.");
+            $"This target framework cannot export the parameters of an ECDsa key. Use {nameof(GenerateECDsa)} or {nameof(CreateECDsa)}.");
 #endif
     }
 
