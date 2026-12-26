@@ -1,6 +1,6 @@
 # Digital Signature Algorithms Reference
 
-This page provides detailed documentation for the digital signature algorithms implemented in the CryptoHives.Foundation.Security.Cryptography package.
+This page describes the post-quantum signature algorithms of the CryptoHives.Foundation.Security.Cryptography package, ML-DSA and SLH-DSA. For RSA, ECDSA, Ed25519 and Ed448 see [Asymmetric Algorithms](asymmetric-algorithms.md).
 
 ## Namespace
 
@@ -227,7 +227,7 @@ PKCS#8, SubjectPublicKeyInfo and PEM import/export are implemented; see [Key Imp
 
 Same three-way playbook as ML-KEM/ML-DSA (see [SLH-DSA Test Vectors](specs/SLH-DSA-vectors.md)): NIST ACVP known-answer tests (keyGen for all 12 sets — byte-exact keys through the full hypertree; byte-exact deterministic and hedged signatures; sigVer including modified R/SIGFORS/SIGHT/message and wrong-length rejections), BouncyCastle interop in both directions, and .NET 10 `SlhDsa` cross-checks where the OS supports it.
 
-Unlike ML-KEM and ML-DSA, the embedded vector file is a **stratified selection** rather than everything runnable: SLH-DSA signatures are 7,856–49,856 bytes each, so the full set is 11.8 MB gzipped. The committed 180 cases still cover every parameter set, and a weekly CI job downloads and runs the complete 456-case set. See [SLH-DSA Test Vectors](specs/SLH-DSA-vectors.md) for the rule and for how to run the full set locally.
+By default the tests run a sample of the vectors, because SLH-DSA signs slowly. The sample covers every parameter set of the `f` variants, both signing modes and every failure reason. A weekly CI job runs all vectors. See [SLH-DSA Test Vectors](specs/SLH-DSA-vectors.md) for the rule and for how to run all of them locally.
 
 ---
 
@@ -271,161 +271,17 @@ ML-DSA-65/87. The API shape mirrors .NET 10's `SignPreHash`/`VerifyPreHash` memb
 
 ## Key Import and Export
 
-`MLDsa` and `SlhDsa` — and [`MLKem`](kem-algorithms.md) — carry the key format block the in-box
-types define, on every target framework down to .NET Framework 4.6.2. Twenty-seven members: the
-in-box signatures, minus the ones that would have moved a secret through a `string`, plus the
-`Span<char>` PEM exports `AsymmetricAlgorithm` has and the in-box PQC types do not — see
-[Erasable Memory](erasable-memory.md).
+`MLDsa` and `SlhDsa` import and export PKCS#8, SubjectPublicKeyInfo and PEM on every target framework, also with a password:
 
 ```csharp
 using var signer = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
 
-// PKCS#8 and SubjectPublicKeyInfo, plus the PEM form of the public half.
 byte[] pkcs8 = signer.ExportPkcs8PrivateKey();
-byte[] spki  = signer.ExportSubjectPublicKeyInfo();
-string pem   = signer.ExportSubjectPublicKeyInfoPem();
-
-// Password-protected, PBES2 with PBKDF2-HMAC-SHA256 and AES-256-CBC.
-var pbe = new PbeOptions(PbeEncryptionAlgorithm.Aes256Cbc, Pbkdf2Prf.HmacSha256, 600_000);
-
-// Characters are text: the scheme encodes them before the key derivation function sees
-// them - UTF-8 here, big-endian UTF-16 for the legacy PKCS#12 schemes. This is what a
-// password a human typed should use. Hold it in storage you own so you can clear it.
-char[] typed = ReadPassword();
-
-try
-{
-    string encrypted = signer.ExportEncryptedPkcs8PrivateKeyPem(typed, pbe);
-    using var restored = MLDsa.ImportFromEncryptedPem(encrypted.AsSpan(), typed);
-}
-finally
-{
-    CryptographicOperations.ZeroMemory(typed);
-}
-
-// Bytes are not text: they are the key derivation input, verbatim, with no encoding step.
-// Reach for this only to reproduce a derivation this library would not otherwise produce.
-// A UTF-8 literal is the one spelling of a fixed password that never creates a String -
-// though it is compiled into the assembly, so it is no more erasable than a literal was.
-ReadOnlySpan<byte> exactBytes = "correct horse"u8;
-byte[] alsoEncrypted = signer.ExportEncryptedPkcs8PrivateKey(exactBytes, pbe);
+byte[] spki = signer.ExportSubjectPublicKeyInfo();
+string pem = signer.ExportSubjectPublicKeyInfoPem();
 ```
 
-Under PBES2 the character encoding *is* UTF-8, so the two agree for any text — they part company only
-on a legacy PKCS#12 file, where characters become big-endian UTF-16, or on byte inputs that are not
-valid UTF-8. See
-[Erasable Memory](erasable-memory.md#characters-and-bytes-carry-different-things).
-
-### The private key is written as a seed when there is one
-
-ML-KEM and ML-DSA private keys are an ASN.1 `CHOICE` of a seed, an expanded key, or both. A key
-that still holds its seed — one that was generated, or imported from a seed — exports the **seed**
-arm; a key imported from expanded bytes exports the **expanded** arm. This matches .NET 10 byte
-for byte, and it means a seed survives a PKCS#8 round trip rather than being silently traded for
-2.5–4.9 KB of expanded key:
-
-```csharp
-using var generated = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
-using var restored  = MLDsa.ImportPkcs8PrivateKey(generated.ExportPkcs8PrivateKey());
-
-// 34 bytes of privateKey, and the seed is still there.
-byte[] seed = restored.ExportMLDsaPrivateSeed();
-```
-
-SLH-DSA has no seed and no `CHOICE`: FIPS 205 private keys are the raw 4n bytes
-SK.seed ‖ SK.prf ‖ PK.seed ‖ PK.root, and the PKCS#8 `privateKey` OCTET STRING carries them
-directly.
-
-### Password-based encryption
-
-Exports always use **PBES2** (PBKDF2 + AES-128/192/256-CBC), which is what .NET 10 writes.
-Imports additionally accept the legacy **PKCS#12** schemes, because that is what older OpenSSL and
-Windows tooling emitted and a reader that rejects them cannot open real files. Those need TripleDES
-or RC2, which are implemented internally and for decryption only, so such files open on every
-platform. They are readable but not selectable: `PbeEncryptionAlgorithm` does not offer them.
-
-Files that need more than 10,000,000 iterations in total are rejected, and an export with such a count
-fails. Every derived block counts: AES-192 and AES-256 with HMAC-SHA-1 need two.
-
-A wrong password, damaged content and a key of another type all give the same error, because an error
-that tells them apart would help to decrypt the file without the password.
-
-Passwords are taken as characters or as raw bytes, and the two are not interchangeable: a character
-password is UTF-8 encoded for PBES2 and big-endian UTF-16 for the PKCS#12 schemes, while a byte
-password is fed to the key derivation function exactly as given.
-
-### Erasable memory only
-
-No member here takes a password, or returns a plaintext private key, as a `string`. A `string`
-cannot be overwritten, so a secret placed in one survives on the heap until the collector reuses the
-memory. Passwords are `ReadOnlySpan<char>` or `ReadOnlySpan<byte>`, and the plaintext-PEM export
-writes into a buffer you own:
-
-```csharp
-int size = key.GetPkcs8PrivateKeyPemSize();
-char[] pem = ArrayPool<char>.Shared.Rent(size);
-
-try
-{
-    key.TryExportPkcs8PrivateKeyPem(pem, out int charsWritten);
-    // ... use pem.AsSpan(0, charsWritten) ...
-}
-finally
-{
-    CryptographicOperations.ZeroMemory(pem.AsSpan(0, size));
-    ArrayPool<char>.Shared.Return(pem);
-}
-```
-
-**Use `CryptographicOperations.ZeroMemory` rather than `Array.Clear` or `Span<T>.Clear()`.**
-Clearing a buffer you are about to discard is a dead store - nothing reads the zeros back - so a
-compiler or JIT is free to delete the write and leave the secret in memory. `ZeroMemory` is marked
-`NoInlining | NoOptimization`, which removes that liberty. This library exposes its own because the
-in-box type does not exist below .NET Standard 2.1 and, on every version that has it, still takes
-only a `Span<byte>`: there is no character overload in the box on any .NET version.
-
-If a file imports both `CryptoHives.Foundation.Security.Cryptography` and
-`System.Security.Cryptography`, the two type names collide (`CS0104`) - alias one side, e.g.
-`using Bcl = System.Security.Cryptography;`.
-
-`string` survives on exactly two members, whose content is public by construction:
-`ExportSubjectPublicKeyInfoPem` (a public key) and `ExportEncryptedPkcs8PrivateKeyPem` (ciphertext).
-
-This is closer to the in-box shape than it may look. `AsymmetricAlgorithm` — the base `RSA`, `ECDsa`
-and `DSA` inherit — has never had a `string` password overload either, and has always offered the
-`Span<char>` PEM exports. It is the newer in-box `MLDsa`/`MLKem`/`SlhDsa` that departed from that,
-because they are standalone classes whose key-format block was written fresh rather than inherited.
-[Erasable Memory](erasable-memory.md) has the comparison, the reasoning, and how to port each of the
-twenty-one members this replaces.
-
-### `PbeOptions`: the one deliberate divergence
-
-The six encrypted-export members take a `PbeOptions` where the in-box types take a `PbeParameters`.
-It is the only place the key-format surface differs, and it is a considered trade rather than an
-omission:
-
-- **`PbeParameters` arrived in .NET Standard 2.1**, and this library targets .NET Framework 4.6.2
-  upward. Supplying the type ourselves would mean defining it in the `System.Security.Cryptography`
-  namespace, which collides — a hard `CS0433` — with any consumer that also references a package
-  defining it. This package declares nothing outside its own namespace.
-- **`PbeParameters` names its pseudorandom function with `HashAlgorithmName`**, a strongly-typed
-  string that accepts anything. PBES2 does not: it records the function as an OID, and RFC 8018
-  assigns those to a fixed handful. `Pbkdf2Prf` is an enum of exactly the ones that can be written,
-  so an unencodable choice fails to compile instead of throwing at export.
-
-Porting therefore needs an edit at those call sites and nowhere else — every import path, and the
-plain PKCS#8, SubjectPublicKeyInfo and PEM members, keep their in-box signatures:
-
-```csharp
-// System.Security.Cryptography
-var pbe = new PbeParameters(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, 600_000);
-
-// CryptoHives.Foundation.Security.Cryptography
-var pbe = new PbeOptions(PbeEncryptionAlgorithm.Aes256Cbc, Pbkdf2Prf.HmacSha256, 600_000);
-```
-
-Reading is not restricted to that set. A key written elsewhere with, say, HMAC-SHA-224 still opens:
-the import path maps whatever OID the file carries.
+An ML-DSA key that was generated or imported from a seed is exported as a seed, as .NET 10 does. See [Key Formats](key-formats.md) for passwords, PEM of private keys, all members and the differences from .NET.
 
 ---
 
@@ -465,8 +321,7 @@ The implementation is validated on every target framework by three independent m
 | External-μ signing (`SignMu`/`VerifyMu`) | 🔲 Planned | ✅ |
 | PKCS#8 / SPKI / PEM | ✅ | ✅ |
 
-The one deferred row is held back deliberately: external-μ signing lands on its own, after the
-key formats that the whole post-quantum set needed first.
+External-μ signing is the only member of the in-box type that is missing, apart from the [key formats](key-formats.md#differences-from-net) that would put secrets in a `string`.
 
 ---
 
@@ -478,13 +333,15 @@ key formats that the whole post-quantum set needed first.
 | SLH-DSA, all 12 parameter sets (pure) | FIPS 205 | ✅ Implemented |
 | HashML-DSA / HashSLH-DSA (pre-hash variants) | FIPS 204 §5.4 / FIPS 205 §10.2 | ✅ Implemented |
 | External-μ signing (`SignMu`/`VerifyMu`) | FIPS 204 §6.2 | 🔲 Planned |
-| [Ed25519, Ed448](asymmetric-algorithms.md#ed25519-and-ed448) | RFC 8032 | ✅ Implemented |
+| [Ed25519, Ed448](eddsa.md) | RFC 8032 | ✅ Implemented |
 | PKCS#8 / SPKI / PEM key formats | RFC 5958 / RFC 5280 / RFC 7468 | ✅ Implemented |
 
 ---
 
 ## See Also
 
+- [Key Formats](key-formats.md)
+- [Asymmetric Algorithms](asymmetric-algorithms.md) — RSA, ECDSA, Ed25519 and Ed448
 - [KEM Algorithms](kem-algorithms.md) — ML-KEM, the key-establishment half of the PQC pair
 - [Hash Algorithms](hash-algorithms.md) — the SHA-2 and SHAKE cores underlying ML-DSA and SLH-DSA
 - [FIPS 204 Reference](specs/NIST-FIPS-204.md) / [FIPS 205 Reference](specs/NIST-FIPS-205.md)

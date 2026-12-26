@@ -12,13 +12,33 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
 ## Overview
 
-| Type | Operations | Standard | Not available in |
-|------|------------|----------|------------------|
-| [`RSA`](#rsa) | Signatures, encryption | RFC 8017 | — |
-| [`ECDsa`](#ecdsa) | Signatures | FIPS 186-5, RFC 6979 | net462 |
-| [`ECDiffieHellman`](#ecdh) | Key agreement | NIST SP 800-56A | net462, netstandard2.0 |
-| [`Ed25519`, `Ed448`](#ed25519-and-ed448) | Signatures | RFC 8032 | — |
-| [`X25519DiffieHellman`, `X448DiffieHellman`](#x25519-and-x448) | Key agreement | RFC 7748 | — |
+| Type | Operations | Standard | Not available in | Guide |
+|------|------------|----------|------------------|-------|
+| `RSA` | Signatures, encryption | RFC 8017 | — | [RSA](rsa.md) |
+| `ECDsa` | Signatures | FIPS 186-5, RFC 6979 | net462 | [ECDSA and ECDH](ecdsa-ecdh.md) |
+| `ECDiffieHellman` | Key agreement | NIST SP 800-56A | net462, netstandard2.0 | [ECDSA and ECDH](ecdsa-ecdh.md) |
+| `Ed25519`, `Ed448` | Signatures | RFC 8032 | — | [Ed25519 and Ed448](eddsa.md) |
+| `X25519DiffieHellman`, `X448DiffieHellman` | Key agreement | RFC 7748 | — | [X25519 and X448](x25519-x448.md) |
+
+### Which One to Use
+
+| Use case | Recommended | Alternative |
+|----------|-------------|-------------|
+| Signatures in a new protocol | Ed25519 | ECDSA with P-256 |
+| Signatures in X.509, TLS or JOSE | ECDSA with P-256 or P-384 | RSA with PSS, at least 2048 bits |
+| Key agreement in a new protocol | X25519 with a KDF | ECDH with P-256 and a KDF |
+| Encryption of a symmetric key for a recipient | [ML-KEM](kem-algorithms.md) | RSA with OAEP |
+| Protection from quantum computers | [ML-KEM](kem-algorithms.md), [ML-DSA](signature-algorithms.md) | — |
+| Bitcoin, Ethereum | ECDSA with `secp256k1` | — |
+
+### What Is Not Supported
+
+- DSA, ElGamal and finite-field Diffie-Hellman
+- Curves other than the seven of `ECDsa` and `ECDiffieHellman`, and curves with explicit parameters
+- RSA with SHA-3
+- Ed25519ctx, Ed25519ph and Ed448ph
+- HPKE (RFC 9180) and hybrid schemes such as X-Wing
+- X.509 certificates; the in-box `CertificateRequest` accepts `RSA` and `ECDsa`
 
 A quantum computer that is large enough breaks all of these algorithms. For new protocols, combine or replace them with [ML-KEM](kem-algorithms.md) and [ML-DSA](signature-algorithms.md).
 
@@ -70,158 +90,75 @@ using CryptographicException = System.Security.Cryptography.CryptographicExcepti
 | Curves with explicit parameters | Depends on the platform | Not supported |
 | `ECDsa` nonces | Random | Deterministic (RFC 6979) |
 | `ECDiffieHellman.DeriveKeyTls` | Supported | Not supported |
+| `ECDiffieHellman.PublicKey.ToByteArray` | Supported | Not supported; use `ExportParameters` |
 
 ---
 
 ## RSA
 
-| Operation | Padding | Hash algorithms |
-|-----------|---------|-----------------|
-| `SignData`, `SignHash`, `VerifyData`, `VerifyHash` | `RSASignaturePadding.Pss`, `RSASignaturePadding.Pkcs1` | SHA-1, SHA-256, SHA-384, SHA-512 |
-| `Encrypt`, `Decrypt` | `RSAEncryptionPadding.OaepSHA1`, `OaepSHA256`, `OaepSHA384`, `OaepSHA512` | As named |
-| `Encrypt`, `Decrypt` | `RSAEncryptionPadding.Pkcs1` | — |
-
 ```csharp
 using RSA rsa = RSA.Create(3072);
-
 byte[] signature = rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
 bool valid = rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
-
-byte[] ciphertext = rsa.Encrypt(contentKey, RSAEncryptionPadding.OaepSHA256);
-byte[] decrypted = rsa.Decrypt(ciphertext, RSAEncryptionPadding.OaepSHA256);
 ```
 
-To verify with the public key of another party:
-
-```csharp
-using RSA publicKey = RSA.Create(new RSAParameters { Modulus = modulus, Exponent = exponent });
-bool valid = publicKey.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
-```
-
-- **Key generation:** a new key pair comes from the platform, on first use. All other operations are managed code.
-- **Key sizes:** new keys have 1024 to 16384 bits, in steps of 64. macOS cannot generate more than 8192 bits, which throws `CryptographicException` on first use. Imported keys can have any size up to 16384 bits. Use at least 2048 bits; smaller keys are there for old systems.
-- **PSS:** the salt has the length of the hash, as with the in-box type.
-- **Encryption:** use OAEP. PKCS#1 v1.5 is there for older protocols. Whoever learns that the padding was invalid can decrypt messages with many attempts, so do not reveal the exception to the sender.
+PSS and PKCS#1 v1.5 signatures, OAEP and PKCS#1 v1.5 encryption, key sizes and certificates: see [RSA](rsa.md).
 
 ---
 
 ## Elliptic Curves
 
-`ECDsa` and `ECDiffieHellman` support these curves, as members of `ECCurve.NamedCurves` or by OID with `ECCurve.CreateFromValue`:
-
-| Curve | Standard | OID |
-|-------|----------|-----|
-| `nistP256` | NIST SP 800-186 | 1.2.840.10045.3.1.7 |
-| `nistP384` | NIST SP 800-186 | 1.3.132.0.34 |
-| `nistP521` | NIST SP 800-186 | 1.3.132.0.35 |
-| `brainpoolP256r1` | RFC 5639 | 1.3.36.3.3.2.8.1.1.7 |
-| `brainpoolP384r1` | RFC 5639 | 1.3.36.3.3.2.8.1.1.11 |
-| `brainpoolP512r1` | RFC 5639 | 1.3.36.3.3.2.8.1.1.13 |
-| `secp256k1` | SEC 2 | 1.3.132.0.10 |
-
-The in-box `ECCurve.NamedCurves` has no `secp256k1`.
-
-Both types generate a key in managed code on first use, unless a key was imported before. An import throws `CryptographicException` if the public key is not on the curve, if the private key is out of range, or if the two do not belong together.
+`ECDsa` and `ECDiffieHellman` support P-256, P-384, P-521, brainpoolP256r1, brainpoolP384r1, brainpoolP512r1 and secp256k1. See [ECDSA and ECDH](ecdsa-ecdh.md) for the OIDs, key import and signature formats.
 
 ### ECDSA
 
 ```csharp
 using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-
 byte[] signature = ecdsa.SignData(data, HashAlgorithmName.SHA256);
 bool valid = ecdsa.VerifyData(data, signature, HashAlgorithmName.SHA256);
-```
-
-A signature is `r || s` with values of fixed size (IEEE P1363), as with the in-box type. On .NET 8 and later, `DSASignatureFormat.Rfc3279DerSequence` selects the DER format that X.509 and TLS use:
-
-```csharp
-byte[] der = ecdsa.SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
-```
-
-To verify with the public key of another party:
-
-```csharp
-using ECDsa publicKey = ECDsa.Create(new ECParameters {
-    Curve = ECCurve.NamedCurves.nistP256,
-    Q = new ECPoint { X = x, Y = y }
-});
-bool valid = publicKey.VerifyData(data, signature, HashAlgorithmName.SHA256);
 ```
 
 ### ECDH
 
 ```csharp
-using ECDiffieHellman alice = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-using ECDiffieHellman bob = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-
-byte[] aliceKey = alice.DeriveKeyFromHash(bob.PublicKey, HashAlgorithmName.SHA256);
-byte[] bobKey = bob.DeriveKeyFromHash(alice.PublicKey, HashAlgorithmName.SHA256);
-// aliceKey and bobKey are identical
+using ECDiffieHellman ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+byte[] key = ecdh.DeriveKeyFromHash(otherPartyPublicKey, HashAlgorithmName.SHA256);
 ```
-
-| Method | Result |
-|--------|--------|
-| `DeriveKeyMaterial` | The SHA-256 hash of the shared secret |
-| `DeriveKeyFromHash` | A hash of the shared secret, with optional data before and after it |
-| `DeriveKeyFromHmac` | An HMAC of the shared secret |
-| `DeriveRawSecretAgreement` | The shared secret, which is the X coordinate of the shared point |
-
-The raw shared secret is not a key. Use it only as input of a KDF such as [HKDF](kdf-algorithms.md#hkdf-hmac-based-extract-and-expand-kdf). `DeriveRawSecretAgreement` is available on every target framework that has `ECDiffieHellman`, and also accepts the public key as `ECParameters`.
 
 ---
 
 ## Ed25519 and Ed448
 
-.NET has no Ed25519 yet. The members of `Ed25519` have the names that are [planned for .NET](https://github.com/dotnet/runtime/issues/63174), and `Ed448` has the same members with an optional context. Both work on every target framework and are sealed classes without a base class.
-
-| Type | Private and public key | Signature | Key formats |
-|------|------------------------|-----------|-------------|
-| `Ed25519` | 32 bytes | 64 bytes | RFC 8410 |
-| `Ed448` | 57 bytes | 114 bytes | RFC 8410 |
-
 ```csharp
 using var key = Ed25519.GenerateKey();
 byte[] signature = key.SignData(data);
-
-using var publicKey = Ed25519.ImportPublicKey(key.ExportPublicKey());
-bool valid = publicKey.VerifyData(data, signature);
+bool valid = key.VerifyData(data, signature);
 ```
 
-With Ed448, a context of up to 255 bytes separates the signatures of different uses. The verifier needs the same context:
-
-```csharp
-using var key = Ed448.GenerateKey();
-byte[] signature = key.SignData(data, context);
-bool valid = key.VerifyData(data, signature, context);
-```
-
-- The data is not hashed before the call. `SignData` reads it twice, so it must be in memory as a whole.
-- The variants Ed25519ctx, Ed25519ph and Ed448ph are not supported.
-- The import of a public key throws `CryptographicException` if the encoding is not valid. A public key of small order is accepted, as RFC 8032 permits.
-- Verification uses the equation without the cofactor.
-- The members for PKCS#8, SubjectPublicKeyInfo and PEM are those of the post-quantum types. See [Key Import and Export](signature-algorithms.md#key-import-and-export).
+.NET has no such type yet. See [Ed25519 and Ed448](eddsa.md) for contexts, raw keys and what verification accepts.
 
 ---
 
 ## X25519 and X448
 
-`X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both work on every target framework and are sealed classes without a base class.
-
-| Type | Keys and shared secret | Key formats |
-|------|------------------------|-------------|
-| `X25519DiffieHellman` | 32 bytes | RFC 8410 |
-| `X448DiffieHellman` | 56 bytes | RFC 8410 |
-
 ```csharp
 using var key = X25519DiffieHellman.GenerateKey();
 byte[] publicKey = key.ExportPublicKey();   // send this to the other party
-
 byte[] secret = key.DeriveRawSecretAgreement(otherPartyPublicKey);
 ```
 
-- Use the shared secret only as input of a KDF, and erase it with `CryptographicOperations.ZeroMemory`.
-- A public key that leads to an all-zero secret throws `CryptographicException`.
-- The members for PKCS#8, SubjectPublicKeyInfo and PEM are those of the post-quantum types. See [Key Import and Export](signature-algorithms.md#key-import-and-export).
+The secret is the input of a KDF, not a key. See [X25519 and X448](x25519-x448.md) for a complete example.
+
+---
+
+## Key Formats
+
+| Types | PKCS#8, SubjectPublicKeyInfo and PEM |
+|-------|--------------------------------------|
+| `Ed25519`, `Ed448`, `X25519DiffieHellman`, `X448DiffieHellman` | On every target framework; see [Key Formats](key-formats.md) |
+| `RSA`, `ECDsa`, `ECDiffieHellman` | Inherited from the in-box classes, on .NET 8 and later |
+
+On the other target frameworks, `RSA`, `ECDsa` and `ECDiffieHellman` keys are imported and exported with `ImportParameters` and `ExportParameters`.
 
 ---
 
@@ -236,6 +173,8 @@ byte[] secret = key.DeriveRawSecretAgreement(otherPartyPublicKey);
 
 ## Validation
 
+See [Test Vectors](specs/Asymmetric-vectors.md) for the coverage.
+
 | Algorithm | Test vectors | Compared with |
 |-----------|--------------|---------------|
 | RSA | NIST CAVP | The platform, BouncyCastle |
@@ -248,6 +187,8 @@ byte[] secret = key.DeriveRawSecretAgreement(otherPartyPublicKey);
 
 ## See Also
 
+- [RSA](rsa.md), [ECDSA and ECDH](ecdsa-ecdh.md), [Ed25519 and Ed448](eddsa.md), [X25519 and X448](x25519-x448.md)
+- [Key Formats](key-formats.md)
 - [KDF Algorithms](kdf-algorithms.md) — derive keys from a shared secret
 - [KEM Algorithms](kem-algorithms.md) — ML-KEM, post-quantum key establishment
 - [Signature Algorithms](signature-algorithms.md) — ML-DSA and SLH-DSA, post-quantum signatures

@@ -129,8 +129,9 @@ Keys imported from an expanded decapsulation key (`ImportDecapsulationKey`) hold
 | `ExportEncryptedPkcs8PrivateKey` | Export password-protected, PBES2 |
 | `Dispose()` | Zeroize the private seed and decapsulation key |
 
-This is the complete `System.Security.Cryptography.MLKem` surface apart from the key-format
-members listed under [KEM Roadmap](#kem-roadmap). `MLKemAlgorithm` likewise matches the in-box
+This is the complete `System.Security.Cryptography.MLKem` surface, apart from some
+[key formats](key-formats.md#differences-from-net) that would put secrets in a `string`.
+`MLKemAlgorithm` likewise matches the in-box
 type, including `IEquatable<MLKemAlgorithm>`, `==` and `!=`.
 
 ### Low-Level API (`IKem`)
@@ -163,14 +164,13 @@ Deterministic overloads (`GenerateKeyPair(seed, …)`, `Encapsulate(ek, seed, �
 
 ## Key Import and Export
 
-PKCS#8, SubjectPublicKeyInfo and PEM work exactly as they do for the signature algorithms, sharing
-one implementation. A generated key exports the **seed** arm of the ML-KEM private key `CHOICE`, so
+PKCS#8, SubjectPublicKeyInfo and PEM work as for the signature algorithms. A generated key exports the
+**seed** arm of the ML-KEM private key `CHOICE`, so
 a 64-byte seed survives a PKCS#8 round trip rather than becoming a 1.6–3.2 KB decapsulation key; a
 key imported from a decapsulation key exports the expanded arm. Both match .NET 10 byte for byte.
 
-See [Key Import and Export](signature-algorithms.md#key-import-and-export) for the private-key
-`CHOICE`, the password-based encryption rules, and why the encrypted-export members take a
-`PbeOptions` rather than the in-box `PbeParameters`.
+See [Key Formats](key-formats.md) for passwords, PEM of private keys, and why the encrypted-export
+members take a `PbeOptions` rather than the in-box `PbeParameters`.
 
 No member takes a password, or returns a plaintext private key, as a `string` — a `string` cannot be
 overwritten once created. Passwords are `ReadOnlySpan<char>` or `ReadOnlySpan<byte>`, and the
@@ -250,6 +250,8 @@ The implementation is validated on every target framework by three independent m
 
 ## See Also
 
+- [Key Formats](key-formats.md)
+- [X25519 and X448](x25519-x448.md) — classical key agreement
 - [KDF Algorithms](kdf-algorithms.md) — derive symmetric keys from the shared secret
 - [Cipher Algorithms](cipher-algorithms.md) — AEAD ciphers that consume derived keys
 - [FIPS 203 Reference](specs/NIST-FIPS-203.md)

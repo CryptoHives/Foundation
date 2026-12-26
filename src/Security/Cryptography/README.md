@@ -34,6 +34,8 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 - **XOF streaming** — `IExtendableOutput` (`Absorb` / `Squeeze` / `Reset`) on all XOF algorithms
 - **`HashAlgorithm` compatible** — drop-in for anything consuming `System.Security.Cryptography.HashAlgorithm` on every target framework
 - **Broad algorithm coverage** — SHA-2/3, Keccak, SHAKE, BLAKE2/3, Ascon, regional ciphers, and more
+- **RSA, ECDSA, ECDH** — derived from the in-box classes, so code ports by its `using` directive
+- **Ed25519, Ed448, X25519, X448** — on every target framework, including .NET Framework
 - **Post-quantum** — ML-KEM, ML-DSA and SLH-DSA (FIPS 203/204/205) with the .NET 10 API on every target framework, including .NET Framework
 
 ---
@@ -58,7 +60,7 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 | Cipher (regional) | SM4, ARIA (128/192/256), Camellia (128/192/256), Kuznyechik, Magma, Kalyna (128/256/512), SEED |
 | KDF | HKDF, KBKDF, ConcatKDF, PBKDF2, BLAKE3 DeriveKey |
 | Key wrap | AES-KW (RFC 3394), AES-KWP (RFC 5649), with the key wrap API of the in-box `Aes` type |
-| Key agreement | X25519, X448 (RFC 7748); ECDH over the NIST and Brainpool curves |
+| Key agreement | X25519, X448 (RFC 7748); ECDH over the NIST and Brainpool curves and secp256k1 |
 | RSA | PKCS#1 v1.5 and PSS signatures, PKCS#1 v1.5 and OAEP encryption (RFC 8017) |
 | ECDSA | NIST P-256/384/521, brainpoolP256r1/P384r1/P512r1 and secp256k1 (FIPS 186-5), with RFC 6979 deterministic nonces |
 | EdDSA | Ed25519, Ed448 (RFC 8032) |
@@ -77,7 +79,7 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 
 `AesKeyWrapPad` has the key wrap API of the in-box `Aes` type (KWP from .NET 10, KW from .NET 11) on every target, and `Aes128/192/256.Create(key)` creates an instance whose key is fixed and cannot be read back, as with the AEAD types.
 
-`MLKem`, `MLDsa` and `SlhDsa` import and export PKCS#8, SubjectPublicKeyInfo and PEM, including PBES2-encrypted private keys, byte for byte compatible with .NET 10. No member takes a password or returns a plaintext private key as a `string`; secrets stay in spans the caller can wipe with `CryptographicOperations.ZeroMemory` — see [Erasable Memory](https://cryptohives.github.io/Foundation/packages/security/cryptography/erasable-memory.html).
+`MLKem`, `MLDsa`, `SlhDsa`, `Ed25519`, `Ed448`, `X25519DiffieHellman` and `X448DiffieHellman` import and export PKCS#8, SubjectPublicKeyInfo and PEM, including PBES2-encrypted private keys; the post-quantum formats match .NET 10 byte for byte. See [Key Formats](https://cryptohives.github.io/Foundation/packages/security/cryptography/key-formats.html). No member of these types takes a password or returns a plaintext private key as a `string`; secrets stay in spans the caller can wipe with `CryptographicOperations.ZeroMemory` — see [Erasable Memory](https://cryptohives.github.io/Foundation/packages/security/cryptography/erasable-memory.html).
 
 ---
 
@@ -249,7 +251,7 @@ PKCS#8, SubjectPublicKeyInfo and PEM import/export are available on every target
 including password-protected PKCS#8 (PBES2). Two things differ from the in-box surface. The
 encrypted-export members take a `PbeOptions` rather than the in-box `PbeParameters`, which does not
 exist below .NET Standard 2.1; the
-[signature algorithms reference](https://cryptohives.github.io/Foundation/packages/security/cryptography/signature-algorithms.html)
+[key formats reference](https://cryptohives.github.io/Foundation/packages/security/cryptography/key-formats.html)
 explains why. And **no member takes a password, or returns a plaintext private key, as a `string`** —
 a `string` cannot be overwritten once created, so passwords are `ReadOnlySpan<char>` or
 `ReadOnlySpan<byte>` and the plaintext-PEM export writes into a caller-owned buffer sized by
@@ -313,6 +315,12 @@ cshake.Squeeze(derived);
 | Benchmarks (interactive dashboard) | [cryptohives.github.io/…/benchmarks](https://cryptohives.github.io/Foundation/packages/security/cryptography/benchmarks.html) |
 | MAC algorithms guide | [cryptohives.github.io/…/mac-algorithms](https://cryptohives.github.io/Foundation/packages/security/cryptography/mac-algorithms.html) |
 | KDF algorithms guide | [cryptohives.github.io/…/kdf-algorithms](https://cryptohives.github.io/Foundation/packages/security/cryptography/kdf-algorithms.html) |
+| Asymmetric algorithms guide (overview, porting from .NET) | [cryptohives.github.io/…/asymmetric-algorithms](https://cryptohives.github.io/Foundation/packages/security/cryptography/asymmetric-algorithms.html) |
+| RSA guide | [cryptohives.github.io/…/rsa](https://cryptohives.github.io/Foundation/packages/security/cryptography/rsa.html) |
+| ECDSA and ECDH guide | [cryptohives.github.io/…/ecdsa-ecdh](https://cryptohives.github.io/Foundation/packages/security/cryptography/ecdsa-ecdh.html) |
+| Ed25519 and Ed448 guide | [cryptohives.github.io/…/eddsa](https://cryptohives.github.io/Foundation/packages/security/cryptography/eddsa.html) |
+| X25519 and X448 guide | [cryptohives.github.io/…/x25519-x448](https://cryptohives.github.io/Foundation/packages/security/cryptography/x25519-x448.html) |
+| Key formats (PKCS#8, SPKI, PEM) | [cryptohives.github.io/…/key-formats](https://cryptohives.github.io/Foundation/packages/security/cryptography/key-formats.html) |
 | Post-quantum KEM guide (ML-KEM) | [cryptohives.github.io/…/kem-algorithms](https://cryptohives.github.io/Foundation/packages/security/cryptography/kem-algorithms.html) |
 | Post-quantum signatures guide (ML-DSA, SLH-DSA) | [cryptohives.github.io/…/signature-algorithms](https://cryptohives.github.io/Foundation/packages/security/cryptography/signature-algorithms.html) |
 | Erasable memory and secret handling | [cryptohives.github.io/…/erasable-memory](https://cryptohives.github.io/Foundation/packages/security/cryptography/erasable-memory.html) |

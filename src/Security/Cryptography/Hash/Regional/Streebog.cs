@@ -31,7 +31,6 @@ using System.Runtime.Intrinsics;
 /// <para>
 /// This implementation follows RFC 6986 which specifies the GOST R 34.11-2012 algorithm.
 /// </para>
-/// TODO: Expose a class Streebog256 and Streebog512 and make Streebog internal.
 /// </remarks>
 public sealed class Streebog : HashAlgorithm
 {
