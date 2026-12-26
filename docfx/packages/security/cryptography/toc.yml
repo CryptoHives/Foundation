@@ -8,6 +8,8 @@
   href: mac-algorithms.md
 - name: KDF Algorithms
   href: kdf-algorithms.md
+- name: Asymmetric Algorithms
+  href: asymmetric-algorithms.md
 - name: KEM Algorithms
   href: kem-algorithms.md
 - name: Signature Algorithms
