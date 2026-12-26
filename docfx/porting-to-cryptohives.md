@@ -5,7 +5,7 @@ the `CryptoHives.Foundation.*` NuGet packages.
 
 **Goal:** replace BCL async synchronization primitives with the allocation-free CryptoHives
 `ValueTask`-based primitives, replace ad-hoc buffer/stream/pool code with the `Memory`
-ArrayPool-based primitives, and replace hashing and post-quantum code with the managed,
+ArrayPool-based primitives, and replace hashing, asymmetric and post-quantum code with the managed,
 deterministic `Security.Cryptography` implementations — **without changing observable behavior**.
 MAC, KDF and cipher ports follow the same rules; their member lists are in the
 [package porting guide](https://github.com/CryptoHives/Foundation/blob/main/src/Security/Cryptography/PORTING.md).
@@ -512,6 +512,30 @@ Full member lists, the porting table and the reasoning:
 and
 [Erasable Memory](packages/security/cryptography/erasable-memory.md).
 
+### 4.9 RSA, ECDSA and ECDH
+
+`using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`
+
+`RSA`, `ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name. Replace
+`using System.Security.Cryptography;` with the namespace above; calls such as `RSA.Create(3072)` or
+`ECDsa.Create(ECCurve.NamedCurves.nistP256)` stay the same. The parameter types (`HashAlgorithmName`,
+`RSAParameters`, `RSASignaturePadding`, `ECCurve`, `ECParameters` and others) are in the same namespace
+and convert implicitly from and to the in-box ones.
+
+- **If a file needs other in-box types,** keep `using System.Security.Cryptography;` and add an alias, for
+  example `using RSA = CryptoHives.Foundation.Security.Cryptography.Asymmetric.RSA;`. Importing both
+  namespaces gives `CS0104`.
+- **Port only the calls to `Create` on `RSA`, `ECDsa` and `ECDiffieHellman`.** Leave types that are tied to
+  the platform (`RSACng`, `ECDsaOpenSsl`, `RSACryptoServiceProvider`) unchanged and report them.
+- **`Create()` without a curve** gives P-256 here and P-521 in .NET. Pass the curve explicitly:
+  `Create(ECCurve.NamedCurves.nistP521)`.
+- **`RSA.Create()`** gives 2048 bits here and 1024 on .NET Framework. `Create(int)` accepts 2048, 3072 and
+  4096 bits; leave code that needs other sizes unchanged and report it.
+- **Not supported:** `DeriveKeyTls`, explicit curve parameters, RSA with SHA-3, ECDSA and ECDH on net462,
+  and ECDH on netstandard2.0.
+
+All differences: [Asymmetric Algorithms](packages/security/cryptography/asymmetric-algorithms.md#differences).
+
 ---
 
 ## 5. Procedure & verification
@@ -522,7 +546,9 @@ Work phase by phase; build + test after each:
 2. **Async** (§2): swap primitives, add the analyzer, drive CHT0xx to zero.
 3. **Memory** (§3): swap buffer/stream/pool patterns; verify every new type is `using`-scoped.
 4. **Hashing** (§4): swap hash implementations; confirm identical digests.
-5. **Post-quantum** (§4.8), if present: swap the algorithm types, then fix the key-format call
+5. **RSA, ECDSA and ECDH** (§4.9), if present: swap the `using` directives, then make implicit
+   default curves explicit. Confirm that old signatures still verify and old ciphertexts still decrypt.
+6. **Post-quantum** (§4.8), if present: swap the algorithm types, then fix the key-format call
    sites the compiler flags — passwords to spans, `PbeParameters` to `PbeOptions`, the plaintext
    PEM export to its `TryExport` form.
 

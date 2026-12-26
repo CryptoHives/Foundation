@@ -20,7 +20,7 @@ These packages are fully managed and cross-platform — they don't call into OS 
 
 ### Cryptography Package
 
-**CryptoHives.Foundation.Security.Cryptography** — hashes, MACs, ciphers, KDFs and post-quantum algorithms
+**CryptoHives.Foundation.Security.Cryptography** — hashes, MACs, ciphers, KDFs, asymmetric and post-quantum algorithms
 
 A broad set of cryptographic algorithms, all fully managed and OS-independent.
 
@@ -34,6 +34,7 @@ A broad set of cryptographic algorithms, all fully managed and OS-independent.
 - AEAD: AES-GCM, AES-CCM, ChaCha20-Poly1305, XChaCha20-Poly1305
 - Block and stream ciphers: AES (ECB/CBC/CTR), ChaCha20, and the regional ciphers SM4, ARIA, Camellia, Kuznyechik, Kalyna, SEED
 - Key derivation: HKDF, KBKDF, Concat KDF, PBKDF2; AES Key Wrap (RFC 3394/5649)
+- [Asymmetric algorithms](cryptography/asymmetric-algorithms.md): RSA, ECDSA and ECDH as drop-in replacements of the .NET classes, X25519 and X448
 - Post-quantum: ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), mirroring the .NET 10 in-box APIs on every target framework
 - PKCS#8, SubjectPublicKeyInfo and PEM import/export for the post-quantum keys, with PBES2-encrypted private keys and an [erasable-memory](cryptography/erasable-memory.md) API that never takes a secret as a `string`
 - Regional hash standards (SM3, Streebog, Kupyna, LSH, Whirlpool) and legacy algorithms (MD5, RIPEMD-160)
@@ -72,9 +73,9 @@ blake3.TryComputeHash(data, longHash, out _);
 - Certificate chain building and validation
 - CRL and OCSP support
 
-### Classical Public-Key Algorithms (Planned)
+### Further Algorithms (Planned)
 
-- RSA, ECDH, ECDSA
+- Ed25519 and Ed448 signatures
 - Argon2 password hashing
 
 ---
@@ -91,7 +92,7 @@ blake3.TryComputeHash(data, longHash, out _);
 ### No OS Dependencies
 
 Unlike `System.Security.Cryptography`, these implementations:
-- Don't call into OS cryptographic APIs (CNG, OpenSSL, etc.)
+- Don't call into OS cryptographic APIs (CNG, OpenSSL, etc.), except for random numbers and new RSA key pairs
 - Behave identically across platforms and .NET versions
 - Produce deterministic output regardless of the host system
 - Use hardware intrinsics for speed when available, but always have a pure managed fallback

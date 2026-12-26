@@ -43,6 +43,7 @@ paths:
 - `RSA` derives from the in-box class of the same name on every TFM; the internal `RSAKey` has no base class. Both only call `RSAPkcs1`, `RSAPss` and `RSAOaep`, which build on `RSACore`. Key generation is deliberately left to the platform (`RSA` only)
 - `RSACore.PrivateOp` uses CRT with blinding and checks the result with the public exponent before returning it; a faulty CRT result reveals the primes. `ModInverse` is variable-time, so it only gets the blinding factor multiplied by a second random value
 - `RSAKeyParameters` limits the modulus to 16384 bits, because the arithmetic takes its buffers from the stack
+- User documentation of all classical asymmetric types: `docfx/packages/security/cryptography/asymmetric-algorithms.md`; keep its table of differences in step with `PORTING.md`
 - The folder keeps the name `Rsa`: a test namespace that ends in `RSA` would hide the type
 - Decryption collects all padding checks without an early exit
 - Conformance: the CAVP vectors in `RSACavpTests`. The files have no primes, so the tests derive them from n, e and d; values can lack leading zero digits. Interop vs BouncyCastle in `RSAKeyTests`, vs the platform in `RSATests`

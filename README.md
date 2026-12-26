@@ -203,7 +203,7 @@ All XOF algorithms implement `IExtendableOutput` for streaming variable-length o
 
 `RSA` derives from the in-box class of the same name on every target, with `RSAParameters`, `RSASignaturePadding` and `RSAEncryptionPadding` that convert from and to their in-box counterparts. A new key pair comes from the platform.
 
-`ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name, `ECDsa` on every target except net462, `ECDiffieHellman` on every target except net462 and netstandard2.0. `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box counterparts, so changing the `using` ports the code.
+`ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name, `ECDsa` on every target except net462, `ECDiffieHellman` on every target except net462 and netstandard2.0. `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box counterparts, so changing the `using` ports the code. See [Asymmetric Algorithms](https://cryptohives.github.io/Foundation/packages/security/cryptography/asymmetric-algorithms.html) for the curves, examples and the differences from .NET.
 
 `AesKeyWrapPad` has the key wrap API of the in-box `Aes` type (KWP from .NET 10, KW from .NET 11) on every target, and `Aes128/192/256.Create(key)` creates an instance whose key is fixed and cannot be read back, as with the AEAD types.
 
