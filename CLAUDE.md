@@ -86,6 +86,13 @@ Self-contained managed implementations of cryptographic algorithms — no OS/har
 
 - `RandomNumberGenerator` (`Rng/`) — wraps the platform generator to give a span-based `Fill` on every TFM; all randomness the library draws itself (keys/IVs, PKCS#8 salt/IV, ISO 10126 padding, PQC seeds below net8) goes through it. Wraps rather than derives from the in-box type, and shares its name (CS0104 for consumers importing both)
 - **This package declares nothing outside its own namespace; `grep -rn "^namespace System" src/` must stay empty.** No public member takes a password or returns a plaintext private key as a `string`
+- **Drop-in types:** code for an in-box algorithm ports by changing its `using` directive only.
+  - Give the type the exact name and casing of the in-box one (`ECDsa`, `ECDiffieHellman`), without a prefix or a `Managed` suffix, and use the same casing for related and internal types (`ECMath`). Types with an API of their own get another name (`ECDsaCipher`)
+  - Derive from the in-box class where the target has it with the members we need, so that our type can be passed to in-box APIs. Leave the type out of a build that lacks the base class; never declare the base class ourselves
+  - Declare our own `Create` overloads. Without them, `OurType.Create()` compiles, but calls the inherited static method and returns the platform's implementation
+  - Parameter types that ported code names (`ECCurve`, `HashAlgorithmName`) need a counterpart in the same namespace, with implicit conversions both ways. Make the counterpart of an enum a struct, since enums cannot convert. Never add our own `CryptographicException`: existing `catch` blocks would miss what the in-box code throws
+  - Inside our namespace these names mean our types: write `Bcl.` (`using Bcl = System.Security.Cryptography;`) for the in-box ones, for example in overrides. Files that import both namespaces get CS0104 and need an alias
+  - Test ported code in a file that does not import `System.Security.Cryptography` (`NamespaceSwapTests`), and compare the results, defaults and exceptions with the in-box type on .NET and .NET Framework. Document every difference in `PORTING.md`
 - `CryptographicOperations.ZeroMemory` (ours) is **the** way to erase a secret before its memory is released (Dispose, pool return, end of a method) — in library code, tests and doc samples; never `Array.Clear`/`Span<T>.Clear()`. Use a plain `Clear()` where the next message reuses the memory (Reset/Initialize), and do not erase public data (nonces, public keys, ciphertext); other data from the caller counts as private. Use `FixedTimeEquals`, not `SequenceEqual`, for any MAC or tag check
 
 ### `CryptoHives.Foundation.Threading`
