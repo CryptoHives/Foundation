@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-#if !NET462 && !LIB_NETSTANDARD2_0
+#if !NET462
 namespace Cryptography.Tests.Asymmetric.EC;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
@@ -48,6 +48,7 @@ public class NamespaceSwapTests
     }
 #endif
 
+#if !LIB_NETSTANDARD2_0
     [Test]
     public void ECDiffieHellmanCodeCompilesAndAgrees()
     {
@@ -59,6 +60,7 @@ public class NamespaceSwapTests
         Assert.That(secret, Is.EqualTo(bob.DeriveKeyFromHash(alice.PublicKey, HashAlgorithmName.SHA512)));
         Assert.That(alice.GetType().Assembly, Is.EqualTo(typeof(ECCurve).Assembly));
     }
+#endif
 
     [Test]
     public void HashAlgorithmNameConvertsAndCompares()

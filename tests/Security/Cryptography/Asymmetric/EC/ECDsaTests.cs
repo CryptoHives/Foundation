@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-#if !NET462 && !LIB_NETSTANDARD2_0
+#if !NET462
 namespace Cryptography.Tests.Asymmetric.EC;
 
 using NUnit.Framework;
@@ -90,10 +90,11 @@ public class ECDsaTests
         using var platform = ECDsa.Create();
         using var managed = Managed.ECDsa.Create();
 
-        Assert.That(
-            Array.ConvertAll(managed.LegalKeySizes, s => (s.MinSize, s.MaxSize, s.SkipSize)),
-            Is.EqualTo(Array.ConvertAll(platform.LegalKeySizes, s => (s.MinSize, s.MaxSize, s.SkipSize))));
+        Assert.That(Describe(managed.LegalKeySizes), Is.EqualTo(Describe(platform.LegalKeySizes)));
         Assert.Throws<CryptographicException>(() => managed.KeySize = 512);
+
+        static string Describe(KeySizes[] sizes) =>
+            string.Join(", ", Array.ConvertAll(sizes, s => $"{s.MinSize}-{s.MaxSize}/{s.SkipSize}"));
     }
 
     [Test]

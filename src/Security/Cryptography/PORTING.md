@@ -252,8 +252,8 @@ Curves, by name or OID: `nistP256`, `nistP384`, `nistP521`, `brainpoolP256r1`, `
 Where `ECDsa` and `ECDiffieHellman` differ from the in-box types:
 
 - `Create()` without a curve gives P-256, not P-521.
-- They support named curves only, `DeriveKeyTls` throws, and the net462 and netstandard2.0 builds do not
-  have them.
+- They support named curves only, and `DeriveKeyTls` throws. The net462 build has neither, the
+  netstandard2.0 build has only `ECDsa`.
 - Do not import both namespaces (CS0104). If a file needs other types of the in-box namespace, keep that
   one and add `using ECDsa = CryptoHives.Foundation.Security.Cryptography.Asymmetric.ECDsa;`.
 - There is no `CryptographicException` of ours. Files that catch it need

@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-#if !NET462 && !NETSTANDARD2_0
+#if !NET462
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
 using System;
@@ -9,7 +9,7 @@ using System.Security.Cryptography;
 using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 
 /// <summary>
-/// Holds the key of <see cref="ECDsa"/> and <see cref="ECDiffieHellman"/>, which cannot share a base class.
+/// Holds the key of <see cref="ECDsa"/> and <c>ECDiffieHellman</c>, which cannot share a base class.
 /// </summary>
 internal sealed class ECManagedKey : IDisposable
 {

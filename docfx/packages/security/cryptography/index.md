@@ -193,8 +193,8 @@ input of a KDF such as HKDF.
   `using System.Security.Cryptography;` with `using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`. The types
   `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box
   counterparts.
-- Both generate a key on first use, unless a key was imported before. The default curve is P-256. They are not in the
-  net462 and netstandard2.0 builds, and `ECDiffieHellman` does not support `DeriveKeyTls`.
+- Both generate a key on first use, unless a key was imported before. The default curve is P-256. Neither is in
+  the net462 build, and the netstandard2.0 build has only `ECDsa`. `ECDiffieHellman` does not support `DeriveKeyTls`.
 - `ECDsaCipher` and `ECDiffieHellmanCipher` have their own API, work on every target framework and generate their keys in
   managed code.
 - ECDSA signatures are deterministic (RFC 6979) and have the format `r || s` (IEEE P1363).

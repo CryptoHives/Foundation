@@ -70,7 +70,7 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 
 `RsaManaged` (.NET 8 and later) derives from the in-box `RSA` class, and `RsaCipher` offers the same operations on every target. Neither generates keys in managed code: `RsaManaged` takes a new key pair from the platform, and `RsaCipher` needs an existing key. Both are in the `Asymmetric` namespace.
 
-`ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name, from .NET Framework 4.7.2, netstandard2.1 and .NET 8. `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box counterparts, so changing the `using` ports the code. `ECDsaCipher` and `ECDiffieHellmanCipher` have their own API and work on every target.
+`ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name, `ECDsa` on every target except net462, `ECDiffieHellman` on every target except net462 and netstandard2.0. `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box counterparts, so changing the `using` ports the code. `ECDsaCipher` and `ECDiffieHellmanCipher` have their own API and work on every target.
 
 `AesKeyWrapPad` has the key wrap API of the in-box `Aes` type (KWP from .NET 10, KW from .NET 11) on every target, and `Aes128/192/256.Create(key)` creates an instance whose key is fixed and cannot be read back, as with the AEAD types.
 

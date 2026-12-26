@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-#if !NET462 && !NETSTANDARD2_0
+#if !NET462
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
 using Bcl = System.Security.Cryptography;
