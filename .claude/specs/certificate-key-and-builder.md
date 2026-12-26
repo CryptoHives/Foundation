@@ -1385,7 +1385,7 @@ Before the merge:
 - [x] **Formatting:** the whole solution passes `dotnet format`.
 - [x] **.NET Framework 4.6.2:** the tests build and run there. Azure runs them only in scheduled and manual builds. Comparisons
       with platform types that 4.6.2 lacks are left out.
-- [ ] **Sign-off:** `33cc1d6`, `651535d` and `49582c0` have no `Signed-off-by`. Their author has to agree to the remediation commit.
+- [x] **Sign-off:** a remediation commit adds the `Signed-off-by` that seven commits lacked.
 - [ ] **CI:** GitHub Actions does not run the Certificates tests, only Azure on .NET 8. Add them to `buildandtest.yml`, then
       look at the code coverage again.
 - [x] **netstandard:** `EcDhManaged` is not part of netstandard2.0, which has no `ECDiffieHellman`; `EcDhCipher` covers key
