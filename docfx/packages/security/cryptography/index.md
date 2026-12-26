@@ -18,12 +18,12 @@ Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, EC
 - **AEAD support** — AES-GCM, AES-CCM, AES-GCM-SIV, ChaCha20-Poly1305, XChaCha20-Poly1305, Ascon-AEAD128, GCM/CCM over the regional block ciphers (SM4, ARIA, Camellia, SEED, Kuznyechik), and Kuznyechik-MGM and Magma-MGM
 - **Key management** — AES Key Wrap (RFC 3394) and AES Key Wrap with Padding (RFC 5649), with the key wrap API of the in-box `Aes` type
 - **Key agreement** — X25519 and X448 (RFC 7748) on every target framework, mirroring the .NET 11 `X25519DiffieHellman` API
-- **RSA** — PKCS#1 v1.5 and PSS signatures, PKCS#1 v1.5 and OAEP encryption (RFC 8017) on every target framework
-- **ECDSA and ECDH** — NIST P-256/384/521, Brainpool and secp256k1 curves on every target framework, with managed key generation
+- **RSA** — PKCS#1 v1.5 and PSS signatures, PKCS#1 v1.5 and OAEP encryption (RFC 8017) on every target framework, as a drop-in replacement of the in-box `RSA`; new key pairs come from the platform
+- **ECDSA and ECDH** — NIST P-256/384/521, Brainpool and secp256k1 curves with managed key generation, as drop-in replacements of the in-box `ECDsa` (not on net462) and `ECDiffieHellman` (not on net462 and netstandard2.0)
 - **Post-quantum KEM** — ML-KEM-512/768/1024 (FIPS 203) on every target framework, mirroring the .NET 10 `MLKem` API
 - **Post-quantum signatures** — ML-DSA-44/65/87 (FIPS 204) and SLH-DSA (FIPS 205, all 12 parameter sets) on every target framework, mirroring the .NET 10 `MLDsa`/`SlhDsa` APIs — the complete NIST PQC trio
 - **Key formats** — PKCS#8, SubjectPublicKeyInfo and PEM import/export for ML-KEM, ML-DSA, SLH-DSA, X25519 and X448 keys, including PBES2-encrypted PKCS#8; the post-quantum formats match .NET 10 byte for byte
-- **Erasable memory** — no member takes a password or returns a plaintext private key as a `string`; secrets stay in spans the caller can wipe with the public `CryptographicOperations.ZeroMemory` (see [Erasable Memory](erasable-memory.md))
+- **Erasable memory** — apart from the members that `RSA`, `ECDsa` and `ECDiffieHellman` inherit from .NET, no member takes a password or returns a plaintext private key as a `string`; secrets stay in spans the caller can wipe with the public `CryptographicOperations.ZeroMemory` (see [Erasable Memory](erasable-memory.md))
 - **Variable-length output** — XOF support for SHAKE, cSHAKE, TurboSHAKE, KT128/256, KMAC, BLAKE3 and Ascon-XOF128
 - **Keyed hashing** — built-in MAC modes for BLAKE2, BLAKE3, and KMAC
 - **Standards compliant** — verified against NIST, RFC, and ISO test vectors
@@ -149,55 +149,18 @@ using CryptoHives.Foundation.Security.Cryptography.Rng;
 | PBKDF2 | RFC 8018 | [Details](kdf-algorithms.md#pbkdf2-password-based-kdf) |
 | BLAKE3 DeriveKey | BLAKE3 Spec | [Details](hash-algorithms.md#blake3) |
 
-### Key Agreement
+### Asymmetric Algorithms
 
-The types are `X25519DiffieHellman` and `X448DiffieHellman` in the `Asymmetric` namespace. Use the shared secret only as
-input of a KDF such as HKDF.
+`RSA`, `ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name, so code ports by changing its
+`using` directive. See [Porting from .NET](asymmetric-algorithms.md#porting-from-net).
 
-| Algorithm | Standard | Key and secret size | Key formats |
-|-----------|----------|---------------------|-------------|
-| X25519 | RFC 7748 | 32 bytes | RFC 8410 |
-| X448 | RFC 7748 | 56 bytes | RFC 8410 |
-
-### RSA
-
-| Operation | Standard | Hash algorithms |
-|-----------|----------|-----------------|
-| PKCS#1 v1.5 signatures | RFC 8017 §8.2 | SHA-1, SHA-256, SHA-384, SHA-512 |
-| PSS signatures | RFC 8017 §8.1 | SHA-1, SHA-256, SHA-384, SHA-512 |
-| OAEP encryption | RFC 8017 §7.1 | SHA-1, SHA-256, SHA-384, SHA-512 |
-| PKCS#1 v1.5 encryption | RFC 8017 §7.2 | — |
-
-- `RsaCipher` works on every target framework with keys up to 16384 bits, given as `RsaKeyParameters`. The key belongs
-  to the cipher, which erases it on dispose.
-- `RsaManaged` (.NET 8 and later) derives from `System.Security.Cryptography.RSA`, so it also has the key formats of that
-  class. It uses salts of the hash length for PSS.
-- Neither generates keys in managed code. `RsaManaged` takes a new key pair from the platform on first use, unless a key
-  was imported before.
-- Use OAEP for encryption. Decryption with PKCS#1 v1.5 is there for older protocols: whoever learns that the padding was
-  invalid can decrypt messages with many attempts, so do not reveal the exception to the sender.
-
-### ECDSA and ECDH
-
-| Curve | Standard | OID |
-|-------|----------|-----|
-| nistP256 | SP 800-186 | 1.2.840.10045.3.1.7 |
-| nistP384 | SP 800-186 | 1.3.132.0.34 |
-| nistP521 | SP 800-186 | 1.3.132.0.35 |
-| brainpoolP256r1 | RFC 5639 | 1.3.36.3.3.2.8.1.1.7 |
-| brainpoolP384r1 | RFC 5639 | 1.3.36.3.3.2.8.1.1.11 |
-| brainpoolP512r1 | RFC 5639 | 1.3.36.3.3.2.8.1.1.13 |
-| secp256k1 | SEC 2 | 1.3.132.0.10 |
-
-- `ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name. To port code, replace
-  `using System.Security.Cryptography;` with `using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`. The types
-  `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box
-  counterparts.
-- Both generate a key in managed code on first use, unless a key was imported before. The default curve is P-256. Neither is in
-  the net462 build, and the netstandard2.0 build has only `ECDsa`. `ECDiffieHellman` does not support `DeriveKeyTls`.
-- ECDSA signatures are deterministic (RFC 6979) and have the format `r || s` (IEEE P1363).
-- `ECDiffieHellman.DeriveRawSecretAgreement` returns the X coordinate of the shared point. Use it only as input of a KDF
-  such as HKDF.
+| Algorithm | Standard | Documentation |
+|-----------|----------|---------------|
+| RSA signatures (PSS, PKCS#1 v1.5) | RFC 8017 | [Details](asymmetric-algorithms.md#rsa) |
+| RSA encryption (OAEP, PKCS#1 v1.5) | RFC 8017 | [Details](asymmetric-algorithms.md#rsa) |
+| ECDSA | FIPS 186-5, RFC 6979 | [Details](asymmetric-algorithms.md#ecdsa) |
+| ECDH | NIST SP 800-56A | [Details](asymmetric-algorithms.md#ecdh) |
+| X25519, X448 | RFC 7748 | [Details](asymmetric-algorithms.md#x25519-and-x448) |
 
 ### Key Encapsulation Mechanisms (KEM)
 
@@ -498,7 +461,7 @@ Every implementation is verified against its official test vectors:
 - **RFC 2104**: HMAC
 - **RFC 7748**: X25519, X448 (BouncyCastle interop)
 - **RFC 8017**: RSA PKCS#1 v1.5, PSS and OAEP (NIST CAVP vectors for the signatures and the private-key operation, BouncyCastle interop)
-- **RFC 6979**: ECDSA (platform interop)
+- **RFC 6979**: ECDSA (RFC vectors, platform and BouncyCastle interop)
 - **RFC 3610**: AES-CCM
 - **RFC 4231**: HMAC-SHA-2 test vectors
 - **RFC 5869**: HKDF (HMAC-based Key Derivation)
@@ -561,7 +524,7 @@ Every implementation uses fixed-size internal buffers sized to its block size �
 | X25519 (RFC 7748) | Yes (all TFMs, fully managed) | .NET 11+ only (OS-dependent) |
 | X448 (RFC 7748) | Yes (all TFMs, fully managed) | No |
 | RSA (RFC 8017) | Yes (all TFMs, managed; new keys from the platform) | Yes (OS-dependent) |
-| ECDSA, ECDH | Yes (all TFMs, fully managed) | Yes (OS-dependent, also for the curves) |
+| ECDSA, ECDH | Yes (fully managed; not on net462, ECDH not on netstandard2.0) | Yes (OS-dependent, also for the curves) |
 | ML-KEM (FIPS 203) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
 | ML-DSA (FIPS 204) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
 | SLH-DSA (FIPS 205) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
@@ -595,6 +558,7 @@ public bool ComputeHashThreadSafe(ReadOnlySpan<byte> data, Span<byte> destinatio
 - [Cipher Algorithms Reference](cipher-algorithms.md)
 - [MAC Algorithms Reference](mac-algorithms.md)
 - [KDF Algorithms Reference](kdf-algorithms.md)
+- [Asymmetric Algorithms Reference](asymmetric-algorithms.md)
 - [KEM Algorithms Reference](kem-algorithms.md)
 - [Signature Algorithms Reference](signature-algorithms.md)
 - [Erasable Memory](erasable-memory.md)

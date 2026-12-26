@@ -12,6 +12,8 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
+using RSA = System.Security.Cryptography.RSA;
+using RSASignaturePadding = System.Security.Cryptography.RSASignaturePadding;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]

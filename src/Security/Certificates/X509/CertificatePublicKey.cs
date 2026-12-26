@@ -66,7 +66,7 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
 
     private const byte UncompressedPoint = 0x04;
 
-    private RsaKeyParameters? _rsaKey;
+    private RSAKeyParameters? _rsaKey;
     private WeierstrassCurve? _curve;
     private MLDsaAlgorithm? _mlDsa;
     private SlhDsaAlgorithm? _slhDsa;
@@ -254,8 +254,8 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
     {
         HashAlgorithmName hash = algorithm.HashAlgorithm!.Value;
         return algorithm.Scheme switch {
-            SignatureScheme.RsaPkcs1 => RsaPkcs1.Verify(digest, signature, hash, _rsaKey!),
-            SignatureScheme.RsaPss => RsaPss.Verify(digest, signature, hash, _rsaKey!, algorithm.SaltLength),
+            SignatureScheme.RsaPkcs1 => RSAPkcs1.Verify(digest, signature, hash, _rsaKey!),
+            SignatureScheme.RsaPss => RSAPss.Verify(digest, signature, hash, _rsaKey!, algorithm.SaltLength),
             _ => VerifyECDsa(digest, signature)
         };
     }
@@ -317,9 +317,9 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
         Check((modulus[^1] & 1) != 0 && (exponent[^1] & 1) != 0 && !isExponentOne, "The RSA key is not valid.");
 
         Algorithm = CertificateKeyAlgorithm.Rsa;
-        KeySizeBits = RsaPss.GetBitLength(modulus);
+        KeySizeBits = RSAPss.GetBitLength(modulus);
         if (KeySizeBits < MinRsaBits) throw new NotSupportedException("The RSA key is too small.");
-        _rsaKey = new RsaKeyParameters(modulus, exponent);
+        _rsaKey = new RSAKeyParameters(modulus, exponent);
     }
 
     private void ReadPoint(ReadOnlyMemory<byte> parameters)

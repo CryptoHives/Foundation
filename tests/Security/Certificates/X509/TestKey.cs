@@ -11,6 +11,8 @@ using System.Security.Cryptography;
 using Asymmetric = CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using Dsa = CryptoHives.Foundation.Security.Cryptography.Dsa;
 using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
+using RSA = System.Security.Cryptography.RSA;
+using RSAParameters = System.Security.Cryptography.RSAParameters;
 
 /// <summary>
 /// A key for one test.

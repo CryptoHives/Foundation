@@ -68,9 +68,9 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 
 `X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both are in the `Asymmetric` namespace and have the same key formats (RFC 8410). An all-zero shared secret, the result of an invalid public key, throws `CryptographicException`.
 
-`RsaManaged` (.NET 8 and later) derives from the in-box `RSA` class, and `RsaCipher` offers the same operations on every target. Neither generates keys in managed code: `RsaManaged` takes a new key pair from the platform, and `RsaCipher` needs an existing key. Both are in the `Asymmetric` namespace.
+`RSA` derives from the in-box class of the same name on every target, with `RSAParameters`, `RSASignaturePadding` and `RSAEncryptionPadding` that convert from and to their in-box counterparts. A new key pair comes from the platform. It is in the `Asymmetric` namespace.
 
-`ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name, `ECDsa` on every target except net462, `ECDiffieHellman` on every target except net462 and netstandard2.0. `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box counterparts, so changing the `using` ports the code.
+`ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name, `ECDsa` on every target except net462, `ECDiffieHellman` on every target except net462 and netstandard2.0. `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box counterparts, so changing the `using` ports the code. See [Asymmetric Algorithms](https://cryptohives.github.io/Foundation/packages/security/cryptography/asymmetric-algorithms.html) for the curves, examples and the differences from .NET.
 
 `AesKeyWrapPad` has the key wrap API of the in-box `Aes` type (KWP from .NET 10, KW from .NET 11) on every target, and `Aes128/192/256.Create(key)` creates an instance whose key is fixed and cannot be read back, as with the AEAD types.
 
@@ -172,19 +172,14 @@ key.DeriveRawSecretAgreement(otherPartyPublicKey, secret);
 CryptographicOperations.ZeroMemory(secret);
 ```
 
-### RSA Signatures (`RsaCipher`)
+### RSA Signatures (`RSA`)
 
 ```csharp
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
-using CryptoHives.Foundation.Security.Cryptography.Hash;
 
-// The key belongs to the cipher, which erases it on dispose.
-using var rsa = new RsaCipher(new RsaKeyParameters(n, e, d, p, q, dp, dq, qInv));
-using var sha256 = SHA256.Create();
-byte[] hash = sha256.ComputeHash(data);
-
-byte[] signature = rsa.SignPss(hash, "SHA256");
-bool valid = rsa.VerifyPss(hash, signature, "SHA256");
+using RSA rsa = RSA.Create(3072);
+byte[] signature = rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+bool valid = rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
 ```
 
 For encryption use OAEP. Decryption with PKCS#1 v1.5 is there for older protocols: whoever learns that the padding was invalid can decrypt messages with many attempts, so do not reveal the exception to the sender.

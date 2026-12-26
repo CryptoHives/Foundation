@@ -17,7 +17,7 @@ using RandomNumberGenerator = CryptoHives.Foundation.Security.Cryptography.Rng.R
 /// OAEP (Optimal Asymmetric Encryption Padding) provides IND-CCA2 security
 /// and is preferred over PKCS#1 v1.5 for encryption.
 /// </remarks>
-internal static class RsaOaep
+internal static class RSAOaep
 {
     /// <summary>
     /// Encrypts data using RSAES-OAEP.
@@ -30,7 +30,7 @@ internal static class RsaOaep
     /// <exception cref="CryptographicException">Thrown if the plaintext is too long.</exception>
     public static byte[] Encrypt(
         ReadOnlySpan<byte> plaintext,
-        RsaKeyParameters key,
+        RSAKeyParameters key,
         HashAlgorithmName hashAlgorithm,
         ReadOnlySpan<byte> label = default)
     {
@@ -44,7 +44,7 @@ internal static class RsaOaep
         // The encoding can be undone without a key.
         byte[] em = OaepEncode(plaintext, k, hashAlgorithm, label);
         using var emSecret = new SecretBuffer<byte>(em);
-        return RsaCore.PublicOp(em, key);
+        return RSACore.PublicOp(em, key);
     }
 
     /// <summary>
@@ -58,13 +58,13 @@ internal static class RsaOaep
     /// <exception cref="CryptographicException">Thrown if decryption or padding validation fails.</exception>
     public static byte[] Decrypt(
         ReadOnlySpan<byte> ciphertext,
-        RsaKeyParameters key,
+        RSAKeyParameters key,
         HashAlgorithmName hashAlgorithm,
         ReadOnlySpan<byte> label = default)
     {
         if (ciphertext.Length != key.Modulus.Length) throw new CryptographicException("The ciphertext length does not match the key.");
 
-        byte[] em = RsaCore.PrivateOp(ciphertext, key);
+        byte[] em = RSACore.PrivateOp(ciphertext, key);
         using var emSecret = new SecretBuffer<byte>(em);
         return OaepDecode(em, hashAlgorithm, label);
     }

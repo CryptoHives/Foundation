@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace Cryptography.Tests.Asymmetric.Rsa;
+namespace Cryptography.Tests.Asymmetric.RSA;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
@@ -19,7 +19,7 @@ using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 /// </summary>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
-public class RsaCavpTests
+public class RSACavpTests
 {
     private static readonly ConcurrentDictionary<string, byte[][]> _keys = new();
 
@@ -29,12 +29,12 @@ public class RsaCavpTests
         foreach (CavpVector vector in await SignatureVectors("SigGen15_186-3.txt", bits, hashName).ConfigureAwait(false))
         {
             var hashAlgorithm = new HashAlgorithmName(hashName);
-            using RsaKeyParameters key = PrivateKey(vector);
+            using RSAKeyParameters key = PrivateKey(vector);
             byte[] hash = CryptoHelper.HashData(hashAlgorithm, Value(vector, "Msg"));
             byte[] signature = Signature(vector);
 
-            Assert.That(RsaPkcs1.Sign(hash, hashAlgorithm, key), Is.EqualTo(signature));
-            Assert.That(RsaPkcs1.Verify(hash, signature, hashAlgorithm, key), Is.True);
+            Assert.That(RSAPkcs1.Sign(hash, hashAlgorithm, key), Is.EqualTo(signature));
+            Assert.That(RSAPkcs1.Verify(hash, signature, hashAlgorithm, key), Is.True);
         }
     }
 
@@ -44,14 +44,14 @@ public class RsaCavpTests
         foreach (CavpVector vector in await SignatureVectors("SigGenPSS_186-3.txt", bits, hashName).ConfigureAwait(false))
         {
             var hashAlgorithm = new HashAlgorithmName(hashName);
-            using RsaKeyParameters key = PrivateKey(vector);
+            using RSAKeyParameters key = PrivateKey(vector);
             byte[] hash = CryptoHelper.HashData(hashAlgorithm, Value(vector, "Msg"));
             byte[] signature = Signature(vector);
 
-            Assert.That(RsaPss.Verify(hash, signature, hashAlgorithm, key, SaltLength(vector)), Is.True);
+            Assert.That(RSAPss.Verify(hash, signature, hashAlgorithm, key, SaltLength(vector)), Is.True);
 
             // Sign draws its own salt, so recover the encoded message of the vector and apply the private key to it.
-            Assert.That(RsaCore.PrivateOp(RsaCore.PublicOp(signature, key), key), Is.EqualTo(signature));
+            Assert.That(RSACore.PrivateOp(RSACore.PublicOp(signature, key), key), Is.EqualTo(signature));
         }
     }
 
@@ -62,10 +62,10 @@ public class RsaCavpTests
         foreach (CavpVector vector in await SignatureVectors("SigVer15_186-3.rsp", bits, hashName).ConfigureAwait(false))
         {
             var hashAlgorithm = new HashAlgorithmName(hashName);
-            using var key = new RsaKeyParameters(Value(vector, "n"), Exponent(vector));
+            using var key = new RSAKeyParameters(Value(vector, "n"), Exponent(vector));
             byte[] hash = CryptoHelper.HashData(hashAlgorithm, Value(vector, "Msg"));
 
-            Assert.That(RsaPkcs1.Verify(hash, Signature(vector), hashAlgorithm, key), Is.EqualTo(IsPass(vector)), vector.Text("Result"));
+            Assert.That(RSAPkcs1.Verify(hash, Signature(vector), hashAlgorithm, key), Is.EqualTo(IsPass(vector)), vector.Text("Result"));
         }
     }
 
@@ -76,11 +76,11 @@ public class RsaCavpTests
         foreach (CavpVector vector in await SignatureVectors("SigVerPSS_186-3.rsp", bits, hashName).ConfigureAwait(false))
         {
             var hashAlgorithm = new HashAlgorithmName(hashName);
-            using var key = new RsaKeyParameters(Value(vector, "n"), Exponent(vector));
+            using var key = new RSAKeyParameters(Value(vector, "n"), Exponent(vector));
             byte[] hash = CryptoHelper.HashData(hashAlgorithm, Value(vector, "Msg"));
 
             Assert.That(
-                RsaPss.Verify(hash, Signature(vector), hashAlgorithm, key, SaltLength(vector)),
+                RSAPss.Verify(hash, Signature(vector), hashAlgorithm, key, SaltLength(vector)),
                 Is.EqualTo(IsPass(vector)), vector.Text("Result"));
         }
     }
@@ -94,15 +94,15 @@ public class RsaCavpTests
 
         foreach (CavpVector vector in selected)
         {
-            using RsaKeyParameters key = PrivateKey(vector);
+            using RSAKeyParameters key = PrivateKey(vector);
             byte[] ciphertext = ToBytes(ToInteger(vector, "c"));
             if (vector.Text("Result") == "Pass")
             {
-                Assert.That(new BigInteger(ToLittleEndian(RsaCore.PrivateOp(ciphertext, key))), Is.EqualTo(ToInteger(vector, "k")));
+                Assert.That(new BigInteger(ToLittleEndian(RSACore.PrivateOp(ciphertext, key))), Is.EqualTo(ToInteger(vector, "k")));
             }
             else
             {
-                Assert.Throws<CryptographicException>(() => RsaCore.PrivateOp(ciphertext, key));
+                Assert.Throws<CryptographicException>(() => RSACore.PrivateOp(ciphertext, key));
             }
         }
     }
@@ -131,7 +131,7 @@ public class RsaCavpTests
 
     private static byte[] Exponent(CavpVector vector) => ToBytes(ToInteger(vector, "e"));
 
-    private static RsaKeyParameters PrivateKey(CavpVector vector)
+    private static RSAKeyParameters PrivateKey(CavpVector vector)
     {
         byte[][] values = _keys.GetOrAdd(vector.Text("n"), _ => {
             BigInteger n = ToInteger(vector, "n");
@@ -142,7 +142,7 @@ public class RsaCavpTests
             return Array.ConvertAll([n, e, d, p, q, d % (p - 1), d % (q - 1), BigInteger.ModPow(q, p - 2, p)], ToBytes);
         });
 
-        return RsaTestKey.Create(Array.ConvertAll(values, value => (byte[])value.Clone()));
+        return RSATestKey.Create(Array.ConvertAll(values, value => (byte[])value.Clone()));
     }
 
     /// <summary>

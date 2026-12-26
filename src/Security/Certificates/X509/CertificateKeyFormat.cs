@@ -75,7 +75,7 @@ internal static class CertificateKeyFormat
     /// Writes an RSA key (RFC 8017 Appendix A.1.2).
     /// </summary>
     /// <param name="key">The private key.</param>
-    public static byte[] Write(RsaKeyParameters key)
+    public static byte[] Write(RSAKeyParameters key)
     {
         using var pooled = PooledAsnWriter.Get();
         AsnWriter writer = pooled.Writer;
@@ -189,7 +189,7 @@ internal static class CertificateKeyFormat
             throw new CryptographicException($"An RSA key needs at least {CertificatePublicKey.MinRsaSigningBits} bits to sign.");
 
         int primeLength = (modulus.Length + 1) / 2;
-        var key = new RsaKeyParameters(
+        var key = new RSAKeyParameters(
             modulus,
             exponent,
             new byte[modulus.Length],

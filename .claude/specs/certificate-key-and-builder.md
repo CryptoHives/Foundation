@@ -82,7 +82,6 @@ Paths are relative to `src/Security/`.
 | `Cryptography/KeyFormats/PqcKeyOids.cs` | OIDs for all ML-DSA, SLH-DSA and ML-KEM parameter sets | Use, do not repeat |
 | `Cryptography/Asymmetric/EC/ECDsaKey.cs` | Signatures are raw `r \|\| s`, each padded to the field size | X.509 needs DER `SEQUENCE { r, s }`; see `Certificates/Common/X509DerEncoding.cs` |
 | `Cryptography/Asymmetric/` signing | ECDSA, Ed25519 and Ed448 scalar multiplication depends on the nonce's bit length; RSA reduces modulo the secret primes with branches, and its blinding inverse is variable-time | **Fix first**, as in section 5, "Managed algorithms". New code must not sign with them before that. Verification is fine, as it has no secrets |
-| `Cryptography/Asymmetric/Rsa/RsaManaged.cs` | Documents a constructor that creates a key, but has no key generation | Generate on first use, as `RSA` does; see section 5 |
 | `Certificates/Common/KeyEncoding.cs` | A second implementation of SPKI, PKCS#8 and encrypted PKCS#8 | Do not use in new code. Remove it once nothing calls it |
 | `Certificates/X509/X509Name.cs` | Re-encodes names; splits on `,`; no `DC`, escaping or multi-valued RDN | Replace as in section 6 |
 | `Certificates/X509/X509CertificateParser.cs` | Does not compare the two signature algorithms; loses extensions if unique identifiers are present | Fix as in section 8 |
@@ -271,10 +270,10 @@ Before managed private-key operations may be used, fix the following under `Cryp
 | --- | --- | --- |
 | `ECMath.ScalarMul`, `Ed25519.ScalarMulPoint`, `Ed448.ScalarMulPoint` | The number of iterations is the bit length of the scalar. For a nonce this can reveal the private key after many signatures | Always iterate over the bit length of the group order, or of the clamped scalar if that is longer |
 | `Ed25519` and `Ed448`: `ReduceWideMod`, `ComputeS` | Branches on the nonce hash and on intermediate values of the secret scalar | Fixed iteration count, `ConditionalCopy`, no early exit |
-| `RsaCore.ModReduce` | Branches while reducing modulo the secret primes | The same |
+| `RSACore.ModReduce` | Branches while reducing modulo the secret primes | The same |
 | `MontgomeryContext.ModExp` | The number of iterations is the bit length of the exponent, also for `dp` and `dq` | Use the length of the prime for secret exponents |
-| `RsaCore.ModInverse` | Variable-time `BigInteger` inverse of the blinding factor | Invert the product with a second random value, then multiply that value out; or use a constant-time inverse |
-| `RsaCore.PrivateOp` | The CRT result is returned unchecked. A single calculation fault can reveal a prime | Check the result with the public exponent before returning it |
+| `RSACore.ModInverse` | Variable-time `BigInteger` inverse of the blinding factor | Invert the product with a second random value, then multiply that value out; or use a constant-time inverse |
+| `RSACore.PrivateOp` | The CRT result is returned unchecked. A single calculation fault can reveal a prime | Check the result with the public exponent before returning it |
 | `ECDsaCore.Rfc6979K` | Keeps the low bits of the candidate where RFC 6979 §2.3.2 takes the leftmost ones, which differs for P-521; the hash is not reduced modulo n as in §2.3.4 | Follow the RFC |
 | All private-key operations | Nonces, scalars, CRT values and blinding factors stay in memory; keys are erased with `Array.Clear` | `CryptographicOperations.ZeroMemory` in a `finally` |
 
@@ -290,7 +289,7 @@ are the temporary values within `MontgomeryContext`, which take their buffers fr
 
 | Key | Private operation | Default signature | Also allowed |
 | --- | --- | --- | --- |
-| RSA | Managed `RsaCipher` | PKCS#1 v1.5 with SHA-256 | PKCS#1 with SHA-384/512, PSS with SHA-256/384/512 |
+| RSA | Managed `RSAPkcs1` and `RSAPss` | PKCS#1 v1.5 with SHA-256 | PKCS#1 with SHA-384/512, PSS with SHA-256/384/512 |
 | EC P-256, P-384, P-521 | Managed `ECDsaCore`, nonce from RFC 6979 | SHA-256, SHA-384, SHA-512 by curve size | Any of the three |
 | Ed25519, Ed448 | Managed | Itself | Nothing |
 | ML-DSA | Managed `MLDsa.SignData`, empty context | Itself | Nothing |

@@ -50,11 +50,11 @@ public class PlatformAlgorithmTests
     public void OnlyRsaKeyGenerationUsesPlatform()
     {
         IEnumerable<Type> types = typeof(X509Certificate).Assembly.GetTypes().Concat(
-            typeof(RsaCipher).Assembly.GetTypes().Where(t =>
+            typeof(RSAKey).Assembly.GetTypes().Where(t =>
                 t.Namespace?.StartsWith("CryptoHives.Foundation.Security.Cryptography.Asymmetric", StringComparison.Ordinal) == true));
 
         var violations = new List<string>();
-        bool rsaCreateFound = false;
+        bool keyGenerationFound = false;
         foreach (Type type in types)
         {
             IEnumerable<MethodBase> methods = type.GetMethods(AllDeclared).Cast<MethodBase>().Concat(type.GetConstructors(AllDeclared));
@@ -64,9 +64,9 @@ public class PlatformAlgorithmTests
                 {
                     if (!IsPlatformEntryPoint(target)) continue;
 
-                    if (target.DeclaringType == typeof(Sys.RSA) && target.Name == nameof(Sys.RSA.Create))
+                    if (type == typeof(RSA) && method.Name == "CreateGenerator")
                     {
-                        rsaCreateFound = true;
+                        keyGenerationFound = true;
                         continue;
                     }
 
@@ -75,11 +75,7 @@ public class PlatformAlgorithmTests
             }
         }
 
-#if NETFRAMEWORK || LIB_NETSTANDARD
-        Assert.That(rsaCreateFound, Is.False, "RsaManaged is not part of this target.");
-#else
-        Assert.That(rsaCreateFound, Is.True, "The scan must find the known use.");
-#endif
+        Assert.That(keyGenerationFound, Is.True, "The scan must find the known use.");
         Assert.That(violations, Is.Empty);
     }
 
@@ -88,7 +84,7 @@ public class PlatformAlgorithmTests
     {
         Type? type = method.DeclaringType;
         return type?.Namespace?.StartsWith("System.Security.Cryptography", StringComparison.Ordinal) == true
-            && type.Assembly != typeof(RsaCipher).Assembly
+            && type.Assembly != typeof(RSAKey).Assembly
             && (method.IsStatic || (method.IsConstructor && !type.IsAbstract))
             && !_allowedTypes.Contains(type);
     }

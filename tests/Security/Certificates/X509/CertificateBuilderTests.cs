@@ -22,6 +22,8 @@ using System.Threading.Tasks;
 using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
 using Platform = System.Security.Cryptography.X509Certificates;
+using RSA = System.Security.Cryptography.RSA;
+using RSASignaturePadding = System.Security.Cryptography.RSASignaturePadding;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]

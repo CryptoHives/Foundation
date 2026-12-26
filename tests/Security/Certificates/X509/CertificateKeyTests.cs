@@ -21,6 +21,9 @@ using BcPublicKeyFactory = Org.BouncyCastle.Security.PublicKeyFactory;
 using Dsa = CryptoHives.Foundation.Security.Cryptography.Dsa;
 using ECDsa = System.Security.Cryptography.ECDsa;
 using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
+using RSA = System.Security.Cryptography.RSA;
+using RSAParameters = System.Security.Cryptography.RSAParameters;
+using RSASignaturePadding = System.Security.Cryptography.RSASignaturePadding;
 using X509Certificate = CryptoHives.Foundation.Security.Certificates.X509.X509Certificate;
 #if !NET462
 using ECCurve = System.Security.Cryptography.ECCurve;
