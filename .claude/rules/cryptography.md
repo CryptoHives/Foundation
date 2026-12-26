@@ -46,6 +46,11 @@ paths:
 - Decryption collects all padding checks without an early exit
 - Conformance: the CAVP vectors in `RsaCavpTests`. The files have no primes, so the tests derive them from n, e and d; values can lack leading zero digits. Interop vs BouncyCastle in `RsaCipherTests`, vs the platform in `RsaManagedTests`
 
+**ECDSA and ECDH (`src/Security/Cryptography/Asymmetric/EC/`):**
+- `EcDsaCipher`/`EcDhCipher` on every TFM; `EcDsaManaged : ECDsa` and `EcDhManaged : ECDiffieHellman` only where the target has the base class with the members they need. Never declare a missing base class ourselves
+- `EcMath` (Jacobian points) and `EcDsaCore` (RFC 6979 nonces) serve all curves of `WeierstrassCurve`. `ScalarMul` always runs over the full bit length of the order, so that its time does not depend on the nonce
+- Conformance: the RFC 6979 vectors. Interop vs the platform and BouncyCastle; `PlatformCurve` skips curves the platform does not have
+
 **NIST CAVP and ACVP vectors:** `CavpArchive` in the Cryptography tests reads the response files of the CAVP archives, and `AcvpFile` the JSON files of one ACVP-Server release (`acvp-archive-1`, gzipped copies). They are not checked in: `TestDownload` (`tests/Common/`) downloads a file on first use, checks its pinned SHA-256 and keeps it in the local application data of the user. It tries the GitHub release (`cavp-archive-1`, `acvp-archive-1`) first and NIST second. Mirrors of test data are tagged `<source>-archive-<number>`; never replace a file of such a release, add a new one. Offline the tests are skipped, on a build server they fail. Use `CavpArchive` for new CAVP vectors instead of literals; examples from the FIPS and SP documents are not in the archives and stay in the code
 
 **Mono JIT:** The Mono JIT miscompiles `(sum < addend ? 1 : 0)` carries on field-held state (s390x and ppc64le), so Poly1305 passes its accumulator to `MulReduce64` in locals only. A runtime check would not do: `HotPath` methods are compiled fully optimized on first call, often before a `static readonly` flag is initialized, and keep the check for good
