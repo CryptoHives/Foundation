@@ -22,7 +22,7 @@ using CryptographicException = System.Security.Cryptography.CryptographicExcepti
 /// to avoid branches and memory accesses that depend on secrets, which the JIT does not guarantee.
 /// </para>
 /// </remarks>
-internal static class RsaCore
+internal static class RSACore
 {
     /// <summary>
     /// Performs RSA public-key operation: result = message^e mod n.
@@ -31,7 +31,7 @@ internal static class RsaCore
     /// <param name="key">The RSA key parameters (public exponent and modulus required).</param>
     /// <returns>The result as a big-endian byte array of length equal to the modulus.</returns>
     /// <exception cref="ArgumentException">Thrown if the message is not less than the modulus.</exception>
-    public static byte[] PublicOp(ReadOnlySpan<byte> message, RsaKeyParameters key)
+    public static byte[] PublicOp(ReadOnlySpan<byte> message, RSAKeyParameters key)
     {
         byte[] output = new byte[key.Modulus.Length];
         PublicOp(message, key, output);
@@ -45,7 +45,7 @@ internal static class RsaCore
     /// <param name="key">The RSA key parameters (public exponent and modulus required).</param>
     /// <param name="destination">Receives the result; exactly the length of the modulus.</param>
     /// <exception cref="ArgumentException">Thrown if the message is not less than the modulus.</exception>
-    public static void PublicOp(ReadOnlySpan<byte> message, RsaKeyParameters key, Span<byte> destination)
+    public static void PublicOp(ReadOnlySpan<byte> message, RSAKeyParameters key, Span<byte> destination)
     {
         int nLen = key.Modulus.Length;
         if (destination.Length != nLen) throw new ArgumentException("The destination must have the length of the modulus.", nameof(destination));
@@ -78,7 +78,7 @@ internal static class RsaCore
     /// <exception cref="ArgumentException">Thrown if the key does not contain private components.</exception>
     /// <exception cref="CryptographicException">Thrown if the ciphertext is not less than the modulus, or if the
     /// result does not match the public key, after a calculation fault or because the key parameters are inconsistent.</exception>
-    public static byte[] PrivateOp(ReadOnlySpan<byte> ciphertext, RsaKeyParameters key)
+    public static byte[] PrivateOp(ReadOnlySpan<byte> ciphertext, RSAKeyParameters key)
     {
         if (!key.HasPrivateKey)
             throw new ArgumentException("Private key components required.", nameof(key));
@@ -149,7 +149,7 @@ internal static class RsaCore
     /// </summary>
     private static void CrtPrivateOp(
         ReadOnlySpan<ulong> c,
-        RsaKeyParameters key,
+        RSAKeyParameters key,
         int nLimbs,
         Span<ulong> result)
     {

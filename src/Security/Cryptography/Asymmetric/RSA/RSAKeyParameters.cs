@@ -24,7 +24,7 @@ using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.Cry
 /// The arrays are not copied, and <see cref="Dispose"/> erases the private ones.
 /// </para>
 /// </remarks>
-public sealed class RsaKeyParameters : IDisposable
+internal sealed class RSAKeyParameters : IDisposable
 {
     /// <summary>
     /// The largest modulus in bytes. The arithmetic takes its buffers from the stack, so the size of a key from
@@ -82,16 +82,16 @@ public sealed class RsaKeyParameters : IDisposable
     /// <summary>
     /// Gets the key size in bits (the bit length of the modulus).
     /// </summary>
-    public int KeySizeBits => RsaPss.GetBitLength(Modulus);
+    public int KeySizeBits => RSAPss.GetBitLength(Modulus);
 
     /// <summary>
-    /// Initializes a new <see cref="RsaKeyParameters"/> with public key components only.
+    /// Initializes a new <see cref="RSAKeyParameters"/> with public key components only.
     /// </summary>
     /// <param name="modulus">The RSA modulus n (big-endian).</param>
     /// <param name="publicExponent">The public exponent e (big-endian).</param>
     /// <exception cref="ArgumentNullException">A parameter is <c>null</c>.</exception>
     /// <exception cref="CryptographicException">The modulus is empty or longer than 16384 bits, or the exponent is longer than the modulus.</exception>
-    public RsaKeyParameters(byte[] modulus, byte[] publicExponent)
+    public RSAKeyParameters(byte[] modulus, byte[] publicExponent)
     {
         if (modulus is null) throw new ArgumentNullException(nameof(modulus));
         if (publicExponent is null) throw new ArgumentNullException(nameof(publicExponent));
@@ -103,7 +103,7 @@ public sealed class RsaKeyParameters : IDisposable
     }
 
     /// <summary>
-    /// Initializes a new <see cref="RsaKeyParameters"/> with full private key components.
+    /// Initializes a new <see cref="RSAKeyParameters"/> with full private key components.
     /// </summary>
     /// <param name="modulus">The RSA modulus n (big-endian).</param>
     /// <param name="publicExponent">The public exponent e (big-endian).</param>
@@ -115,7 +115,7 @@ public sealed class RsaKeyParameters : IDisposable
     /// <param name="qInv">The CRT coefficient qInv (big-endian).</param>
     /// <exception cref="ArgumentNullException">A parameter is <c>null</c>.</exception>
     /// <exception cref="CryptographicException">The modulus is empty or longer than 16384 bits, or another parameter is longer than the modulus.</exception>
-    public RsaKeyParameters(
+    public RSAKeyParameters(
         byte[] modulus,
         byte[] publicExponent,
         byte[] privateExponent,
@@ -149,15 +149,15 @@ public sealed class RsaKeyParameters : IDisposable
     /// <summary>
     /// Creates a public-only copy of this key, stripping private components.
     /// </summary>
-    /// <returns>A new <see cref="RsaKeyParameters"/> containing only the modulus and public exponent.</returns>
-    public RsaKeyParameters ToPublicKey() => new(
+    /// <returns>A new <see cref="RSAKeyParameters"/> containing only the modulus and public exponent.</returns>
+    public RSAKeyParameters ToPublicKey() => new(
         (byte[])Modulus.Clone(),
         (byte[])PublicExponent.Clone());
 
     /// <summary>
     /// Creates a copy of this key that does not share its arrays.
     /// </summary>
-    internal RsaKeyParameters Copy() => !HasPrivateKey ? ToPublicKey() : new(
+    internal RSAKeyParameters Copy() => !HasPrivateKey ? ToPublicKey() : new(
         (byte[])Modulus.Clone(),
         (byte[])PublicExponent.Clone(),
         (byte[])PrivateExponent!.Clone(),

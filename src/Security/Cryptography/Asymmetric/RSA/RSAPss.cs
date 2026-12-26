@@ -15,7 +15,7 @@ using RandomNumberGenerator = CryptoHives.Foundation.Security.Cryptography.Rng.R
 /// PSS (Probabilistic Signature Scheme) provides a provably secure signature
 /// scheme under the RSA assumption. It is preferred over PKCS#1 v1.5 for new applications.
 /// </remarks>
-internal static class RsaPss
+internal static class RSAPss
 {
     /// <summary>
     /// Signs a hash using RSASSA-PSS.
@@ -29,7 +29,7 @@ internal static class RsaPss
     public static byte[] Sign(
         ReadOnlySpan<byte> hash,
         HashAlgorithmName hashAlgorithm,
-        RsaKeyParameters key,
+        RSAKeyParameters key,
         int saltLength = -1)
     {
         int emBits = GetBitLength(key.Modulus) - 1;
@@ -38,7 +38,7 @@ internal static class RsaPss
         if (saltLength < 0) saltLength = hLen;
 
         byte[] em = PssEncode(hash, emBits, hashAlgorithm, saltLength);
-        return RsaCore.PrivateOp(em, key);
+        return RSACore.PrivateOp(em, key);
     }
 
     /// <summary>
@@ -54,7 +54,7 @@ internal static class RsaPss
         ReadOnlySpan<byte> hash,
         ReadOnlySpan<byte> signature,
         HashAlgorithmName hashAlgorithm,
-        RsaKeyParameters key,
+        RSAKeyParameters key,
         int saltLength = -1)
     {
         int k = key.Modulus.Length;
@@ -68,7 +68,7 @@ internal static class RsaPss
         Span<byte> em = k <= CryptoHelper.MaxStackBytes ? stackalloc byte[k] : new byte[k];
         try
         {
-            RsaCore.PublicOp(signature, key, em);
+            RSACore.PublicOp(signature, key, em);
         }
         catch (ArgumentException)
         {
@@ -139,7 +139,7 @@ internal static class RsaPss
         salt.CopyTo(db.AsSpan(dbLen - sLen));
 
         // dbMask = MGF1(H, dbLen)
-        byte[] dbMask = RsaOaep.Mgf1(h, dbLen, hashAlgorithm);
+        byte[] dbMask = RSAOaep.Mgf1(h, dbLen, hashAlgorithm);
 
         // maskedDB = DB ⊕ dbMask
         byte[] maskedDb = new byte[dbLen];
@@ -194,7 +194,7 @@ internal static class RsaPss
 
         // DB = maskedDB ⊕ MGF1(H, dbLen)
         Span<byte> db = dbLen <= CryptoHelper.MaxStackBytes ? stackalloc byte[dbLen] : new byte[dbLen];
-        RsaOaep.Mgf1(h, hashAlgorithm, db);
+        RSAOaep.Mgf1(h, hashAlgorithm, db);
         for (int i = 0; i < dbLen; i++)
         {
             db[i] ^= maskedDb[i];
