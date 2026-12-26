@@ -178,7 +178,7 @@ internal abstract class SlhDsaHash : IDisposable
             _sha256.AppendData(_paddedSeed256);
             _sha256.AppendData(_compressedAdrs);
             _sha256.AppendData(m1.Slice(0, P.N));
-            FinishTruncated(_sha256, 32, output);
+            FinishTruncated(_sha256, 32, output, isSecret: true);
         }
 
         public override void H(Adrs adrs, ReadOnlySpan<byte> left, ReadOnlySpan<byte> right, Span<byte> output)
@@ -189,7 +189,7 @@ internal abstract class SlhDsaHash : IDisposable
             sha.AppendData(_compressedAdrs);
             sha.AppendData(left.Slice(0, P.N));
             sha.AppendData(right.Slice(0, P.N));
-            FinishTruncated(sha, hashLen, output);
+            FinishTruncated(sha, hashLen, output, isSecret: false);
         }
 
         public override void T(Adrs adrs, ReadOnlySpan<byte> ml, Span<byte> output)
@@ -199,7 +199,7 @@ internal abstract class SlhDsaHash : IDisposable
             sha.AppendData(seed);
             sha.AppendData(_compressedAdrs);
             sha.AppendData(ml);
-            FinishTruncated(sha, hashLen, output);
+            FinishTruncated(sha, hashLen, output, isSecret: false);
         }
 
         public override void Prf(Adrs adrs, ReadOnlySpan<byte> skSeed, Span<byte> output)
@@ -208,7 +208,7 @@ internal abstract class SlhDsaHash : IDisposable
             _sha256.AppendData(_paddedSeed256);
             _sha256.AppendData(_compressedAdrs);
             _sha256.AppendData(skSeed.Slice(0, P.N));
-            FinishTruncated(_sha256, 32, output);
+            FinishTruncated(_sha256, 32, output, isSecret: true);
         }
 
         [SkipLocalsInit]
@@ -269,12 +269,15 @@ internal abstract class SlhDsaHash : IDisposable
             => P.N == 16 ? (_sha256, _paddedSeed256, 32) : (_sha512!, _paddedSeed512!, 64);
 
         [SkipLocalsInit]
-        private void FinishTruncated(Hash.HashAlgorithm sha, int hashLen, Span<byte> output)
+        private void FinishTruncated(Hash.HashAlgorithm sha, int hashLen, Span<byte> output, bool isSecret)
         {
             Span<byte> full = stackalloc byte[64];
             sha.TryGetHashAndReset(full.Slice(0, hashLen), out _);
             full.Slice(0, P.N).CopyTo(output);
-            CryptographicOperations.ZeroMemory(full);
+            if (isSecret)
+            {
+                CryptographicOperations.ZeroMemory(full);
+            }
         }
 
         /// <summary>

@@ -359,12 +359,12 @@ public sealed class Lsh256 : HashAlgorithm
     {
         if (disposing)
         {
-            Array.Clear(_cvL, 0, _cvL.Length);
-            Array.Clear(_cvR, 0, _cvR.Length);
-            Array.Clear(_submsgEL, 0, _submsgEL.Length);
-            Array.Clear(_submsgER, 0, _submsgER.Length);
-            Array.Clear(_submsgOL, 0, _submsgOL.Length);
-            Array.Clear(_submsgOR, 0, _submsgOR.Length);
+            CryptographicOperations.ZeroMemory(_cvL);
+            CryptographicOperations.ZeroMemory(_cvR);
+            CryptographicOperations.ZeroMemory(_submsgEL);
+            CryptographicOperations.ZeroMemory(_submsgER);
+            CryptographicOperations.ZeroMemory(_submsgOL);
+            CryptographicOperations.ZeroMemory(_submsgOR);
             ClearBuffer(_buffer);
             _disposed = true;
         }

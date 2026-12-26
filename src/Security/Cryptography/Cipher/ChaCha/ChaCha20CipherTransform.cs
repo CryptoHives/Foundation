@@ -171,7 +171,8 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
     {
         _counter = _initialCounter;
         _keystreamPosition = ChaChaCore.BlockSizeBytes; // Force regeneration
-        Array.Clear(_keystreamBuffer, 0, _keystreamBuffer.Length);
+        // A plain clear is safe here, as the next message uses the memory again.
+        _keystreamBuffer.AsSpan().Clear();
     }
 
     /// <inheritdoc/>
@@ -179,9 +180,8 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
     {
         if (!_disposed)
         {
-            Array.Clear(_key, 0, _key.Length);
-            Array.Clear(_nonce, 0, _nonce.Length);
-            Array.Clear(_keystreamBuffer, 0, _keystreamBuffer.Length);
+            CryptographicOperations.ZeroMemory(_key);
+            CryptographicOperations.ZeroMemory(_keystreamBuffer);
             _disposed = true;
         }
     }

@@ -118,7 +118,6 @@ internal static class Pkcs12Kdf
             CryptographicOperations.ZeroMemory(b);
             CryptographicOperations.ZeroMemory(i);
             CryptographicOperations.ZeroMemory(p);
-            CryptographicOperations.ZeroMemory(s);
         }
     }
 

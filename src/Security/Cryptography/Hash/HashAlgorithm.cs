@@ -393,6 +393,6 @@ public abstract class HashAlgorithm : System.Security.Cryptography.HashAlgorithm
     /// <param name="data">The data to clear.</param>
     protected static void ClearBuffer(Span<byte> data)
     {
-        data.Clear();
+        CryptographicOperations.ZeroMemory(data);
     }
 }

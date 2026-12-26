@@ -331,7 +331,8 @@ public sealed class KT128 : HashAlgorithm, IExtendableOutput
         interiorMarker[0] = 0x03;
         _outer.Absorb(interiorMarker);
 
-        ArrayPool<byte>.Shared.Return(_head!, clearArray: true);
+        CryptographicOperations.ZeroMemory(_head!);
+        ArrayPool<byte>.Shared.Return(_head!);
         _head = null;
         _headLength = 0;
 
@@ -429,11 +430,13 @@ public sealed class KT128 : HashAlgorithm, IExtendableOutput
         {
             _inner.Dispose();
             _outer.Dispose();
+            ClearBuffer(_customization);
 
             if (_head != null)
             {
-                // Clear and return to pool to avoid leaking sensitive data
-                ArrayPool<byte>.Shared.Return(_head, clearArray: true);
+                // Erase before the return to avoid leaking sensitive data
+                CryptographicOperations.ZeroMemory(_head);
+                ArrayPool<byte>.Shared.Return(_head);
                 _head = null;
             }
 

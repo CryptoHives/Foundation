@@ -106,7 +106,8 @@ public class RandomNumberGenerator : IDisposable
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(temp, clearArray: true);
+            CryptographicOperations.ZeroMemory(temp);
+            ArrayPool<byte>.Shared.Return(temp);
         }
 #endif
     }

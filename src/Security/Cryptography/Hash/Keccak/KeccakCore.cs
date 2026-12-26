@@ -54,7 +54,8 @@ public abstract class KeccakCore : HashAlgorithm
         if (_disposed) throw new ObjectDisposedException(GetType().Name);
 
         _keccakCore.Reset();
-        ClearBuffer(_buffer);
+        // A plain clear is safe here, as the next message uses the memory again.
+        _buffer.AsSpan().Clear();
         _bufferLength = 0;
     }
 
@@ -106,7 +107,7 @@ public abstract class KeccakCore : HashAlgorithm
     {
         if (disposing)
         {
-            _keccakCore.Reset();
+            _keccakCore.Clear();
             ClearBuffer(_buffer);
             _disposed = true;
         }
