@@ -139,7 +139,7 @@ public class ECMathTests
     [TestCaseSource(nameof(CurveNames))]
     public void ScalarMulBaseOfNegativeScalarIsNegatedPoint(string curveName)
     {
-        var curve = ECDsaCipher.ResolveCurve(curveName);
+        var curve = ECDsaKey.ResolveCurve(curveName);
         var ec = new ECMath(curve);
         var order = ToInteger(curve.N);
         var prime = ToInteger(curve.P);
@@ -159,7 +159,7 @@ public class ECMathTests
     [TestCaseSource(nameof(CurveNames))]
     public void ScalarMulBaseOfZeroAndOrderIsInfinity(string curveName)
     {
-        var curve = ECDsaCipher.ResolveCurve(curveName);
+        var curve = ECDsaKey.ResolveCurve(curveName);
         var ec = new ECMath(curve);
 
         foreach (var scalar in new[] { BigInteger.Zero, ToInteger(curve.N) })
@@ -324,7 +324,7 @@ public class ECMathTests
     [TestCase("brainpoolP512r1")]
     public void GeneratedKeyPairsAgreeOnSecret(string curveName)
     {
-        var curve = ECDsaCipher.ResolveCurve(curveName);
+        var curve = ECDsaKey.ResolveCurve(curveName);
         var (d1, x1, y1) = ECMath.GenerateKeyPair(curve);
         var (d2, x2, y2) = ECMath.GenerateKeyPair(curve);
 
@@ -339,7 +339,7 @@ public class ECMathTests
     [Test]
     public void DeriveSharedSecretRejectsCoordinateLongerThanField()
     {
-        var curve = ECDsaCipher.ResolveCurve("nistP256");
+        var curve = ECDsaKey.ResolveCurve("nistP256");
         var (d, x, y) = ECMath.GenerateKeyPair(curve);
         byte[] longX = new byte[x.Length + 1];
         longX[0] = 1;

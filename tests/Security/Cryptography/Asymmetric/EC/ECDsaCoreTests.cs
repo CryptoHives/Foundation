@@ -109,7 +109,7 @@ public class ECDsaCoreTests
     public void Rfc6979DeterministicSignature(
         string curveName, string hashName, string message, string privateKey, string expectedR, string expectedS)
     {
-        var curve = ECDsaCipher.ResolveCurve(curveName);
+        var curve = ECDsaKey.ResolveCurve(curveName);
         var hashAlgorithm = new HashAlgorithmName(hashName);
         byte[] hash = CryptoHelper.HashData(hashAlgorithm, Encoding.ASCII.GetBytes(message));
 
@@ -139,7 +139,7 @@ public class ECDsaCoreTests
     [TestCase("brainpoolP512r1", -1, false)]
     public void VerifyHandlesSpecialPointAdditions(string curveName, int digestOverR, bool isValid)
     {
-        var curve = ECDsaCipher.ResolveCurve(curveName);
+        var curve = ECDsaKey.ResolveCurve(curveName);
         int size = curve.FieldSize;
         var n = new BigInteger(1, curve.N);
 
@@ -171,7 +171,7 @@ public class ECDsaCoreTests
     [TestCase("nistP521")]
     public void ValueLongerThanFieldIsRejected(string curveName)
     {
-        var curve = ECDsaCipher.ResolveCurve(curveName);
+        var curve = ECDsaKey.ResolveCurve(curveName);
         byte[] hash = CryptoHelper.HashData(HashAlgorithmName.SHA256, [1, 2, 3]);
         byte[] privateKey = new byte[curve.FieldSize];
         privateKey[^1] = 5;

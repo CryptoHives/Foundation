@@ -21,35 +21,43 @@ using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.Cry
 /// private key and Q is the remote public key.
 /// </para>
 /// </remarks>
-public sealed class ECDiffieHellmanCipher : IECDiffieHellman
+internal sealed class ECDiffieHellmanKey : IDisposable
 {
     private WeierstrassCurve? _curve;
     private byte[]? _privateKey;
     private byte[]? _publicKeyX;
     private byte[]? _publicKeyY;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Gets the curve name (e.g., "P-256").
+    /// </summary>
     public string CurveName => _curve?.Name ?? string.Empty;
 
     /// <summary>
-    /// Initializes a new <see cref="ECDiffieHellmanCipher"/> with no key.
+    /// Initializes a new <see cref="ECDiffieHellmanKey"/> with no key.
     /// </summary>
-    public ECDiffieHellmanCipher()
+    public ECDiffieHellmanKey()
     {
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Generates a new ephemeral key pair for the specified curve.
+    /// </summary>
+    /// <param name="curveName">The curve name or OID (e.g., "nistP256").</param>
     public void GenerateKeyPair(string curveName)
     {
         if (curveName is null) throw new ArgumentNullException(nameof(curveName));
 
-        var curve = ECDsaCipher.ResolveCurve(curveName);
+        var curve = ECDsaKey.ResolveCurve(curveName);
         ErasePrivateKey();
         (_privateKey, _publicKeyX, _publicKeyY) = ECMath.GenerateKeyPair(curve);
         _curve = curve;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Exports the public key coordinates.
+    /// </summary>
+    /// <returns>A tuple of the X and Y coordinates as big-endian byte arrays.</returns>
     /// <exception cref="CryptographicException">No key has been generated.</exception>
     public (byte[] x, byte[] y) ExportPublicKey()
     {
@@ -58,7 +66,15 @@ public sealed class ECDiffieHellmanCipher : IECDiffieHellman
         return ((byte[])_publicKeyX.Clone(), (byte[])_publicKeyY.Clone());
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Derives the raw shared secret from the local private key and the other party's public key.
+    /// </summary>
+    /// <param name="otherPublicKeyX">The other party's public key X coordinate (big-endian).</param>
+    /// <param name="otherPublicKeyY">The other party's public key Y coordinate (big-endian).</param>
+    /// <returns>The shared secret X coordinate as big-endian bytes.</returns>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">
+    /// No private key is available, or the public key is not on the curve.
+    /// </exception>
     public byte[] DeriveSharedSecret(byte[] otherPublicKeyX, byte[] otherPublicKeyY)
     {
         if (otherPublicKeyX is null) throw new ArgumentNullException(nameof(otherPublicKeyX));

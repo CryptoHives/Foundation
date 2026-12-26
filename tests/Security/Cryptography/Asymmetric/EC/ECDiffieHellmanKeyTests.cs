@@ -15,7 +15,7 @@ using System.Security.Cryptography;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
-public class ECDiffieHellmanCipherTests
+public class ECDiffieHellmanKeyTests
 {
     [TestCase("nistP256", "P-256")]
     [TestCase("nistP384", "P-384")]
@@ -26,9 +26,9 @@ public class ECDiffieHellmanCipherTests
     [TestCase("secp256k1", "secp256k1")]
     public void SharedSecretMatchesBouncyCastle(string curveName, string referenceName)
     {
-        using var cipher = new ECDiffieHellmanCipher();
-        cipher.GenerateKeyPair(curveName);
-        (byte[] x, byte[] y) = cipher.ExportPublicKey();
+        using var key = new ECDiffieHellmanKey();
+        key.GenerateKeyPair(curveName);
+        (byte[] x, byte[] y) = key.ExportPublicKey();
 
         var domain = new ECDomainParameters(ECNamedCurveTable.GetByName(referenceName));
         var generator = new ECKeyPairGenerator();
@@ -41,7 +41,7 @@ public class ECDiffieHellmanCipherTests
         var publicKey = new ECPublicKeyParameters(domain.Curve.CreatePoint(new(1, x), new(1, y)), domain);
         byte[] expected = BigIntegers.AsUnsignedByteArray(agreement.GetFieldSize(), agreement.CalculateAgreement(publicKey));
 
-        byte[] secret = cipher.DeriveSharedSecret(
+        byte[] secret = key.DeriveSharedSecret(
             otherPublic.AffineXCoord.GetEncoded(), otherPublic.AffineYCoord.GetEncoded());
 
         Assert.That(secret, Is.EqualTo(expected));
@@ -50,20 +50,20 @@ public class ECDiffieHellmanCipherTests
     [Test]
     public void PublicKeyNotOnTheCurveThrows()
     {
-        using var cipher = new ECDiffieHellmanCipher();
-        cipher.GenerateKeyPair("nistP256");
+        using var key = new ECDiffieHellmanKey();
+        key.GenerateKeyPair("nistP256");
         byte[] one = new byte[32];
         one[31] = 1;
 
-        Assert.Throws<CryptographicException>(() => cipher.DeriveSharedSecret(one, one));
+        Assert.Throws<CryptographicException>(() => key.DeriveSharedSecret(one, one));
     }
 
     [Test]
     public void MissingKeyThrows()
     {
-        using var cipher = new ECDiffieHellmanCipher();
+        using var key = new ECDiffieHellmanKey();
 
-        Assert.Throws<CryptographicException>(() => cipher.ExportPublicKey());
-        Assert.Throws<CryptographicException>(() => cipher.DeriveSharedSecret(new byte[32], new byte[32]));
+        Assert.Throws<CryptographicException>(() => key.ExportPublicKey());
+        Assert.Throws<CryptographicException>(() => key.DeriveSharedSecret(new byte[32], new byte[32]));
     }
 }

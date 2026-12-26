@@ -114,7 +114,7 @@ internal sealed class ECManagedKey : IDisposable
     public static WeierstrassCurve ResolveCurve(ECCurve curve)
     {
         string? oid = curve.Oid?.Value;
-        return ECDsaCipher.ResolveCurve(string.IsNullOrEmpty(oid) ? curve.Oid?.FriendlyName ?? string.Empty : oid!);
+        return ECDsaKey.ResolveCurve(string.IsNullOrEmpty(oid) ? curve.Oid?.FriendlyName ?? string.Empty : oid!);
     }
 
     /// <inheritdoc/>

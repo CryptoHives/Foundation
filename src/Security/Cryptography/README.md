@@ -70,7 +70,7 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 
 `RsaManaged` (.NET 8 and later) derives from the in-box `RSA` class, and `RsaCipher` offers the same operations on every target. Neither generates keys in managed code: `RsaManaged` takes a new key pair from the platform, and `RsaCipher` needs an existing key. Both are in the `Asymmetric` namespace.
 
-`ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name, `ECDsa` on every target except net462, `ECDiffieHellman` on every target except net462 and netstandard2.0. `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box counterparts, so changing the `using` ports the code. `ECDsaCipher` and `ECDiffieHellmanCipher` have their own API and work on every target.
+`ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name, `ECDsa` on every target except net462, `ECDiffieHellman` on every target except net462 and netstandard2.0. `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box counterparts, so changing the `using` ports the code.
 
 `AesKeyWrapPad` has the key wrap API of the in-box `Aes` type (KWP from .NET 10, KW from .NET 11) on every target, and `Aes128/192/256.Create(key)` creates an instance whose key is fixed and cannot be read back, as with the AEAD types.
 
@@ -189,18 +189,14 @@ bool valid = rsa.VerifyPss(hash, signature, "SHA256");
 
 For encryption use OAEP. Decryption with PKCS#1 v1.5 is there for older protocols: whoever learns that the padding was invalid can decrypt messages with many attempts, so do not reveal the exception to the sender.
 
-### ECDSA Signatures (`ECDsaCipher`)
+### ECDSA Signatures (`ECDsa`)
 
 ```csharp
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
-using CryptoHives.Foundation.Security.Cryptography.Hash;
 
-using var ecdsa = new ECDsaCipher("nistP256");
-using var sha256 = SHA256.Create();
-byte[] hash = sha256.ComputeHash(data);
-
-byte[] signature = ecdsa.SignHash(hash);
-bool valid = ecdsa.VerifyHash(hash, signature);
+using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+byte[] signature = ecdsa.SignData(data, HashAlgorithmName.SHA256);
+bool valid = ecdsa.VerifyData(data, signature, HashAlgorithmName.SHA256);
 ```
 
 The signature is `r || s` with values of fixed size (IEEE P1363), as with the in-box `ECDsa`.

@@ -24,40 +24,55 @@ using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.Cry
 /// brainpoolP256r1, brainpoolP384r1, brainpoolP512r1, and their OID forms.
 /// </para>
 /// </remarks>
-public sealed class ECDsaCipher : IECDsa
+internal sealed class ECDsaKey : IDisposable
 {
     private WeierstrassCurve? _curve;
     private byte[]? _privateKey;
     private byte[]? _publicKeyX;
     private byte[]? _publicKeyY;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Gets the curve name (e.g., "P-256").
+    /// </summary>
     public string CurveName => _curve?.Name ?? string.Empty;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Gets the key size in bits.
+    /// </summary>
     public int KeySizeBits => _curve?.FieldBits ?? 0;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Gets a value indicating whether this instance contains a private key.
+    /// </summary>
     public bool HasPrivateKey => _privateKey is not null;
 
     /// <summary>
-    /// Initializes a new <see cref="ECDsaCipher"/> with no key.
+    /// Initializes a new <see cref="ECDsaKey"/> with no key.
     /// </summary>
-    public ECDsaCipher()
+    public ECDsaKey()
     {
     }
 
     /// <summary>
-    /// Initializes a new <see cref="ECDsaCipher"/> and generates a key pair for the specified curve.
+    /// Initializes a new <see cref="ECDsaKey"/> and generates a key pair for the specified curve.
     /// </summary>
     /// <param name="curveName">The curve name or OID (e.g., "nistP256").</param>
     /// <exception cref="CryptographicException">The curve is not supported.</exception>
-    public ECDsaCipher(string curveName)
+    public ECDsaKey(string curveName)
     {
         GenerateKey(curveName);
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Imports a full key pair (private and public).
+    /// </summary>
+    /// <param name="privateKey">The private key scalar d (big-endian).</param>
+    /// <param name="publicKeyX">The public key X coordinate (big-endian).</param>
+    /// <param name="publicKeyY">The public key Y coordinate (big-endian).</param>
+    /// <param name="curveName">The curve name or OID.</param>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">
+    /// The curve is not supported, a value is out of range, or the keys do not belong together.
+    /// </exception>
     public void ImportKey(byte[] privateKey, byte[] publicKeyX, byte[] publicKeyY, string curveName)
     {
         if (privateKey is null) throw new ArgumentNullException(nameof(privateKey));
@@ -68,7 +83,15 @@ public sealed class ECDsaCipher : IECDsa
         Import(privateKey, publicKeyX, publicKeyY, curveName);
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Imports a public key only.
+    /// </summary>
+    /// <param name="publicKeyX">The public key X coordinate (big-endian).</param>
+    /// <param name="publicKeyY">The public key Y coordinate (big-endian).</param>
+    /// <param name="curveName">The curve name or OID.</param>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">
+    /// The curve is not supported, or the public key is not a point on the curve.
+    /// </exception>
     public void ImportPublicKey(byte[] publicKeyX, byte[] publicKeyY, string curveName)
     {
         if (publicKeyX is null) throw new ArgumentNullException(nameof(publicKeyX));
@@ -78,7 +101,10 @@ public sealed class ECDsaCipher : IECDsa
         Import(null, publicKeyX, publicKeyY, curveName);
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Exports the public key coordinates.
+    /// </summary>
+    /// <returns>A tuple of the X and Y coordinates as big-endian byte arrays.</returns>
     /// <exception cref="CryptographicException">No key has been imported.</exception>
     public (byte[] x, byte[] y) ExportPublicKey()
     {
@@ -87,11 +113,19 @@ public sealed class ECDsaCipher : IECDsa
         return ((byte[])_publicKeyX.Clone(), (byte[])_publicKeyY.Clone());
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Exports the private key scalar, or <c>null</c> if no private key is available.
+    /// </summary>
+    /// <returns>The private key d as a big-endian byte array, or <c>null</c>.</returns>
     public byte[]? ExportPrivateKey() =>
         _privateKey is not null ? (byte[])_privateKey.Clone() : null;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Signs a hash using ECDSA.
+    /// </summary>
+    /// <param name="hash">The hash value to sign.</param>
+    /// <returns>The signature in IEEE P1363 format (r || s).</returns>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">No private key is available.</exception>
     public byte[] SignHash(ReadOnlySpan<byte> hash)
     {
         if (_privateKey is null) throw new CryptographicException("Private key required for signing.");
@@ -107,7 +141,12 @@ public sealed class ECDsaCipher : IECDsa
         return signature;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Verifies an ECDSA signature against a hash.
+    /// </summary>
+    /// <param name="hash">The hash value to verify.</param>
+    /// <param name="signature">The signature in IEEE P1363 format (r || s).</param>
+    /// <returns><c>true</c> if the signature is valid; otherwise, <c>false</c>.</returns>
     public bool VerifyHash(ReadOnlySpan<byte> hash, ReadOnlySpan<byte> signature)
     {
         if (_publicKeyX is null || _publicKeyY is null || _curve is null)

@@ -245,9 +245,6 @@ Curves, by name or OID: `nistP256`, `nistP384`, `nistP521`, `brainpoolP256r1`, `
   `using System.Security.Cryptography;` with the namespace above; the code stays the same. `ECCurve`,
   `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` (.NET 8 and later) are in the same
   namespace and convert implicitly from and to the in-box types.
-- **`ECDsaCipher`** (all targets, `IECDsa`) — `new ECDsaCipher(string curveName)` generates a key;
-  `new ECDsaCipher()` has none until an import.
-- **`ECDiffieHellmanCipher`** (all targets, `IECDiffieHellman`) — call `GenerateKeyPair` before use.
 
 Where `ECDsa` and `ECDiffieHellman` differ from the in-box types:
 
@@ -260,18 +257,13 @@ Where `ECDsa` and `ECDiffieHellman` differ from the in-box types:
   `using CryptographicException = System.Security.Cryptography.CryptographicException;`.
 
 ```csharp
-using var ecdsa = new ECDsaCipher("nistP256");
-byte[] signature = ecdsa.SignHash(hash);                   // the hash, not the data; r || s
-bool valid = ecdsa.VerifyHash(hash, signature);
+using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+byte[] signature = ecdsa.SignData(data, HashAlgorithmName.SHA256);      // r || s
+bool valid = ecdsa.VerifyData(data, signature, HashAlgorithmName.SHA256);
 
-using var ecdh = new ECDiffieHellmanCipher();
-ecdh.GenerateKeyPair("nistP256");
-(byte[] x, byte[] y) = ecdh.ExportPublicKey();
-byte[] secret = ecdh.DeriveSharedSecret(otherX, otherY);   // raw X coordinate: use it as KDF input
+using ECDiffieHellman ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+byte[] key = ecdh.DeriveKeyFromHash(otherPublicKey, HashAlgorithmName.SHA256);
 ```
-
-`ECDsaCipher` also has `ImportKey(d, x, y, curveName)`, `ImportPublicKey(x, y, curveName)`,
-`ExportPublicKey()`, `ExportPrivateKey()`, `HasPrivateKey`, `CurveName` and `KeySizeBits`.
 
 **Hard rule:** erase a shared secret with `CryptographicOperations.ZeroMemory`.
 
