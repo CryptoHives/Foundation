@@ -204,33 +204,26 @@ Members (`X` = `X25519DiffieHellman` or `X448DiffieHellman`):
 
 `using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`
 
-RFC 8017 with SHA-1, SHA-256, SHA-384 and SHA-512. Two types:
+RFC 8017 with SHA-1, SHA-256, SHA-384 and SHA-512. **`RSA`** (all targets) derives from the in-box class of the
+same name. Replace `using System.Security.Cryptography;` with the namespace above; the code stays the same.
+`RSAParameters`, `RSASignaturePadding`, `RSAEncryptionPadding` and `HashAlgorithmName` are in the same
+namespace and convert implicitly from and to the in-box types.
 
-- **`RsaManaged`** (.NET 8 and later) derives from `System.Security.Cryptography.RSA`: replace
-  `RSA.Create()` with `new RsaManaged()`. New key pairs come from the platform (2048, 3072 or 4096
-  bits). PSS uses a salt of the hash length.
-- **`RsaCipher`** (all targets, `IRsaCipher`) works on `RsaKeyParameters`, big-endian values as in
-  `RSAParameters`, up to 16384 bits. It has no key generation and no key formats.
+Where `RSA` differs from the in-box type:
+
+- `Create` accepts 2048, 3072 and 4096 bits, and `Create()` gives 2048 bits (1024 on .NET Framework). Imported
+  keys can have up to 16384 bits. A new key pair comes from the platform.
+- PSS uses a salt of the hash length, and there is no SHA-3.
+- `CryptographicException` and files that need both namespaces: see ECDSA and ECDH below.
 
 ```csharp
-using var rsa = new RsaCipher(new RsaKeyParameters(n, e, d, p, q, dp, dq, qInv));
-byte[] signature = rsa.SignPss(hash, "SHA256");            // the hash, not the data
-bool valid = rsa.VerifyPss(hash, signature, "SHA256");
+using RSA rsa = RSA.Create(3072);
+byte[] signature = rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+bool valid = rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
 ```
 
-`RsaCipher` members:
-
-- `byte[] SignPkcs1 | SignPss(ReadOnlySpan<byte> hash, string hashAlgorithm)` and
-  `bool VerifyPkcs1 | VerifyPss(ReadOnlySpan<byte> hash, ReadOnlySpan<byte> signature, string hashAlgorithm)`;
-  the PSS members take an optional `int saltLength`, by default the hash length.
-- `byte[] EncryptOaep | DecryptOaep(ReadOnlySpan<byte>, string hashAlgorithm)` and
-  `byte[] EncryptPkcs1 | DecryptPkcs1(ReadOnlySpan<byte>)`.
-- `void ImportKey(RsaKeyParameters)`, `RsaKeyParameters ExportKey(bool includePrivateParameters)`,
-  `bool HasPrivateKey { get; }`, `int KeySizeBits { get; }`.
-
-**Hard rules:** an imported `RsaKeyParameters` belongs to the cipher, which erases it on dispose; an
-exported one is a copy that you dispose. Prefer OAEP and PSS. Do not reveal an exception of
-`DecryptPkcs1` to the sender of the message, since it can be used as a padding oracle.
+**Hard rules:** prefer OAEP and PSS. Do not reveal an exception of a decryption with
+`RSAEncryptionPadding.Pkcs1` to the sender of the message, since it can be used as a padding oracle.
 
 ---
 

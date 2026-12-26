@@ -17,7 +17,7 @@ using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
-public class RsaCipherTests
+public class RSAKeyTests
 {
     // With 2049 bits the PSS encoding is one byte shorter than the modulus, and the primes differ in limb count.
     private static readonly int[] _keySizes = [1024, 2048, 2049, 3072];
@@ -28,9 +28,9 @@ public class RsaCipherTests
     public void Pkcs1SignatureMatchesBouncyCastle(
         [ValueSource(nameof(_keySizes))] int bits, [Values("SHA1", "SHA256", "SHA384", "SHA512")] string hashName)
     {
-        using var rsa = new RsaCipher(RsaTestKey.Create(bits));
+        using var rsa = new RSAKey(RSATestKey.Create(bits));
         var signer = new RsaDigestSigner(CreateDigest(hashName));
-        signer.Init(true, RsaTestKey.Pair(bits).Private);
+        signer.Init(true, RSATestKey.Pair(bits).Private);
         signer.BlockUpdate(_message, 0, _message.Length);
         byte[] expected = signer.GenerateSignature();
         byte[] hash = Hash(hashName);
@@ -43,17 +43,17 @@ public class RsaCipherTests
     public void PssSignaturesInteroperateWithBouncyCastle(
         [ValueSource(nameof(_keySizes))] int bits, [Values("SHA1", "SHA256", "SHA384")] string hashName, [Values(-1, 0, 11)] int saltLength)
     {
-        using var rsa = new RsaCipher(RsaTestKey.Create(bits));
+        using var rsa = new RSAKey(RSATestKey.Create(bits));
         byte[] hash = Hash(hashName);
         IDigest digest = CreateDigest(hashName);
         var signer = new PssSigner(new RsaEngine(), digest, saltLength < 0 ? digest.GetDigestSize() : saltLength);
 
-        signer.Init(true, RsaTestKey.Pair(bits).Private);
+        signer.Init(true, RSATestKey.Pair(bits).Private);
         signer.BlockUpdate(_message, 0, _message.Length);
         Assert.That(rsa.VerifyPss(hash, signer.GenerateSignature(), hashName, saltLength), Is.True);
 
         byte[] signature = rsa.SignPss(hash, hashName, saltLength);
-        signer.Init(false, RsaTestKey.Pair(bits).Public);
+        signer.Init(false, RSATestKey.Pair(bits).Public);
         signer.BlockUpdate(_message, 0, _message.Length);
         Assert.That(signer.VerifySignature(signature), Is.True);
         Assert.That(rsa.VerifyPss(hash, signature, hashName, saltLength + 2), Is.False);
@@ -63,15 +63,15 @@ public class RsaCipherTests
     public void OaepInteroperatesWithBouncyCastle(
         [ValueSource(nameof(_keySizes))] int bits, [Values("SHA1", "SHA256", "SHA384")] string hashName, [Values] bool longest)
     {
-        using var rsa = new RsaCipher(RsaTestKey.Create(bits));
+        using var rsa = new RSAKey(RSATestKey.Create(bits));
         var engine = new OaepEncoding(new RsaBlindedEngine(), CreateDigest(hashName));
         byte[] plaintext = longest ? CreatePlaintext(((bits + 7) / 8) - (2 * Hash(hashName).Length) - 2) : [];
 
-        engine.Init(false, RsaTestKey.Pair(bits).Private);
+        engine.Init(false, RSATestKey.Pair(bits).Private);
         byte[] ciphertext = rsa.EncryptOaep(plaintext, hashName);
         Assert.That(engine.ProcessBlock(ciphertext, 0, ciphertext.Length), Is.EqualTo(plaintext));
 
-        engine.Init(true, RsaTestKey.Pair(bits).Public);
+        engine.Init(true, RSATestKey.Pair(bits).Public);
         Assert.That(rsa.DecryptOaep(engine.ProcessBlock(plaintext, 0, plaintext.Length), hashName), Is.EqualTo(plaintext));
         Assert.Throws<CryptographicException>(() => rsa.EncryptOaep(new byte[bits / 8], hashName));
     }
@@ -79,16 +79,16 @@ public class RsaCipherTests
     [Test]
     public void Pkcs1EncryptionInteroperatesWithBouncyCastle([ValueSource(nameof(_keySizes))] int bits, [Values] bool longest)
     {
-        using var rsa = new RsaCipher(RsaTestKey.Create(bits));
+        using var rsa = new RSAKey(RSATestKey.Create(bits));
         var engine = new Pkcs1Encoding(new RsaBlindedEngine());
         int maximum = ((bits + 7) / 8) - 11;
         byte[] plaintext = CreatePlaintext(longest ? maximum : 1);
 
-        engine.Init(false, RsaTestKey.Pair(bits).Private);
+        engine.Init(false, RSATestKey.Pair(bits).Private);
         byte[] ciphertext = rsa.EncryptPkcs1(plaintext);
         Assert.That(engine.ProcessBlock(ciphertext, 0, ciphertext.Length), Is.EqualTo(plaintext));
 
-        engine.Init(true, RsaTestKey.Pair(bits).Public);
+        engine.Init(true, RSATestKey.Pair(bits).Public);
         Assert.That(rsa.DecryptPkcs1(engine.ProcessBlock(plaintext, 0, plaintext.Length)), Is.EqualTo(plaintext));
         Assert.Throws<CryptographicException>(() => rsa.EncryptPkcs1(new byte[maximum + 1]));
     }
@@ -96,7 +96,7 @@ public class RsaCipherTests
     [Test]
     public void OaepWithAnotherHashOrChangedCiphertextThrows()
     {
-        using var rsa = new RsaCipher(RsaTestKey.Create());
+        using var rsa = new RSAKey(RSATestKey.Create());
         byte[] ciphertext = rsa.EncryptOaep(_message, "SHA256");
 
         Assert.Throws<CryptographicException>(() => rsa.DecryptOaep(ciphertext, "SHA1"));
@@ -107,8 +107,8 @@ public class RsaCipherTests
     [Test]
     public void CiphertextNotBelowTheModulusThrows()
     {
-        using var rsa = new RsaCipher(RsaTestKey.Create());
-        byte[] ciphertext = RsaTestKey.Values()[0];
+        using var rsa = new RSAKey(RSATestKey.Create());
+        byte[] ciphertext = RSATestKey.Values()[0];
 
         Assert.Throws<CryptographicException>(() => rsa.DecryptPkcs1(ciphertext));
         Assert.Throws<CryptographicException>(() => rsa.DecryptOaep(ciphertext, "SHA256"));
@@ -119,7 +119,7 @@ public class RsaCipherTests
     [TestCase(-1)]
     public void SignatureOfWrongLengthIsRejected(int extraBytes)
     {
-        using var rsa = new RsaCipher(RsaTestKey.Create());
+        using var rsa = new RSAKey(RSATestKey.Create());
         byte[] hash = Hash("SHA256");
         byte[] pkcs1 = rsa.SignPkcs1(hash, "SHA256");
         byte[] pss = rsa.SignPss(hash, "SHA256");
@@ -134,7 +134,7 @@ public class RsaCipherTests
     [TestCase(-1)]
     public void CiphertextOfWrongLengthIsRejected(int extraBytes)
     {
-        using var rsa = new RsaCipher(RsaTestKey.Create());
+        using var rsa = new RSAKey(RSATestKey.Create());
         byte[] pkcs1 = rsa.EncryptPkcs1(_message);
         byte[] oaep = rsa.EncryptOaep(_message, "SHA256");
         Array.Resize(ref pkcs1, pkcs1.Length + extraBytes);
@@ -150,7 +150,7 @@ public class RsaCipherTests
     [TestCase(64)]
     public void HashOfWrongLengthIsRejected(int length)
     {
-        using var rsa = new RsaCipher(RsaTestKey.Create());
+        using var rsa = new RSAKey(RSATestKey.Create());
         byte[] hash = new byte[length];
         byte[] signature = new byte[256];
 
@@ -167,46 +167,46 @@ public class RsaCipherTests
     [TestCase(10, true)]
     public void Pkcs1PaddingNeedsEightNonZeroOctets(int zeroIndex, bool valid)
     {
-        using RsaKeyParameters key = RsaTestKey.Create();
+        using RSAKeyParameters key = RSATestKey.Create();
         byte[] encoded = new byte[key.Modulus.Length];
         encoded.AsSpan().Fill(0xFF);
         encoded[0] = 0x00;
         encoded[1] = 0x02;
         encoded[zeroIndex] = 0x00;
         encoded[100] = 0x00;
-        byte[] ciphertext = RsaCore.PublicOp(encoded, key);
+        byte[] ciphertext = RSACore.PublicOp(encoded, key);
 
         if (valid)
         {
-            Assert.That(RsaPkcs1.Decrypt(ciphertext, key), Is.EqualTo(encoded.AsSpan(zeroIndex + 1).ToArray()));
+            Assert.That(RSAPkcs1.Decrypt(ciphertext, key), Is.EqualTo(encoded.AsSpan(zeroIndex + 1).ToArray()));
         }
         else
         {
-            Assert.Throws<CryptographicException>(() => RsaPkcs1.Decrypt(ciphertext, key));
+            Assert.Throws<CryptographicException>(() => RSAPkcs1.Decrypt(ciphertext, key));
         }
     }
 
     [Test]
     public void ExportedKeyOutlivesTheCipher()
     {
-        var rsa = new RsaCipher(RsaTestKey.Create());
-        using RsaKeyParameters exported = rsa.ExportKey(includePrivateParameters: true);
+        var rsa = new RSAKey(RSATestKey.Create());
+        using RSAKeyParameters exported = rsa.ExportKey(includePrivateParameters: true);
         rsa.Dispose();
 
-        Assert.That(exported.P, Is.EqualTo(RsaTestKey.Values()[3]));
+        Assert.That(exported.P, Is.EqualTo(RSATestKey.Values()[3]));
         Assert.Throws<CryptographicException>(() => rsa.ExportKey(includePrivateParameters: false));
     }
 
     [Test]
     public void ImportErasesThePreviousKey()
     {
-        RsaKeyParameters first = RsaTestKey.Create();
-        using var rsa = new RsaCipher(first);
+        RSAKeyParameters first = RSATestKey.Create();
+        using var rsa = new RSAKey(first);
 
         rsa.ImportKey(first);
-        Assert.That(first.P, Is.EqualTo(RsaTestKey.Values()[3]));
+        Assert.That(first.P, Is.EqualTo(RSATestKey.Values()[3]));
 
-        rsa.ImportKey(RsaTestKey.Create(1024));
+        rsa.ImportKey(RSATestKey.Create(1024));
         Assert.That(first.P, Is.All.Zero);
         Assert.That(rsa.KeySizeBits, Is.EqualTo(1024));
     }
@@ -214,8 +214,8 @@ public class RsaCipherTests
     [Test]
     public void PublicKeyCannotSignDecryptOrExportPrivateParameters()
     {
-        using RsaKeyParameters key = RsaTestKey.Create();
-        using var rsa = new RsaCipher(key.ToPublicKey());
+        using RSAKeyParameters key = RSATestKey.Create();
+        using var rsa = new RSAKey(key.ToPublicKey());
 
         Assert.That(rsa.HasPrivateKey, Is.False);
         Assert.Throws<CryptographicException>(() => rsa.SignPkcs1(Hash("SHA256"), "SHA256"));
@@ -229,11 +229,11 @@ public class RsaCipherTests
         byte[] exponent = [1, 0, 1];
         byte[] largest = [.. Enumerable.Repeat((byte)0xFF, 2048)];
 
-        Assert.Throws<CryptographicException>(() => new RsaKeyParameters([], exponent));
-        Assert.Throws<CryptographicException>(() => new RsaKeyParameters(new byte[2049], exponent));
-        Assert.Throws<CryptographicException>(() => new RsaKeyParameters(new byte[128], new byte[129]));
+        Assert.Throws<CryptographicException>(() => new RSAKeyParameters([], exponent));
+        Assert.Throws<CryptographicException>(() => new RSAKeyParameters(new byte[2049], exponent));
+        Assert.Throws<CryptographicException>(() => new RSAKeyParameters(new byte[128], new byte[129]));
 
-        using var rsa = new RsaCipher(new RsaKeyParameters(largest, exponent));
+        using var rsa = new RSAKey(new RSAKeyParameters(largest, exponent));
         Assert.That(rsa.KeySizeBits, Is.EqualTo(16384));
         Assert.That(rsa.VerifyPkcs1(Hash("SHA256"), new byte[2048], "SHA256"), Is.False);
     }

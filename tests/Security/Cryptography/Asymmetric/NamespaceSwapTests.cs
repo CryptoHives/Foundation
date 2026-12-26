@@ -1,8 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-#if !NET462
-namespace Cryptography.Tests.Asymmetric.EC;
+namespace Cryptography.Tests.Asymmetric;
 
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
@@ -14,6 +13,44 @@ using NUnit.Framework;
 [Parallelizable(ParallelScope.All)]
 public class NamespaceSwapTests
 {
+    [Test]
+    public void RSACodeCompilesAndUsesManagedType()
+    {
+        byte[] data = [1, 2, 3];
+        using RSA key = RSA.Create(3072);
+        byte[] signature = key.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+        byte[] ciphertext = key.Encrypt(data, RSAEncryptionPadding.OaepSHA256);
+
+        RSAParameters parameters = key.ExportParameters(false);
+        using RSA publicKey = RSA.Create(new RSAParameters { Modulus = parameters.Modulus, Exponent = parameters.Exponent });
+        using RSA copy = RSA.Create();
+        copy.ImportParameters(key.ExportParameters(true));
+
+        Assert.That(key.KeySize, Is.EqualTo(3072));
+        Assert.That(parameters.Modulus, Has.Length.EqualTo(384));
+        Assert.That(publicKey.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss), Is.True);
+        Assert.That(publicKey.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1), Is.False);
+        Assert.That(copy.Decrypt(ciphertext, RSAEncryptionPadding.CreateOaep(HashAlgorithmName.SHA256)), Is.EqualTo(data));
+        Assert.That(key, Is.InstanceOf<System.Security.Cryptography.RSA>());
+        Assert.That(key.GetType().Assembly, Is.EqualTo(typeof(RSAParameters).Assembly));
+    }
+
+    [Test]
+    public void RSAPaddingConvertsAndCompares()
+    {
+        System.Security.Cryptography.RSASignaturePadding inBox = RSASignaturePadding.Pss;
+        RSASignaturePadding padding = inBox;
+        RSAEncryptionPadding oaep = System.Security.Cryptography.RSAEncryptionPadding.OaepSHA384;
+
+        Assert.That(inBox, Is.EqualTo(System.Security.Cryptography.RSASignaturePadding.Pss));
+        Assert.That(padding == RSASignaturePadding.Pss, Is.True);
+        Assert.That(padding != RSASignaturePadding.Pkcs1, Is.True);
+        Assert.That(oaep == RSAEncryptionPadding.OaepSHA384, Is.True);
+        Assert.That(oaep.OaepHashAlgorithm == HashAlgorithmName.SHA384, Is.True);
+        Assert.That(oaep != RSAEncryptionPadding.OaepSHA256, Is.True);
+    }
+
+#if !NET462
     [Test]
     public void ECDsaCodeCompilesAndUsesManagedType()
     {
@@ -78,6 +115,7 @@ public class NamespaceSwapTests
             Assert.That(key.VerifyData(data, key.SignData(data, HashAlgorithmName.SHA256), HashAlgorithmName.SHA256), Is.True);
         }
     }
+#endif
 
     [Test]
     public void HashAlgorithmNameConvertsAndCompares()
@@ -91,4 +129,3 @@ public class NamespaceSwapTests
         Assert.That(name.ToString(), Is.EqualTo("SHA384"));
     }
 }
-#endif

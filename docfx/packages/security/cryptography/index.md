@@ -168,12 +168,13 @@ input of a KDF such as HKDF.
 | OAEP encryption | RFC 8017 §7.1 | SHA-1, SHA-256, SHA-384, SHA-512 |
 | PKCS#1 v1.5 encryption | RFC 8017 §7.2 | — |
 
-- `RsaCipher` works on every target framework with keys up to 16384 bits, given as `RsaKeyParameters`. The key belongs
-  to the cipher, which erases it on dispose.
-- `RsaManaged` (.NET 8 and later) derives from `System.Security.Cryptography.RSA`, so it also has the key formats of that
-  class. It uses salts of the hash length for PSS.
-- Neither generates keys in managed code. `RsaManaged` takes a new key pair from the platform on first use, unless a key
-  was imported before.
+- `RSA` derives from `System.Security.Cryptography.RSA` on every target framework. To port code, replace
+  `using System.Security.Cryptography;` with `using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`. The types
+  `RSAParameters`, `RSASignaturePadding`, `RSAEncryptionPadding` and `HashAlgorithmName` convert from and to their in-box
+  counterparts.
+- A new key pair comes from the platform on first use, unless a key was imported before. New keys have 2048, 3072 or 4096
+  bits; imported keys can have up to 16384 bits.
+- PSS uses a salt of the hash length.
 - Use OAEP for encryption. Decryption with PKCS#1 v1.5 is there for older protocols: whoever learns that the padding was
   invalid can decrypt messages with many attempts, so do not reveal the exception to the sender.
 

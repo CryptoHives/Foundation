@@ -201,7 +201,7 @@ All XOF algorithms implement `IExtendableOutput` for streaming variable-length o
 
 `X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both have the RFC 8410 key formats.
 
-`RsaManaged` (.NET 8 and later) derives from the in-box `RSA` class, and `RsaCipher` offers the same operations on every target. Neither generates keys in managed code: `RsaManaged` takes a new key pair from the platform, and `RsaCipher` needs an existing key.
+`RSA` derives from the in-box class of the same name on every target, with `RSAParameters`, `RSASignaturePadding` and `RSAEncryptionPadding` that convert from and to their in-box counterparts. A new key pair comes from the platform.
 
 `ECDsa` and `ECDiffieHellman` derive from the in-box classes of the same name, `ECDsa` on every target except net462, `ECDiffieHellman` on every target except net462 and netstandard2.0. `ECCurve`, `ECPoint`, `ECParameters`, `HashAlgorithmName` and `DSASignatureFormat` convert from and to their in-box counterparts, so changing the `using` ports the code.
 

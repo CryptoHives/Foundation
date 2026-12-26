@@ -12,7 +12,7 @@ using RandomNumberGenerator = CryptoHives.Foundation.Security.Cryptography.Rng.R
 /// <summary>
 /// Implements PKCS#1 v1.5 signature and encryption padding (RFC 8017 §§8.2, 7.2).
 /// </summary>
-internal static class RsaPkcs1
+internal static class RSAPkcs1
 {
     // DigestInfo DER prefixes for common hash algorithms (RFC 8017 §9.2 Notes)
     private static ReadOnlySpan<byte> DigestInfoSha1 =>
@@ -50,11 +50,11 @@ internal static class RsaPkcs1
     /// <param name="key">The RSA private key.</param>
     /// <returns>The signature as a big-endian byte array.</returns>
     /// <exception cref="CryptographicException">Thrown if the hash has the wrong length or the key is too small for it.</exception>
-    public static byte[] Sign(ReadOnlySpan<byte> hash, HashAlgorithmName hashAlgorithm, RsaKeyParameters key)
+    public static byte[] Sign(ReadOnlySpan<byte> hash, HashAlgorithmName hashAlgorithm, RSAKeyParameters key)
     {
         int k = key.Modulus.Length;
         byte[] em = EncodePkcs1Signature(hash, hashAlgorithm, k);
-        return RsaCore.PrivateOp(em, key);
+        return RSACore.PrivateOp(em, key);
     }
 
     /// <summary>
@@ -69,7 +69,7 @@ internal static class RsaPkcs1
         ReadOnlySpan<byte> hash,
         ReadOnlySpan<byte> signature,
         HashAlgorithmName hashAlgorithm,
-        RsaKeyParameters key)
+        RSAKeyParameters key)
     {
         int k = key.Modulus.Length;
         if (signature.Length != k) return false;
@@ -87,7 +87,7 @@ internal static class RsaPkcs1
 
         try
         {
-            RsaCore.PublicOp(signature, key, actual);
+            RSACore.PublicOp(signature, key, actual);
         }
         catch (ArgumentException)
         {
@@ -104,7 +104,7 @@ internal static class RsaPkcs1
     /// <param name="key">The RSA public key.</param>
     /// <returns>The ciphertext as a big-endian byte array.</returns>
     /// <exception cref="CryptographicException">Thrown if the plaintext is too long.</exception>
-    public static byte[] Encrypt(ReadOnlySpan<byte> plaintext, RsaKeyParameters key)
+    public static byte[] Encrypt(ReadOnlySpan<byte> plaintext, RSAKeyParameters key)
     {
         int k = key.Modulus.Length;
         if (plaintext.Length > k - 11)
@@ -129,7 +129,7 @@ internal static class RsaPkcs1
         em[2 + psLen] = 0x00;
         plaintext.CopyTo(em.AsSpan(3 + psLen));
 
-        return RsaCore.PublicOp(em, key);
+        return RSACore.PublicOp(em, key);
     }
 
     /// <summary>
@@ -139,12 +139,12 @@ internal static class RsaPkcs1
     /// <param name="key">The RSA private key.</param>
     /// <returns>The decrypted plaintext.</returns>
     /// <exception cref="CryptographicException">Thrown if the padding is invalid.</exception>
-    public static byte[] Decrypt(ReadOnlySpan<byte> ciphertext, RsaKeyParameters key)
+    public static byte[] Decrypt(ReadOnlySpan<byte> ciphertext, RSAKeyParameters key)
     {
         int k = key.Modulus.Length;
         if (ciphertext.Length != k || k < 11) throw new CryptographicException("The ciphertext length does not match the key.");
 
-        byte[] em = RsaCore.PrivateOp(ciphertext, key);
+        byte[] em = RSACore.PrivateOp(ciphertext, key);
         using var emSecret = new SecretBuffer<byte>(em);
 
         // Validate: EM = 0x00 || 0x02 || PS || 0x00 || M
