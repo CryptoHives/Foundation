@@ -96,6 +96,14 @@ internal sealed class CavpArchive
     public static CavpArchive RsaDecryptionPrimitive { get; } =
         new("components/RSADPtestvectors.zip", "a58801fc970f2a172894a47eea5eff309c0c22ed0bd6112beeef832bc46f13e5");
 
+    /// <summary>ECDSA signatures, key pairs and public-key validation of FIPS 186-4.</summary>
+    public static CavpArchive Ecdsa { get; } =
+        new("dss/186-4ecdsatestvectors.zip", "fe47cc92b4cee418236125c9ffbcd9bb01c8c34e74a4ba195d954bcb72824752");
+
+    /// <summary>The ECDH primitive with cofactor of SP 800-56A.</summary>
+    public static CavpArchive Ecdh { get; } =
+        new("components/ecccdhtestvectors.zip", "5fff092551f2d72e89a3d9362711878708f9a14b502f0dfae819649105b0ea39");
+
     /// <summary>
     /// Reads the vectors of one response file.
     /// </summary>
