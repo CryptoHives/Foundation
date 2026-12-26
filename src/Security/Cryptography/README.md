@@ -301,9 +301,9 @@ cshake.Squeeze(derived);
 
 ## ⏱️ Side Channels
 
-The managed RSA, X25519 and X448 private-key operations are written to avoid branches and memory accesses
-that depend on secrets, and RSA also blinds its input. They are not proven to run in constant time: the JIT
-compiler gives no such guarantee.
+The managed RSA, ECDSA, ECDH, Ed25519, Ed448, X25519 and X448 private-key operations are written to avoid
+branches and memory accesses that depend on secrets, and RSA also blinds its input. They are not proven to run in
+constant time: the JIT compiler gives no such guarantee.
 
 ## 🚨 Security Policy
 

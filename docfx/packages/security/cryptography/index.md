@@ -82,7 +82,7 @@ using CryptoHives.Foundation.Security.Cryptography.Dsa;
 
 ### Key Formats, Password-Based Encryption and Helpers
 
-`PbeOptions`, `PbeEncryptionAlgorithm`, `Pbkdf2Prf` and `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) live in the root namespace. The key-format members themselves are on `MLKem`, `MLDsa` and `SlhDsa`.
+`PbeOptions`, `PbeEncryptionAlgorithm`, `Pbkdf2Prf` and `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) live in the root namespace. The key-format members themselves are on `MLKem`, `MLDsa`, `SlhDsa`, `X25519DiffieHellman` and `X448DiffieHellman`.
 
 ```csharp
 using CryptoHives.Foundation.Security.Cryptography;
@@ -547,9 +547,9 @@ Every implementation uses fixed-size internal buffers sized to its block size â€
 
 ## Side Channels
 
-The managed RSA, X25519 and X448 private-key operations are written to avoid branches and memory accesses that depend on
-secrets, and RSA also blinds its input. They are not proven to run in constant time: the JIT compiler gives no such
-guarantee.
+The managed RSA, ECDSA, ECDH, Ed25519, Ed448, X25519 and X448 private-key operations are written to avoid
+branches and memory accesses that depend on secrets, and RSA also blinds its input. They are not proven to run in
+constant time: the JIT compiler gives no such guarantee.
 
 ## Thread Safety
 

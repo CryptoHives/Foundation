@@ -11,7 +11,7 @@ using CH = CryptoHives.Foundation.Security.Cryptography;
 
 /// <summary>
 /// Internal cryptographic helper for the asymmetric module.
-/// Provides managed hashes without depending on OS cryptographic APIs.
+/// Provides managed hash/HMAC creation without depending on OS cryptographic APIs.
 /// </summary>
 internal static class CryptoHelper
 {
@@ -91,6 +91,33 @@ internal static class CryptoHelper
         return result;
     }
 
+    /// <summary>
+    /// Computes HMAC using the named hash algorithm.
+    /// </summary>
+    /// <param name="hashAlgorithm">The hash algorithm identifier.</param>
+    /// <param name="key">The HMAC key.</param>
+    /// <param name="data">The data to authenticate.</param>
+    /// <returns>The MAC tag.</returns>
+    internal static byte[] HmacCompute(HashAlgorithmName hashAlgorithm, byte[] key, ReadOnlySpan<byte> data)
+    {
+        using var hmac = CreateHmac(hashAlgorithm, key);
+        return hmac.ComputeHash(data);
+    }
+
+    /// <summary>
+    /// Computes HMAC using the named hash algorithm into an existing buffer.
+    /// </summary>
+    /// <param name="hashAlgorithm">The hash algorithm identifier.</param>
+    /// <param name="key">The HMAC key.</param>
+    /// <param name="data">The data to authenticate.</param>
+    /// <param name="destination">Receives the MAC tag. May overlap <paramref name="key"/> or <paramref name="data"/>.</param>
+    internal static void HmacCompute(HashAlgorithmName hashAlgorithm, byte[] key, ReadOnlySpan<byte> data, Span<byte> destination)
+    {
+        using var hmac = CreateHmac(hashAlgorithm, key);
+        hmac.Update(data);
+        hmac.Finalize(destination);
+    }
+
 #pragma warning disable CS0618 // SHA-1 and MD5 obsolete warning - intentionally supported for legacy compatibility
     private static CH.Hash.HashAlgorithm CreateHash(HashAlgorithmName hashAlgorithm)
     {
@@ -103,6 +130,16 @@ internal static class CryptoHelper
         if (hashAlgorithm.Name == "SHA3-384") return CH.Hash.SHA3_384.Create();
         if (hashAlgorithm.Name == "SHA3-512") return CH.Hash.SHA3_512.Create();
         throw new CryptographicException($"Unsupported hash algorithm: {hashAlgorithm.Name}");
+    }
+
+    private static CH.Mac.HmacCore CreateHmac(HashAlgorithmName hashAlgorithm, byte[] key)
+    {
+        if (hashAlgorithm == HashAlgorithmName.SHA256) return new CH.Mac.HmacSha256(key);
+        if (hashAlgorithm == HashAlgorithmName.SHA384) return new CH.Mac.HmacSha384(key);
+        if (hashAlgorithm == HashAlgorithmName.SHA512) return new CH.Mac.HmacSha512(key);
+        if (hashAlgorithm == HashAlgorithmName.SHA1) return new CH.Mac.HmacSha1(key);
+        if (hashAlgorithm == HashAlgorithmName.MD5) return new CH.Mac.HmacMd5(key);
+        throw new CryptographicException($"Unsupported HMAC hash: {hashAlgorithm.Name}");
     }
 #pragma warning restore CS0618
 }
