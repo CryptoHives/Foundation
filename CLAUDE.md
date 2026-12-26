@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build & Test Commands
 
 ```powershell
-# Run tests for a legacy or preview target (e.g. net6.0, net9.0)
+# Run tests for a legacy or preview target (e.g. net8.0)
 dotnet test tests/Threading/Threading.Tests.csproj /p:CustomTestTarget=net8.0
 
 # Pack NuGet packages (Release only; pass /p:EnableExperimentalAlgorithms=false for publishing)

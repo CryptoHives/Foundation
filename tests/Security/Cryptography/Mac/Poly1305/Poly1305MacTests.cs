@@ -63,7 +63,7 @@ public class Poly1305MacTests
         Assert.That(tag, Is.EqualTo(expected));
     }
 
-#if NET8_0_OR_GREATER
+#if NET8_0_OR_GREATER && !LIB_NETSTANDARD
     /// <summary>
     /// The three-limb 44-bit arithmetic reproduces RFC 8439 Section 2.5.2 on its own.
     /// </summary>
@@ -139,7 +139,9 @@ public class Poly1305MacTests
         public Donna64Fields(ReadOnlySpan<byte> key) =>
             Poly1305Core.LoadKey64(key, out R0, out R1, out R2, out S1, out S2, out PadLo, out PadHi);
     }
+#endif
 
+#if NET8_0_OR_GREATER
     /// <summary>
     /// <see cref="Math.BigMul(ulong, ulong, out ulong)"/>, which the 44-bit arithmetic rests on,
     /// agrees with a schoolbook multiply over 32-bit halves.
