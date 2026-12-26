@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 #if !NET462
-namespace Cryptography.Tests.Asymmetric.Rsa;
+namespace Cryptography.Tests.Asymmetric.RSA;
 
 using NUnit.Framework;
 using System;
