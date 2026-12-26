@@ -40,9 +40,9 @@
         <AnalysisLevel>preview</AnalysisLevel>
         <AnalysisMode>all</AnalysisMode>
         <AnalysisModeStyle>default</AnalysisModeStyle>
-        <AppTargetFrameworks>net8.0</AppTargetFrameworks>
-        <AppTargetFramework>net8.0</AppTargetFramework>
-        <TestsTargetFrameworks>net8.0</TestsTargetFrameworks>
+        <AppTargetFrameworks>net10.0</AppTargetFrameworks>
+        <AppTargetFramework>net10.0</AppTargetFramework>
+        <TestsTargetFrameworks>net10.0</TestsTargetFrameworks>
         <LibTargetFrameworks>netstandard2.0</LibTargetFrameworks>
         <CryptolibTargetFrameworks>netstandard2.0</CryptolibTargetFrameworks>
       </PropertyGroup>
@@ -52,9 +52,9 @@
         <AnalysisLevel>preview</AnalysisLevel>
         <AnalysisMode>all</AnalysisMode>
         <AnalysisModeStyle>default</AnalysisModeStyle>
-        <AppTargetFrameworks>net8.0</AppTargetFrameworks>
-        <AppTargetFramework>net8.0</AppTargetFramework>
-        <TestsTargetFrameworks>net8.0</TestsTargetFrameworks>
+        <AppTargetFrameworks>net10.0</AppTargetFrameworks>
+        <AppTargetFramework>net10.0</AppTargetFramework>
+        <TestsTargetFrameworks>net10.0</TestsTargetFrameworks>
         <LibTargetFrameworks>netstandard2.1</LibTargetFrameworks>
         <CryptolibTargetFrameworks>netstandard2.1</CryptolibTargetFrameworks>
       </PropertyGroup>
