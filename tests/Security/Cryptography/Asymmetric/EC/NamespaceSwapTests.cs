@@ -63,6 +63,23 @@ public class NamespaceSwapTests
 #endif
 
     [Test]
+    public void NamedCurvesAreSupported()
+    {
+        ECCurve[] curves = [
+            ECCurve.NamedCurves.nistP256, ECCurve.NamedCurves.nistP384, ECCurve.NamedCurves.nistP521,
+            ECCurve.NamedCurves.brainpoolP256r1, ECCurve.NamedCurves.brainpoolP384r1, ECCurve.NamedCurves.brainpoolP512r1,
+            ECCurve.NamedCurves.secp256k1];
+        byte[] data = [1, 2, 3];
+
+        foreach (ECCurve curve in curves)
+        {
+            using ECDsa key = ECDsa.Create(curve);
+
+            Assert.That(key.VerifyData(data, key.SignData(data, HashAlgorithmName.SHA256), HashAlgorithmName.SHA256), Is.True);
+        }
+    }
+
+    [Test]
     public void HashAlgorithmNameConvertsAndCompares()
     {
         System.Security.Cryptography.HashAlgorithmName inBox = HashAlgorithmName.SHA384;

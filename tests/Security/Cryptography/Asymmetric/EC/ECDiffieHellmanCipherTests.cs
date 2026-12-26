@@ -23,6 +23,7 @@ public class ECDiffieHellmanCipherTests
     [TestCase("brainpoolP256r1", "brainpoolP256r1")]
     [TestCase("brainpoolP384r1", "brainpoolP384r1")]
     [TestCase("brainpoolP512r1", "brainpoolP512r1")]
+    [TestCase("secp256k1", "secp256k1")]
     public void SharedSecretMatchesBouncyCastle(string curveName, string referenceName)
     {
         using var cipher = new ECDiffieHellmanCipher();

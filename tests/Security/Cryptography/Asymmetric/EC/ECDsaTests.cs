@@ -295,14 +295,15 @@ public class ECDsaTests
         Assert.That(exported.D, Is.EqualTo(original.D));
     }
     // ========================================================================
-    // Brainpool Curves
+    // Brainpool Curves and secp256k1
     // ========================================================================
 
     [Test]
     [TestCase("1.3.36.3.3.2.8.1.1.7", "brainpoolP256r1")]
     [TestCase("1.3.36.3.3.2.8.1.1.11", "brainpoolP384r1")]
     [TestCase("1.3.36.3.3.2.8.1.1.13", "brainpoolP512r1")]
-    public void BrainpoolSignVerifyRoundTrip(string oid, string name)
+    [TestCase("1.3.132.0.10", "secp256k1")]
+    public void NamedCurveSignVerifyRoundTrip(string oid, string name)
     {
         using var managed = Managed.ECDsa.Create();
         managed.GenerateKey(ECCurve.CreateFromValue(oid));
@@ -318,7 +319,8 @@ public class ECDsaTests
     [TestCase("1.3.36.3.3.2.8.1.1.7", "brainpoolP256r1")]
     [TestCase("1.3.36.3.3.2.8.1.1.11", "brainpoolP384r1")]
     [TestCase("1.3.36.3.3.2.8.1.1.13", "brainpoolP512r1")]
-    public void BrainpoolManagedSignBclVerify(string oid, string name)
+    [TestCase("1.3.132.0.10", "secp256k1")]
+    public void NamedCurveManagedSignBclVerify(string oid, string name)
     {
         PlatformCurve.Require(oid, name);
 
@@ -340,7 +342,8 @@ public class ECDsaTests
     [TestCase("1.3.36.3.3.2.8.1.1.7", "brainpoolP256r1")]
     [TestCase("1.3.36.3.3.2.8.1.1.11", "brainpoolP384r1")]
     [TestCase("1.3.36.3.3.2.8.1.1.13", "brainpoolP512r1")]
-    public void BrainpoolBclSignManagedVerify(string oid, string name)
+    [TestCase("1.3.132.0.10", "secp256k1")]
+    public void NamedCurveBclSignManagedVerify(string oid, string name)
     {
         PlatformCurve.Require(oid, name);
 

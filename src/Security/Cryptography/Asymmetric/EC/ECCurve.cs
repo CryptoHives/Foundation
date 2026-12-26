@@ -92,6 +92,11 @@ public readonly struct ECCurve
         /// Gets brainpoolP512r1.
         /// </summary>
         public static ECCurve brainpoolP512r1 => Bcl.ECCurve.NamedCurves.brainpoolP512r1;
+
+        /// <summary>
+        /// Gets secp256k1, which the in-box type does not list.
+        /// </summary>
+        public static ECCurve secp256k1 => Bcl.ECCurve.CreateFromValue("1.3.132.0.10");
     }
 }
 #endif
