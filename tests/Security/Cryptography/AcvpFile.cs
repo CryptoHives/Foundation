@@ -67,11 +67,31 @@ internal sealed class AcvpFile
         "fc63f0985992bad1e68d24a74b3eec2b82199b4a94b06ba7195b61c44ec092d0",
         "9fac738f2b8e730fcf7f061346c581306299114539e73af870e8e4e167ccb690");
 
+    /// <summary>Ed25519 and Ed448 key generation.</summary>
+    public static AcvpFile EdDsaKeyGen { get; } = new("EDDSA-KeyGen-1.0",
+        "8847fbe4a18c980dab179c5dce182ebd0f9f990f409fa359665a8e67bee33fea",
+        "401265a904e2b9106d117c8273c2963a4f1729a41f4aeefbd1460fc0821edeea");
+
+    /// <summary>Ed25519 and Ed448 public-key validation.</summary>
+    public static AcvpFile EdDsaKeyVer { get; } = new("EDDSA-KeyVer-1.0",
+        "46bc373003ed7c5ee2780587ea7518ea6952b0be1cb467f8632163debf591fc8",
+        "9fe301960928cb4a154925730e605207113082fda7a00fef29ff0302d5beba4e");
+
+    /// <summary>Ed25519 and Ed448 signature generation.</summary>
+    public static AcvpFile EdDsaSigGen { get; } = new("EDDSA-SigGen-1.0",
+        "794d58fb39f08de4f852d63cb98b95c39bcc38ea42c7d42d09e92c15dadd5d81",
+        "0bd8cc9666ad8364783a734cbd800ec42c60ecb7b693bd17a00760b102d74474");
+
+    /// <summary>Ed25519 and Ed448 signature verification.</summary>
+    public static AcvpFile EdDsaSigVer { get; } = new("EDDSA-SigVer-1.0",
+        "8556b9c48ef7ff209a9f866ed83e3c3881cfdd3c4c1ee1abe2602da69c1e97b0",
+        "3217c22838966a0d4551274ced1fc7425b98b57d1016300f66547e1f0259758b");
+
     /// <summary>
     /// Reads the cases of one parameter set.
     /// </summary>
     /// <typeparam name="T">The type of a case.</typeparam>
-    /// <param name="parameterSet">The ACVP name of the parameter set.</param>
+    /// <param name="parameterSet">The ACVP name of the parameter set, or of the curve.</param>
     /// <param name="select">Selects the cases to run from a test group, which may be none.</param>
     /// <param name="create">Creates a case from its group and its test.</param>
     /// <returns>The cases, at least one.</returns>
@@ -85,7 +105,7 @@ internal sealed class AcvpFile
         var cases = new List<T>();
         foreach (JsonElement group in testGroups.EnumerateArray())
         {
-            if (Text(group, "parameterSet") != parameterSet) continue;
+            if (Text(group, "parameterSet") != parameterSet && Text(group, "curve") != parameterSet) continue;
 
             foreach (JsonElement test in select(group))
             {

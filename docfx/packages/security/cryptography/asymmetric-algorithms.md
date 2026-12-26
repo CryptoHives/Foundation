@@ -1,6 +1,6 @@
 # Asymmetric Algorithms Reference
 
-This page describes the classical public-key algorithms of the CryptoHives.Foundation.Security.Cryptography package: RSA, ECDSA, ECDH, X25519 and X448. For the post-quantum algorithms see [KEM Algorithms](kem-algorithms.md) and [Signature Algorithms](signature-algorithms.md).
+This page describes the classical public-key algorithms of the CryptoHives.Foundation.Security.Cryptography package: RSA, ECDSA, ECDH, Ed25519, Ed448, X25519 and X448. For the post-quantum algorithms see [KEM Algorithms](kem-algorithms.md) and [Signature Algorithms](signature-algorithms.md).
 
 ## Namespace
 
@@ -17,6 +17,7 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 | [`RSA`](#rsa) | Signatures, encryption | RFC 8017 | — |
 | [`ECDsa`](#ecdsa) | Signatures | FIPS 186-5, RFC 6979 | net462 |
 | [`ECDiffieHellman`](#ecdh) | Key agreement | NIST SP 800-56A | net462, netstandard2.0 |
+| [`Ed25519`, `Ed448`](#ed25519-and-ed448) | Signatures | RFC 8032 | — |
 | [`X25519DiffieHellman`, `X448DiffieHellman`](#x25519-and-x448) | Key agreement | RFC 7748 | — |
 
 A quantum computer that is large enough breaks all of these algorithms. For new protocols, combine or replace them with [ML-KEM](kem-algorithms.md) and [ML-DSA](signature-algorithms.md).
@@ -169,6 +170,39 @@ The raw shared secret is not a key. Use it only as input of a KDF such as [HKDF]
 
 ---
 
+## Ed25519 and Ed448
+
+.NET has no Ed25519 yet. The members of `Ed25519` have the names that are [planned for .NET](https://github.com/dotnet/runtime/issues/63174), and `Ed448` has the same members with an optional context. Both work on every target framework and are sealed classes without a base class.
+
+| Type | Private and public key | Signature | Key formats |
+|------|------------------------|-----------|-------------|
+| `Ed25519` | 32 bytes | 64 bytes | RFC 8410 |
+| `Ed448` | 57 bytes | 114 bytes | RFC 8410 |
+
+```csharp
+using var key = Ed25519.GenerateKey();
+byte[] signature = key.SignData(data);
+
+using var publicKey = Ed25519.ImportPublicKey(key.ExportPublicKey());
+bool valid = publicKey.VerifyData(data, signature);
+```
+
+With Ed448, a context of up to 255 bytes separates the signatures of different uses. The verifier needs the same context:
+
+```csharp
+using var key = Ed448.GenerateKey();
+byte[] signature = key.SignData(data, context);
+bool valid = key.VerifyData(data, signature, context);
+```
+
+- The data is not hashed before the call. `SignData` reads it twice, so it must be in memory as a whole.
+- The variants Ed25519ctx, Ed25519ph and Ed448ph are not supported.
+- The import of a public key throws `CryptographicException` if the encoding is not valid. A public key of small order is accepted, as RFC 8032 permits.
+- Verification uses the equation without the cofactor.
+- The members for PKCS#8, SubjectPublicKeyInfo and PEM are those of the post-quantum types. See [Key Import and Export](signature-algorithms.md#key-import-and-export).
+
+---
+
 ## X25519 and X448
 
 `X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both work on every target framework and are sealed classes without a base class.
@@ -195,7 +229,7 @@ byte[] secret = key.DeriveRawSecretAgreement(otherPartyPublicKey);
 
 - **Timing:** operations with private keys are written to avoid branches and memory accesses that depend on secrets. The JIT gives no guarantee of constant time.
 - **RSA:** private-key operations use blinding. The result is checked with the public key before it is returned, because a faulty result can reveal the primes.
-- **ECDSA:** nonces follow RFC 6979, so a weak random number generator cannot reveal the private key through them.
+- **ECDSA, Ed25519 and Ed448:** nonces are derived from the private key and the message (RFC 6979, RFC 8032), so a weak random number generator cannot reveal the private key through them.
 - **Key memory:** `Dispose` erases the private key in the instance. Exported keys are copies that you erase with `CryptographicOperations.ZeroMemory`. The key-format members that `RSA`, `ECDsa` and `ECDiffieHellman` inherit can return a private key as a `string`, which cannot be erased; see [Erasable Memory](erasable-memory.md).
 
 ---
@@ -205,8 +239,9 @@ byte[] secret = key.DeriveRawSecretAgreement(otherPartyPublicKey);
 | Algorithm | Test vectors | Compared with |
 |-----------|--------------|---------------|
 | RSA | NIST CAVP | The platform, BouncyCastle |
-| ECDSA | RFC 6979 (NIST curves) | The platform, BouncyCastle |
-| ECDH | — | The platform, BouncyCastle |
+| ECDSA | RFC 6979 and NIST CAVP (NIST curves) | The platform, BouncyCastle |
+| ECDH | NIST CAVP (NIST curves) | The platform, BouncyCastle |
+| Ed25519, Ed448 | RFC 8032, NIST ACVP | BouncyCastle |
 | X25519, X448 | RFC 7748 | BouncyCastle; X25519 also .NET 11 |
 
 ---

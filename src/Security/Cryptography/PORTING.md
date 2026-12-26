@@ -10,7 +10,7 @@ against the shipped source. Do not invent members. Human-oriented docs live in `
   `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) and the `PbeOptions` family;
   `.Rng` holds `RandomNumberGenerator` (see *Random numbers* below)
 - **What it is:** fully managed, deterministic, cross-platform implementations of hashes,
-  MACs, KDFs, ciphers, X25519/X448 key agreement, RSA, ECDSA/ECDH, and post-quantum KEMs and signatures. Hash and cipher types **extend the
+  MACs, KDFs, ciphers, X25519/X448 key agreement, RSA, ECDSA/ECDH, Ed25519/Ed448, and post-quantum KEMs and signatures. Hash and cipher types **extend the
   `System.Security.Cryptography` base types**, and `.Kem` / `.Dsa` **mirror their names and
   signatures**, so they are drop-in where those are expected — with the deliberate exceptions
   listed under *Key formats*, which are compile errors rather than silent behaviour changes.
@@ -200,6 +200,30 @@ Members (`X` = `X25519DiffieHellman` or `X448DiffieHellman`):
 
 ---
 
+## EdDSA — `…Asymmetric`
+
+`using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`
+
+Ed25519 and Ed448 (RFC 8032). .NET has no such type yet; `Ed25519` has the member names planned for it, and
+`Ed448` the same members with an optional context. `IsSupported` is always `true`.
+
+```csharp
+using var key = Ed25519.GenerateKey();
+byte[] signature = key.SignData(data);
+bool valid = key.VerifyData(data, signature);
+```
+
+- Import, export, `HasPrivateKey` and `Dispose()` as for `X25519DiffieHellman`. Keys have 32 bytes
+  (Ed25519) or 57 bytes (Ed448), and signatures 64 or 114 bytes (`SignatureSizeInBytes`).
+- `ImportPublicKey` throws `CryptographicException` for an invalid point; `VerifyData` returns `false` for
+  any invalid signature.
+- `Ed448` only: `SignData(data, context)` and `VerifyData(data, signature, context)`, at most 255 bytes.
+- The private key is the 32- or 57-byte seed. A library that uses 64 bytes for an Ed25519 private key
+  (such as libsodium) appends the public key; import the first 32 bytes.
+- Pass the data itself, not its hash. Ed25519ctx, Ed25519ph and Ed448ph are not supported.
+
+---
+
 ## RSA — `…Asymmetric`
 
 `using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`
@@ -374,8 +398,8 @@ verification to succeed.
 
 ## Key formats — PKCS#8, SPKI, PEM
 
-Applies to **`MLKem`** (`.Kem`), **`MLDsa`** and **`SlhDsa`** (`.Dsa`), **`X25519DiffieHellman`** and
-**`X448DiffieHellman`** (`.Asymmetric`). All carry the same
+Applies to **`MLKem`** (`.Kem`), **`MLDsa`** and **`SlhDsa`** (`.Dsa`), **`X25519DiffieHellman`**,
+**`X448DiffieHellman`**, **`Ed25519`** and **`Ed448`** (`.Asymmetric`). All carry the same
 27-member block, on every target framework down to net462. Most of it matches the in-box
 signatures exactly and ports as a `using` swap:
 

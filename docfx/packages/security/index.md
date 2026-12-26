@@ -34,7 +34,7 @@ A broad set of cryptographic algorithms, all fully managed and OS-independent.
 - AEAD: AES-GCM, AES-CCM, ChaCha20-Poly1305, XChaCha20-Poly1305
 - Block and stream ciphers: AES (ECB/CBC/CTR), ChaCha20, and the regional ciphers SM4, ARIA, Camellia, Kuznyechik, Kalyna, SEED
 - Key derivation: HKDF, KBKDF, Concat KDF, PBKDF2; AES Key Wrap (RFC 3394/5649)
-- [Asymmetric algorithms](cryptography/asymmetric-algorithms.md): RSA, ECDSA and ECDH as drop-in replacements of the .NET classes, X25519 and X448
+- [Asymmetric algorithms](cryptography/asymmetric-algorithms.md): RSA, ECDSA and ECDH as drop-in replacements of the .NET classes, Ed25519, Ed448, X25519 and X448
 - Post-quantum: ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), mirroring the .NET 10 in-box APIs on every target framework
 - PKCS#8, SubjectPublicKeyInfo and PEM import/export for the post-quantum keys, with PBES2-encrypted private keys and an [erasable-memory](cryptography/erasable-memory.md) API that never takes a secret as a `string`
 - Regional hash standards (SM3, Streebog, Kupyna, LSH, Whirlpool) and legacy algorithms (MD5, RIPEMD-160)
@@ -75,7 +75,6 @@ blake3.TryComputeHash(data, longHash, out _);
 
 ### Further Algorithms (Planned)
 
-- Ed25519 and Ed448 signatures
 - Argon2 password hashing
 
 ---
