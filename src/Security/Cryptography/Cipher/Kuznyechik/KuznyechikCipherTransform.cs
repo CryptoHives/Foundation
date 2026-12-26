@@ -54,7 +54,7 @@ internal sealed class KuznyechikCipherTransform : BlockCipherTransform
     /// <inheritdoc/>
     protected override void ClearState()
     {
-        Array.Clear(_encryptKeys, 0, _encryptKeys.Length);
-        Array.Clear(_decryptKeys, 0, _decryptKeys.Length);
+        CryptographicOperations.ZeroMemory(_encryptKeys);
+        CryptographicOperations.ZeroMemory(_decryptKeys);
     }
 }

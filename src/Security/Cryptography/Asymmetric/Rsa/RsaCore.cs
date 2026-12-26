@@ -76,9 +76,8 @@ internal static class RsaCore
     /// <param name="key">The RSA key parameters (full private key with CRT parameters required).</param>
     /// <returns>The result as a big-endian byte array of length equal to the modulus.</returns>
     /// <exception cref="ArgumentException">Thrown if the key does not contain private components.</exception>
-    /// <exception cref="ArgumentException">Thrown if the ciphertext is not less than the modulus.</exception>
-    /// <exception cref="CryptographicException">Thrown if the result does not match the public key, after a
-    /// calculation fault or because the key parameters are inconsistent.</exception>
+    /// <exception cref="CryptographicException">Thrown if the ciphertext is not less than the modulus, or if the
+    /// result does not match the public key, after a calculation fault or because the key parameters are inconsistent.</exception>
     public static byte[] PrivateOp(ReadOnlySpan<byte> ciphertext, RsaKeyParameters key)
     {
         if (!key.HasPrivateKey)
@@ -97,7 +96,7 @@ internal static class RsaCore
         BigUInt.FromBigEndianBytes(key.PublicExponent, e);
 
         if (BigUInt.Compare(c, n) >= 0)
-            throw new ArgumentException("Ciphertext representative out of range.", nameof(ciphertext));
+            throw new CryptographicException("Ciphertext representative out of range.");
 
         // Apply RSA blinding: c' = c · r^e mod n
         Span<ulong> r = secrets.Take(nLimbs);

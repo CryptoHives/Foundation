@@ -25,6 +25,7 @@ internal static class RsaPss
     /// <param name="key">The RSA private key.</param>
     /// <param name="saltLength">The salt length in bytes. Use -1 for hash length (default).</param>
     /// <returns>The PSS signature.</returns>
+    /// <exception cref="CryptographicException">Thrown if the hash has the wrong length or the key is too small for it.</exception>
     public static byte[] Sign(
         ReadOnlySpan<byte> hash,
         HashAlgorithmName hashAlgorithm,
@@ -33,6 +34,7 @@ internal static class RsaPss
     {
         int emBits = GetBitLength(key.Modulus) - 1;
         int hLen = GetHashLength(hashAlgorithm);
+        if (hash.Length != hLen) throw new CryptographicException("The hash length does not match the hash algorithm.");
         if (saltLength < 0) saltLength = hLen;
 
         byte[] em = PssEncode(hash, emBits, hashAlgorithm, saltLength);
@@ -60,6 +62,7 @@ internal static class RsaPss
 
         int emBits = GetBitLength(key.Modulus) - 1;
         int hLen = GetHashLength(hashAlgorithm);
+        if (hash.Length != hLen) return false;
         if (saltLength < 0) saltLength = hLen;
 
         Span<byte> em = k <= CryptoHelper.MaxStackBytes ? stackalloc byte[k] : new byte[k];
@@ -83,9 +86,6 @@ internal static class RsaPss
     }
 
     /// <summary>
-    /// EMSA-PSS-ENCODE (RFC 8017 §9.1.1).
-    /// </summary>
-    /// <summary>
     /// Returns the number of bits of a big-endian value.
     /// </summary>
     /// <param name="value">The value.</param>
@@ -100,6 +100,9 @@ internal static class RsaPss
         return bits;
     }
 
+    /// <summary>
+    /// EMSA-PSS-ENCODE (RFC 8017 §9.1.1).
+    /// </summary>
     private static byte[] PssEncode(
         ReadOnlySpan<byte> mHash,
         int emBits,

@@ -97,6 +97,6 @@ internal sealed class KalynaCipherTransform : BlockCipherTransform
     /// <inheritdoc/>
     protected override void ClearState()
     {
-        _core = default;
+        _core.Clear();
     }
 }

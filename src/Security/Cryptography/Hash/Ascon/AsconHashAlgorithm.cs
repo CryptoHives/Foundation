@@ -69,7 +69,8 @@ public abstract class AsconHashAlgorithm : HashAlgorithm
         _x3 = iv.IV3;
         _x4 = iv.IV4;
 
-        ClearBuffer(_buffer);
+        // A plain clear is safe here, as the next message uses the memory again.
+        _buffer.AsSpan().Clear();
         _bufferLength = 0;
     }
 

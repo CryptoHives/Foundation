@@ -1,23 +1,22 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-#if NET8_0_OR_GREATER
+#if NET8_0_OR_GREATER && !LIB_NETSTANDARD
 
 namespace Cryptography.Tests.Asymmetric.Rsa;
 
-using System.Security.Cryptography;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
+using System;
+using System.Security.Cryptography;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
 public class RsaManagedTests
 {
-    // ========================================================================
-    // PKCS#1 v1.5 Signature
-    // ========================================================================
+    [OneTimeSetUp]
+    public void OneTimeSetUp() => TestHelpers.AssumeNotBrowser("in-box RSA");
 
-    [Test]
     [TestCase("SHA256")]
     [TestCase("SHA384")]
     [TestCase("SHA512")]
@@ -98,11 +97,6 @@ public class RsaManagedTests
         Assert.That(valid, Is.False);
     }
 
-    // ========================================================================
-    // PSS Signature
-    // ========================================================================
-
-    [Test]
     [TestCase("SHA256")]
     [TestCase("SHA384")]
     [TestCase("SHA512")]
@@ -164,10 +158,6 @@ public class RsaManagedTests
         Assert.That(valid, Is.True);
     }
 
-    // ========================================================================
-    // PKCS#1 v1.5 Encryption
-    // ========================================================================
-
     [Test]
     public void Pkcs1EncryptDecryptRoundTrip()
     {
@@ -216,11 +206,6 @@ public class RsaManagedTests
         Assert.That(decrypted, Is.EqualTo(plaintext));
     }
 
-    // ========================================================================
-    // OAEP Encryption
-    // ========================================================================
-
-    [Test]
     [TestCase("OaepSHA1")]
     [TestCase("OaepSHA256")]
     [TestCase("OaepSHA384")]
@@ -273,10 +258,6 @@ public class RsaManagedTests
         Assert.That(decrypted, Is.EqualTo(plaintext));
     }
 
-    // ========================================================================
-    // Key Import/Export
-    // ========================================================================
-
     [Test]
     public void ExportImportRoundTrip()
     {
@@ -311,6 +292,28 @@ public class RsaManagedTests
         Assert.That(pubOnly.Exponent, Is.Not.Null);
         Assert.That(pubOnly.D, Is.Null);
         Assert.That(pubOnly.P, Is.Null);
+    }
+
+    [Test]
+    public void PublicKeyCannotExportPrivateParameters()
+    {
+        using var platform = RSA.Create(2048);
+        using var managed = new RsaManaged();
+        managed.ImportParameters(platform.ExportParameters(false));
+
+        Assert.Throws<CryptographicException>(() => managed.ExportParameters(true));
+        Assert.Throws<CryptographicException>(() => managed.ExportPkcs8PrivateKey());
+    }
+
+    [Test]
+    public void KeyFormatsInteroperateWithThePlatform()
+    {
+        using var platform = RSA.Create(2048);
+        using var managed = new RsaManaged();
+
+        managed.ImportPkcs8PrivateKey(platform.ExportPkcs8PrivateKey(), out _);
+        Assert.That(managed.ExportPkcs8PrivateKey(), Is.EqualTo(platform.ExportPkcs8PrivateKey()));
+        Assert.That(managed.ExportSubjectPublicKeyInfo(), Is.EqualTo(platform.ExportSubjectPublicKeyInfo()));
     }
 
     [Test]
@@ -357,12 +360,8 @@ public class RsaManagedTests
         managed.Dispose();
 
         Assert.That(parameters.P, Is.EqualTo(expected));
-        Assert.Throws<System.ObjectDisposedException>(() => managed.ExportParameters(false));
+        Assert.Throws<ObjectDisposedException>(() => managed.ExportParameters(false));
     }
-
-    // ========================================================================
-    // Helpers
-    // ========================================================================
 
     private static byte[] ComputeHash(byte[] data, HashAlgorithmName hashAlgorithm)
     {
@@ -379,7 +378,7 @@ public class RsaManagedTests
             "OaepSHA256" => RSAEncryptionPadding.OaepSHA256,
             "OaepSHA384" => RSAEncryptionPadding.OaepSHA384,
             "OaepSHA512" => RSAEncryptionPadding.OaepSHA512,
-            _ => throw new System.ArgumentException($"Unknown padding: {name}")
+            _ => throw new ArgumentException($"Unknown padding: {name}")
         };
     }
 }

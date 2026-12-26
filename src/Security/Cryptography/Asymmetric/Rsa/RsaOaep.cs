@@ -41,7 +41,9 @@ internal static class RsaOaep
         if (plaintext.Length > k - 2 * hLen - 2)
             throw new CryptographicException("Message too long for OAEP encryption.");
 
+        // The encoding can be undone without a key.
         byte[] em = OaepEncode(plaintext, k, hashAlgorithm, label);
+        using var emSecret = new SecretBuffer<byte>(em);
         return RsaCore.PublicOp(em, key);
     }
 
@@ -100,22 +102,20 @@ internal static class RsaOaep
         byte[] dbMask = Mgf1(seed, dbLen, hashAlgorithm);
         using var dbMaskSecret = new SecretBuffer<byte>(dbMask);
 
+        // EM = 0x00 || maskedSeed || maskedDB
+        byte[] em = new byte[k];
+        Span<byte> maskedSeed = em.AsSpan(1, hLen);
+        Span<byte> maskedDb = em.AsSpan(1 + hLen);
+
         // maskedDB = DB ⊕ dbMask
-        byte[] maskedDb = new byte[dbLen];
         Xor(db, dbMask, maskedDb);
 
         // seedMask = MGF1(maskedDB, hLen)
         byte[] seedMask = Mgf1(maskedDb, hLen, hashAlgorithm);
+        using var seedMaskSecret = new SecretBuffer<byte>(seedMask);
 
         // maskedSeed = seed ⊕ seedMask
-        byte[] maskedSeed = new byte[hLen];
         Xor(seed, seedMask, maskedSeed);
-
-        // EM = 0x00 || maskedSeed || maskedDB
-        byte[] em = new byte[k];
-        em[0] = 0x00;
-        maskedSeed.CopyTo(em.AsSpan(1));
-        maskedDb.CopyTo(em.AsSpan(1 + hLen));
 
         return em;
     }
@@ -131,11 +131,11 @@ internal static class RsaOaep
         int k = em.Length;
         int hLen = GetHashLength(hashAlgorithm);
 
-        // Constant-time error accumulator
-        int valid = 1;
-
         if (k < 2 * hLen + 2)
             throw new CryptographicException("Decryption error.");
+
+        // Collects the results of all checks without an early exit
+        int valid = 1;
 
         // Y || maskedSeed || maskedDB
         valid &= ConstantTimeByteEq(em[0], 0x00);
@@ -144,6 +144,7 @@ internal static class RsaOaep
 
         // seedMask = MGF1(maskedDB, hLen)
         byte[] seedMask = Mgf1(maskedDb, hLen, hashAlgorithm);
+        using var seedMaskSecret = new SecretBuffer<byte>(seedMask);
 
         // seed = maskedSeed ⊕ seedMask
         byte[] seed = new byte[hLen];
@@ -166,7 +167,7 @@ internal static class RsaOaep
         // Verify lHash' == lHash
         valid &= CryptographicOperations.FixedTimeEquals(db.AsSpan(0, hLen), lHash) ? 1 : 0;
 
-        // Find 0x01 separator (constant-time scan)
+        // Find 0x01 separator, reading every byte
         int separatorIdx = 0;
         int foundSep = 0;
         for (int i = hLen; i < dbLen; i++)
@@ -261,4 +262,3 @@ internal static class RsaOaep
         return (a & mask) | (b & ~mask);
     }
 }
-

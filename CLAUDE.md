@@ -86,7 +86,7 @@ Self-contained managed implementations of cryptographic algorithms — no OS/har
 
 - `RandomNumberGenerator` (`Rng/`) — wraps the platform generator to give a span-based `Fill` on every TFM; all randomness the library draws itself (keys/IVs, PKCS#8 salt/IV, ISO 10126 padding, PQC seeds below net8) goes through it. Wraps rather than derives from the in-box type, and shares its name (CS0104 for consumers importing both)
 - **This package declares nothing outside its own namespace; `grep -rn "^namespace System" src/` must stay empty.** No public member takes a password or returns a plaintext private key as a `string`
-- `CryptographicOperations.ZeroMemory` (ours) is **the** way to erase a secret — in library code, tests and doc samples; never `Array.Clear`/`Span<T>.Clear()`. Use `FixedTimeEquals`, not `SequenceEqual`, for any MAC or tag check
+- `CryptographicOperations.ZeroMemory` (ours) is **the** way to erase a secret before its memory is released (Dispose, pool return, end of a method) — in library code, tests and doc samples; never `Array.Clear`/`Span<T>.Clear()`. Use a plain `Clear()` where the next message reuses the memory (Reset/Initialize), and do not erase public data (nonces, public keys, ciphertext); other data from the caller counts as private. Use `FixedTimeEquals`, not `SequenceEqual`, for any MAC or tag check
 
 ### `CryptoHives.Foundation.Threading`
 

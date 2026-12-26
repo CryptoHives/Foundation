@@ -11,11 +11,11 @@ using System.Security.Cryptography;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Delegates to <see cref="RsaPkcs1"/>, <see cref="RsaPss"/>, and <see cref="RsaOaep"/>
-/// for all padding operations, and to <see cref="RsaCore"/> for raw RSA primitives.
+/// This implementation works identically on all .NET platforms without OS-specific dependencies.
+/// It has no key generation; the key comes from <see cref="RsaKeyParameters"/>.
 /// </para>
 /// <para>
-/// This implementation works identically on all .NET platforms without OS-specific dependencies.
+/// An imported key belongs to the cipher, which erases it when another key is imported and on dispose.
 /// </para>
 /// </remarks>
 public sealed class RsaCipher : IRsaCipher
@@ -42,21 +42,24 @@ public sealed class RsaCipher : IRsaCipher
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is <c>null</c>.</exception>
     public RsaCipher(RsaKeyParameters key)
     {
-        _key = key ?? throw new ArgumentNullException(nameof(key));
+        if (key is null) throw new ArgumentNullException(nameof(key));
+
+        _key = key;
     }
 
     /// <inheritdoc />
     public void ImportKey(RsaKeyParameters key)
     {
-        _key = key ?? throw new ArgumentNullException(nameof(key));
+        if (key is null) throw new ArgumentNullException(nameof(key));
+
+        if (!ReferenceEquals(key, _key)) _key?.Dispose();
+        _key = key;
     }
 
     /// <inheritdoc />
-    /// <exception cref="CryptographicException">No key has been imported.</exception>
     public RsaKeyParameters ExportKey(bool includePrivateParameters)
     {
-        if (_key is null) throw new CryptographicException("No key imported.");
-        return includePrivateParameters ? _key : _key.ToPublicKey();
+        return includePrivateParameters ? RequirePrivateKey().Copy() : RequireKey().ToPublicKey();
     }
 
     /// <inheritdoc />
@@ -95,6 +98,7 @@ public sealed class RsaCipher : IRsaCipher
     public void Dispose()
     {
         _key?.Dispose();
+        _key = null;
     }
 
     private RsaKeyParameters RequireKey() =>

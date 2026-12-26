@@ -128,14 +128,26 @@ internal unsafe partial struct KeccakCoreState
     }
 
     /// <summary>
-    /// Resets the internal state to its initial, cleared state.
+    /// Resets the state for the next message. Use <see cref="Clear"/> to erase it for good.
     /// </summary>
     public void Reset()
     {
         fixed (ulong* statePtr = _state)
         {
             Span<ulong> stateSpan = new(statePtr, StateSize);
+            // A plain clear is safe here, as the next message uses the memory again.
             stateSpan.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Erases the state in a way that is not subject to compiler optimizations.
+    /// </summary>
+    public void Clear()
+    {
+        fixed (ulong* statePtr = _state)
+        {
+            CryptographicOperations.ZeroMemory(statePtr, StateSize);
         }
     }
 

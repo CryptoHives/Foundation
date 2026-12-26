@@ -1,111 +1,89 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-#if NET8_0_OR_GREATER
-
 namespace Cryptography.Tests.Asymmetric.Rsa;
 
-using System;
-using System.Security.Cryptography;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
+using Org.BouncyCastle.Math;
+using System;
+using System.Security.Cryptography;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
 public class RsaCoreTests
 {
-    // Use a pre-generated 2048-bit RSA key for deterministic tests
-    private static RSAParameters GetTestKey()
-    {
-        using var rsa = RSA.Create(2048);
-        return rsa.ExportParameters(true);
-    }
-
-    // ========================================================================
-    // PublicOp / PrivateOp Round-Trip
-    // ========================================================================
-
     [Test]
-    public void PublicPrivateRoundTrip()
+    public void OperationsMatchModularExponentiation([Values(1024, 2048, 2049, 3072, 4096)] int bits)
     {
-        var p = GetTestKey();
-        using var key = new RsaKeyParameters(p.Modulus!, p.Exponent!, p.D!, p.P!, p.Q!, p.DP!, p.DQ!, p.InverseQ!);
-
-        // Create a small message (padded to modulus length)
-        byte[] message = new byte[p.Modulus!.Length];
-        message[^1] = 42;
-
-        byte[] encrypted = RsaCore.PublicOp(message, key);
-        byte[] decrypted = RsaCore.PrivateOp(encrypted, key);
-
-        Assert.That(decrypted, Is.EqualTo(message));
-    }
-
-    [Test]
-    public void PrivatePublicRoundTrip()
-    {
-        var p = GetTestKey();
-        using var key = new RsaKeyParameters(p.Modulus!, p.Exponent!, p.D!, p.P!, p.Q!, p.DP!, p.DQ!, p.InverseQ!);
-
-        byte[] message = new byte[p.Modulus!.Length];
+        byte[][] values = RsaTestKey.Values(bits);
+        using RsaKeyParameters key = RsaTestKey.Create(bits);
+        byte[] message = new byte[key.Modulus.Length];
         message[^1] = 0xFF;
         message[^2] = 0xAB;
 
-        byte[] signed = RsaCore.PrivateOp(message, key);
-        byte[] recovered = RsaCore.PublicOp(signed, key);
-
-        Assert.That(recovered, Is.EqualTo(message));
+        Assert.That(ToInteger(RsaCore.PublicOp(message, key)), Is.EqualTo(ToInteger(message).ModPow(ToInteger(values[1]), ToInteger(values[0]))));
+        Assert.That(ToInteger(RsaCore.PrivateOp(message, key)), Is.EqualTo(ToInteger(message).ModPow(ToInteger(values[2]), ToInteger(values[0]))));
     }
 
-    // ========================================================================
-    // Cross-Validation with BCL RSA
-    // ========================================================================
-
-    [Test]
-    public void PublicOpMatchesBcl()
+    [TestCase(0)]
+    [TestCase(1)]
+    public void SmallestValuesMapToThemselves(byte value)
     {
-        using var bclRsa = RSA.Create(2048);
-        var p = bclRsa.ExportParameters(true);
-        using var key = new RsaKeyParameters(p.Modulus!, p.Exponent!, p.D!, p.P!, p.Q!, p.DP!, p.DQ!, p.InverseQ!);
+        using RsaKeyParameters key = RsaTestKey.Create();
+        byte[] message = new byte[key.Modulus.Length];
+        message[^1] = value;
 
-        // Encrypt with BCL, decrypt with our implementation
-        byte[] plaintext = "Hello RSA!"u8.ToArray();
-        byte[] ciphertext = bclRsa.Encrypt(plaintext, RSAEncryptionPadding.OaepSHA256);
-
-        // Our PrivateOp should produce the same raw result as BCL
-        byte[] ourDecrypted = RsaCore.PrivateOp(ciphertext, key);
-        byte[] bclDecrypted = bclRsa.Decrypt(ciphertext, RSAEncryptionPadding.OaepSHA256);
-
-        // The OAEP-decoded plaintext should match
-        Assert.That(bclDecrypted, Is.EqualTo(plaintext));
+        Assert.That(RsaCore.PublicOp(message, key), Is.EqualTo(message));
+        Assert.That(RsaCore.PrivateOp(message, key), Is.EqualTo(message));
     }
 
-    // ========================================================================
-    // Edge Cases
-    // ========================================================================
+    [Test]
+    public void PrimesInEitherOrderGiveTheSameResult([Values(2048, 2049)] int bits)
+    {
+        byte[][] v = RsaTestKey.Values(bits);
+        byte[] coefficient = ToInteger(v[3]).ModInverse(ToInteger(v[4])).ToByteArrayUnsigned();
+        using var swapped = new RsaKeyParameters(v[0], v[1], v[2], v[4], v[3], v[6], v[5], coefficient);
+        using RsaKeyParameters key = RsaTestKey.Create(bits);
+        byte[] message = [1, 2, 3];
+
+        Assert.That(RsaCore.PrivateOp(message, swapped), Is.EqualTo(RsaCore.PrivateOp(message, key)));
+    }
+
+    /// <summary>A result that is wrong modulo one prime would reveal the factors of the modulus.</summary>
+    [TestCase(3, TestName = "FaultInPrimePThrows")]
+    [TestCase(4, TestName = "FaultInPrimeQThrows")]
+    [TestCase(5, TestName = "FaultInExponentDpThrows")]
+    [TestCase(6, TestName = "FaultInExponentDqThrows")]
+    [TestCase(7, TestName = "FaultInCoefficientQInvThrows")]
+    public void FaultInCrtThrows(int parameter)
+    {
+        byte[][] values = RsaTestKey.Values();
+
+        // Bit 1 keeps a prime odd, as the Montgomery arithmetic needs.
+        values[parameter][^1] ^= 2;
+        using RsaKeyParameters key = RsaTestKey.Create(values);
+
+        Assert.Throws<CryptographicException>(() => RsaCore.PrivateOp([1, 2, 3], key));
+    }
 
     [Test]
-    public void MessageTooLargeThrows()
+    public void MessageNotBelowTheModulusThrows()
     {
-        var p = GetTestKey();
-        using var key = new RsaKeyParameters(p.Modulus!, p.Exponent!);
+        using RsaKeyParameters key = RsaTestKey.Create();
 
-        // Message equal to modulus should throw
-        byte[] message = (byte[])p.Modulus!.Clone();
-        Assert.Throws<ArgumentException>(() => RsaCore.PublicOp(message, key));
+        Assert.Throws<ArgumentException>(() => RsaCore.PublicOp(key.Modulus, key));
+        Assert.Throws<CryptographicException>(() => RsaCore.PrivateOp(key.Modulus, key));
     }
 
     [Test]
     public void PrivateOpWithoutPrivateKeyThrows()
     {
-        var p = GetTestKey();
-        using var key = new RsaKeyParameters(p.Modulus!, p.Exponent!); // public-only
+        using RsaKeyParameters key = RsaTestKey.Create();
+        using RsaKeyParameters publicKey = key.ToPublicKey();
 
-        byte[] message = new byte[p.Modulus!.Length];
-        message[^1] = 1;
-
-        Assert.Throws<ArgumentException>(() => RsaCore.PrivateOp(message, key));
+        Assert.Throws<ArgumentException>(() => RsaCore.PrivateOp([1], publicKey));
     }
-}
 
-#endif
+    private static BigInteger ToInteger(byte[] value) => new(1, value);
+}

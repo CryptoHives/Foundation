@@ -383,10 +383,11 @@ public sealed class Streebog : HashAlgorithm
 
         _h[0] = iv; _h[1] = iv; _h[2] = iv; _h[3] = iv;
         _h[4] = iv; _h[5] = iv; _h[6] = iv; _h[7] = iv;
+        // A plain clear is safe here, as the next message uses the memory again.
         Array.Clear(_n, 0, BlockSizeWords);
         Array.Clear(_sigma, 0, BlockSizeWords);
 
-        ClearBuffer(_buffer);
+        _buffer.AsSpan().Clear();
         _bufferLength = 0;
     }
 
@@ -890,9 +891,9 @@ public sealed class Streebog : HashAlgorithm
     {
         if (disposing)
         {
-            Array.Clear(_h, 0, BlockSizeWords);
-            Array.Clear(_n, 0, BlockSizeWords);
-            Array.Clear(_sigma, 0, BlockSizeWords);
+            CryptographicOperations.ZeroMemory(_h);
+            CryptographicOperations.ZeroMemory(_n);
+            CryptographicOperations.ZeroMemory(_sigma);
             ClearBuffer(_buffer);
             _disposed = true;
         }

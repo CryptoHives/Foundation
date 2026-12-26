@@ -8,6 +8,7 @@ namespace CryptoHives.Foundation.Security.Cryptography.Hash;
 using System;
 using System.Buffers;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 /// <summary>
 /// Base class for SHA-2 family hash algorithms, providing common buffering and padding logic.
@@ -63,7 +64,8 @@ public abstract class Sha2HashAlgorithm<T> : HashAlgorithm
         InitializeState();
         _bytesProcessed = 0;
         _bufferLength = 0;
-        ClearBuffer(_buffer);
+        // A plain clear is safe here, as the next message uses the memory again.
+        _buffer.AsSpan().Clear();
     }
 
     /// <summary>
@@ -159,8 +161,10 @@ public abstract class Sha2HashAlgorithm<T> : HashAlgorithm
         {
             if (_allocated)
             {
-                ArrayPool<byte>.Shared.Return(_buffer, clearArray: true);
-                ArrayPool<T>.Shared.Return(_state, clearArray: true);
+                CryptographicOperations.ZeroMemory(_buffer);
+                CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(_state.AsSpan()));
+                ArrayPool<byte>.Shared.Return(_buffer);
+                ArrayPool<T>.Shared.Return(_state);
                 _allocated = false;
             }
         }

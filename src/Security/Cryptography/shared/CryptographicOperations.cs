@@ -79,6 +79,25 @@ public static class CryptographicOperations
     }
 
     /// <summary>
+    /// Fills a span with zeros in a way that is not subject to compiler optimizations.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="buffer">The buffer to clear.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void ZeroMemory<T>(Span<T> buffer) where T : unmanaged
+        => ZeroMemory(MemoryMarshal.AsBytes(buffer));
+
+    /// <summary>
+    /// Fills unmanaged or pinned memory with zeros in a way that is not subject to compiler optimizations.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="buffer">The first element to clear.</param>
+    /// <param name="count">The number of elements to clear.</param>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static unsafe void ZeroMemory<T>(T* buffer, int count) where T : unmanaged
+        => Unsafe.InitBlockUnaligned(buffer, 0, (uint)(count * sizeof(T)));
+
+    /// <summary>
     /// Compares two byte spans in constant time, to prevent timing attacks.
     /// </summary>
     /// <param name="left">First span to compare.</param>

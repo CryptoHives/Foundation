@@ -113,9 +113,9 @@ internal static class MLKemCore
         }
         finally
         {
-            // clearArray: true wipes s and e — and every other working vector — before the
-            // buffer can be handed to an unrelated caller.
-            ArrayPool<short>.Shared.Return(rented, clearArray: true);
+            // Only s and e are secret; the matrix and t̂ are public.
+            CryptographicOperations.ZeroMemory(rented.AsSpan(PolyVec.MatrixLength(k), 2 * PolyVec.VectorLength(k)));
+            ArrayPool<short>.Shared.Return(rented);
             HashAlgorithmPool<Shake256>.Shared.Return(prf);
         }
     }
@@ -209,7 +209,11 @@ internal static class MLKemCore
         }
         finally
         {
-            ArrayPool<short>.Shared.Return(rented, clearArray: true);
+            // t̂ and the matrix, at the start, are public.
+            CryptographicOperations.ZeroMemory(rented.AsSpan(
+                PolyVec.VectorLength(k) + PolyVec.MatrixLength(k),
+                (3 * PolyVec.VectorLength(k)) + (3 * MLKemParams.N)));
+            ArrayPool<short>.Shared.Return(rented);
             HashAlgorithmPool<Shake256>.Shared.Return(prf);
         }
     }
@@ -267,7 +271,9 @@ internal static class MLKemCore
         }
         finally
         {
-            ArrayPool<short>.Shared.Return(rented, clearArray: true);
+            // u, at the start, comes from the ciphertext and is public.
+            CryptographicOperations.ZeroMemory(rented.AsSpan(PolyVec.VectorLength(k), PolyVec.VectorLength(k) + (2 * MLKemParams.N)));
+            ArrayPool<short>.Shared.Return(rented);
         }
     }
 
@@ -700,8 +706,7 @@ internal static class MLKemCore
     /// <returns>The carved slice.</returns>
     /// <remarks>
     /// One pooled rental carved into named pieces, rather than a rental each: fewer pool
-    /// round-trips, and returning the single buffer with <c>clearArray: true</c> wipes every
-    /// secret it held in one step.
+    /// round-trips, and one erase covers the secret pieces, which are carved next to each other.
     /// </remarks>
     [MethodImpl(MethodImplOptionsEx.HotPath)]
     private static Span<short> Take(ref Span<short> scratch, int length)

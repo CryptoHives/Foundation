@@ -49,23 +49,27 @@ public sealed class Poly1305Mac : IMac
 
     private const int BlockSize = Poly1305Core.BlockSize;
 
-#if NET8_0_OR_GREATER
-    // Donna-64 state
-    private ulong _h0, _h1, _h2;
-    private readonly ulong _r0, _r1, _r2, _s1, _s2;
-    private readonly ulong _padLo, _padHi;
-#else
-    // Donna-32 state
-    private uint _h0, _h1, _h2, _h3, _h4;
-    private readonly uint _r0, _r1, _r2, _r3, _r4;
-    private readonly uint _s1, _s2, _s3, _s4;
-    private readonly uint _pad0, _pad1, _pad2, _pad3;
-#endif
-
+    private MacState _state;
     private readonly byte[] _buffer;
     private int _bufferLength;
     private bool _finalized;
     private bool _disposed;
+
+    private struct MacState
+    {
+#if NET8_0_OR_GREATER
+        // Donna-64 state
+        public ulong H0, H1, H2;
+        public ulong R0, R1, R2, S1, S2;
+        public ulong PadLo, PadHi;
+#else
+        // Donna-32 state
+        public uint H0, H1, H2, H3, H4;
+        public uint R0, R1, R2, R3, R4;
+        public uint S1, S2, S3, S4;
+        public uint Pad0, Pad1, Pad2, Pad3;
+#endif
+    }
 
     /// <inheritdoc/>
     public string AlgorithmName => "Poly1305";
@@ -93,14 +97,14 @@ public sealed class Poly1305Mac : IMac
             throw new ArgumentException($"Key must be {KeySizeBytes} bytes.", nameof(key));
 
 #if NET8_0_OR_GREATER
-        _h0 = _h1 = _h2 = 0;
-        Poly1305Core.LoadKey64(key, out _r0, out _r1, out _r2, out _s1, out _s2, out _padLo, out _padHi);
+        _state.H0 = _state.H1 = _state.H2 = 0;
+        Poly1305Core.LoadKey64(key, out _state.R0, out _state.R1, out _state.R2, out _state.S1, out _state.S2, out _state.PadLo, out _state.PadHi);
 #else
-        _h0 = _h1 = _h2 = _h3 = _h4 = 0;
+        _state.H0 = _state.H1 = _state.H2 = _state.H3 = _state.H4 = 0;
         Poly1305Core.LoadKey32(key,
-            out _r0, out _r1, out _r2, out _r3, out _r4,
-            out _s1, out _s2, out _s3, out _s4,
-            out _pad0, out _pad1, out _pad2, out _pad3);
+            out _state.R0, out _state.R1, out _state.R2, out _state.R3, out _state.R4,
+            out _state.S1, out _state.S2, out _state.S3, out _state.S4,
+            out _state.Pad0, out _state.Pad1, out _state.Pad2, out _state.Pad3);
 #endif
 
         _buffer = new byte[BlockSize];
@@ -151,15 +155,15 @@ public sealed class Poly1305Mac : IMac
 #if NET8_0_OR_GREATER
         // The accumulator stays in locals across the loop: field-held, it takes a store and a
         // reload on the critical path of every block.
-        ulong h0 = _h0, h1 = _h1, h2 = _h2;
+        ulong h0 = _state.H0, h1 = _state.H1, h2 = _state.H2;
         while (offset + BlockSize <= input.Length)
         {
             Poly1305Core.AddFullBlock64(input.Slice(offset, BlockSize), ref h0, ref h1, ref h2);
-            Poly1305Core.MulReduce64(ref h0, ref h1, ref h2, _r0, _r1, _r2, _s1, _s2);
+            Poly1305Core.MulReduce64(ref h0, ref h1, ref h2, _state.R0, _state.R1, _state.R2, _state.S1, _state.S2);
             offset += BlockSize;
         }
 
-        _h0 = h0; _h1 = h1; _h2 = h2;
+        _state.H0 = h0; _state.H1 = h1; _state.H2 = h2;
 #else
         while (offset + BlockSize <= input.Length)
         {
@@ -186,7 +190,7 @@ public sealed class Poly1305Mac : IMac
         if (_finalized) throw new InvalidOperationException("Already finalized. Call Reset() first.");
 
 #if NET8_0_OR_GREATER
-        ulong h0 = _h0, h1 = _h1, h2 = _h2;
+        ulong h0 = _state.H0, h1 = _state.H1, h2 = _state.H2;
 #endif
 
         // Process remaining buffered data as a partial block
@@ -194,20 +198,20 @@ public sealed class Poly1305Mac : IMac
         {
 #if NET8_0_OR_GREATER
             Poly1305Core.AddPartialBlock64(_buffer.AsSpan(0, _bufferLength), ref h0, ref h1, ref h2);
-            Poly1305Core.MulReduce64(ref h0, ref h1, ref h2, _r0, _r1, _r2, _s1, _s2);
+            Poly1305Core.MulReduce64(ref h0, ref h1, ref h2, _state.R0, _state.R1, _state.R2, _state.S1, _state.S2);
 #else
             Poly1305Core.ProcessPartialBlock32(_buffer.AsSpan(0, _bufferLength),
-                ref _h0, ref _h1, ref _h2, ref _h3, ref _h4,
-                _r0, _r1, _r2, _r3, _r4, _s1, _s2, _s3, _s4);
+                ref _state.H0, ref _state.H1, ref _state.H2, ref _state.H3, ref _state.H4,
+                _state.R0, _state.R1, _state.R2, _state.R3, _state.R4, _state.S1, _state.S2, _state.S3, _state.S4);
 #endif
         }
 
         // Finalize and write tag
 #if NET8_0_OR_GREATER
-        Poly1305Core.Finalize64(h0, h1, h2, _padLo, _padHi, destination);
+        Poly1305Core.Finalize64(h0, h1, h2, _state.PadLo, _state.PadHi, destination);
 #else
-        Poly1305Core.Finalize32(ref _h0, ref _h1, ref _h2, ref _h3, ref _h4,
-            _pad0, _pad1, _pad2, _pad3, destination);
+        Poly1305Core.Finalize32(ref _state.H0, ref _state.H1, ref _state.H2, ref _state.H3, ref _state.H4,
+            _state.Pad0, _state.Pad1, _state.Pad2, _state.Pad3, destination);
 #endif
 
         _finalized = true;
@@ -218,11 +222,12 @@ public sealed class Poly1305Mac : IMac
     {
         _finalized = false;
 #if NET8_0_OR_GREATER
-        _h0 = _h1 = _h2 = 0;
+        _state.H0 = _state.H1 = _state.H2 = 0;
 #else
-        _h0 = _h1 = _h2 = _h3 = _h4 = 0;
+        _state.H0 = _state.H1 = _state.H2 = _state.H3 = _state.H4 = 0;
 #endif
-        Array.Clear(_buffer, 0, BlockSize);
+        // A plain clear is safe here, as the next message uses the memory again.
+        _buffer.AsSpan(0, BlockSize).Clear();
         _bufferLength = 0;
     }
 
@@ -263,11 +268,16 @@ public sealed class Poly1305Mac : IMac
     }
 
     /// <inheritdoc/>
-    public void Dispose()
+    public unsafe void Dispose()
     {
         if (!_disposed)
         {
-            Array.Clear(_buffer, 0, _buffer.Length);
+            fixed (MacState* state = &_state)
+            {
+                CryptographicOperations.ZeroMemory(state, 1);
+            }
+
+            CryptographicOperations.ZeroMemory(_buffer);
             _disposed = true;
         }
     }
@@ -275,14 +285,14 @@ public sealed class Poly1305Mac : IMac
     private void ProcessFullBlock(ReadOnlySpan<byte> block)
     {
 #if NET8_0_OR_GREATER
-        ulong h0 = _h0, h1 = _h1, h2 = _h2;
+        ulong h0 = _state.H0, h1 = _state.H1, h2 = _state.H2;
         Poly1305Core.AddFullBlock64(block, ref h0, ref h1, ref h2);
-        Poly1305Core.MulReduce64(ref h0, ref h1, ref h2, _r0, _r1, _r2, _s1, _s2);
-        _h0 = h0; _h1 = h1; _h2 = h2;
+        Poly1305Core.MulReduce64(ref h0, ref h1, ref h2, _state.R0, _state.R1, _state.R2, _state.S1, _state.S2);
+        _state.H0 = h0; _state.H1 = h1; _state.H2 = h2;
 #else
         Poly1305Core.ProcessFullBlock32(block,
-            ref _h0, ref _h1, ref _h2, ref _h3, ref _h4,
-            _r0, _r1, _r2, _r3, _r4, _s1, _s2, _s3, _s4);
+            ref _state.H0, ref _state.H1, ref _state.H2, ref _state.H3, ref _state.H4,
+            _state.R0, _state.R1, _state.R2, _state.R3, _state.R4, _state.S1, _state.S2, _state.S3, _state.S4);
 #endif
     }
 }

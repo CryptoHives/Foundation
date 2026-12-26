@@ -15,6 +15,11 @@ using System.Linq;
 using System.Diagnostics.CodeAnalysis;
 #endif
 using System.Reflection;
+#if NET8_0_OR_GREATER
+using System.IO;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+#endif
 
 /// <summary>
 /// The rule that no public key-format member moves secret material through a
@@ -278,6 +283,26 @@ public class ErasableMemoryTests
         Assert.DoesNotThrow(() => CryptographicOperations.ZeroMemory((byte[])null!));
         Assert.DoesNotThrow(() => CryptographicOperations.ZeroMemory((char[])null!));
     }
+
+#if NET8_0_OR_GREATER
+#pragma warning disable IL3000 // The tests are not published as a single file
+    [Test]
+    public void TheLibraryDoesNotReferToTheInBoxCryptographicOperations()
+    {
+        TestHelpers.AssumeNotBrowser("the assembly file");
+
+        using FileStream stream = File.OpenRead(typeof(CryptographicOperations).Assembly.Location);
+        using var peReader = new PEReader(stream);
+        MetadataReader metadata = peReader.GetMetadataReader();
+
+        IEnumerable<string> typeReferences = metadata.TypeReferences
+            .Select(metadata.GetTypeReference)
+            .Select(type => $"{metadata.GetString(type.Namespace)}.{metadata.GetString(type.Name)}");
+
+        Assert.That(typeReferences, Has.None.EqualTo("System.Security.Cryptography.CryptographicOperations"));
+    }
+#pragma warning restore IL3000
+#endif
 
     [Test]
     [TestCase(0, -1, true)]

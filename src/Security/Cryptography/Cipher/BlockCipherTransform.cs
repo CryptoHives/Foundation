@@ -272,7 +272,8 @@ internal abstract class BlockCipherTransform : ICipherTransform
     {
         _iv.AsSpan().CopyTo(_counter);
         _iv.AsSpan().CopyTo(_feedback);
-        Array.Clear(_held, 0, _held.Length);
+        // A plain clear is safe here, as the next message uses the memory again.
+        _held.AsSpan().Clear();
         _heldCount = 0;
     }
 
@@ -282,10 +283,8 @@ internal abstract class BlockCipherTransform : ICipherTransform
         if (!_disposed)
         {
             _disposed = true;
-            Array.Clear(_iv, 0, _iv.Length);
-            Array.Clear(_counter, 0, _counter.Length);
-            Array.Clear(_feedback, 0, _feedback.Length);
-            Array.Clear(_held, 0, _held.Length);
+            CryptographicOperations.ZeroMemory(_feedback);
+            CryptographicOperations.ZeroMemory(_held);
             ClearState();
         }
     }

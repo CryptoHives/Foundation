@@ -49,7 +49,7 @@ internal static class RsaPkcs1
     /// <param name="hashAlgorithm">The hash algorithm that produced <paramref name="hash"/>.</param>
     /// <param name="key">The RSA private key.</param>
     /// <returns>The signature as a big-endian byte array.</returns>
-    /// <exception cref="CryptographicException">Thrown if the key is too small for the digest.</exception>
+    /// <exception cref="CryptographicException">Thrown if the hash has the wrong length or the key is too small for it.</exception>
     public static byte[] Sign(ReadOnlySpan<byte> hash, HashAlgorithmName hashAlgorithm, RsaKeyParameters key)
     {
         int k = key.Modulus.Length;
@@ -119,18 +119,11 @@ internal static class RsaPkcs1
         int psLen = k - plaintext.Length - 3;
 
         // PS must be random non-zero bytes
-        byte[] singleBuf = new byte[1];
-        byte[] psBytes = new byte[psLen];
-        RandomNumberGenerator.Fill(psBytes);
-        psBytes.CopyTo(em, 2);
         Span<byte> ps = em.AsSpan(2, psLen);
+        RandomNumberGenerator.Fill(ps);
         for (int i = 0; i < ps.Length; i++)
         {
-            while (ps[i] == 0)
-            {
-                RandomNumberGenerator.Fill(singleBuf);
-                ps[i] = singleBuf[0];
-            }
+            while (ps[i] == 0) RandomNumberGenerator.Fill(ps.Slice(i, 1));
         }
 
         em[2 + psLen] = 0x00;
@@ -155,7 +148,7 @@ internal static class RsaPkcs1
         using var emSecret = new SecretBuffer<byte>(em);
 
         // Validate: EM = 0x00 || 0x02 || PS || 0x00 || M
-        // Constant-time validation to prevent Bleichenbacher attack
+        // No early exit, so that the time does not reveal which check failed (Bleichenbacher's attack)
         int valid = 1;
         valid &= ConstantTimeByteEq(em[0], 0x00);
         valid &= ConstantTimeByteEq(em[1], 0x02);
@@ -203,6 +196,9 @@ internal static class RsaPkcs1
     private static void EncodePkcs1Signature(ReadOnlySpan<byte> hash, HashAlgorithmName hashAlgorithm, Span<byte> em)
     {
         ReadOnlySpan<byte> digestInfo = GetDigestInfoPrefix(hashAlgorithm);
+        if (hash.Length != CryptoHelper.GetHashLength(hashAlgorithm))
+            throw new CryptographicException("The hash length does not match the hash algorithm.");
+
         int tLen = digestInfo.Length + hash.Length;
         int emLen = em.Length;
 
@@ -242,4 +238,3 @@ internal static class RsaPkcs1
         return (a & mask) | (b & ~mask);
     }
 }
-

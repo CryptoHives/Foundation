@@ -69,6 +69,8 @@ public sealed class RsaManaged : RSA
     public override RSAParameters ExportParameters(bool includePrivateParameters)
     {
         RsaKeyParameters key = GetKey();
+        if (includePrivateParameters && !key.HasPrivateKey)
+            throw new CryptographicException("The key has no private parameters.");
 
         var p = new RSAParameters
         {
@@ -76,7 +78,7 @@ public sealed class RsaManaged : RSA
             Exponent = (byte[])key.PublicExponent.Clone()
         };
 
-        if (includePrivateParameters && key.HasPrivateKey)
+        if (includePrivateParameters)
         {
             p.D = (byte[])key.PrivateExponent!.Clone();
             p.P = (byte[])key.P!.Clone();
@@ -124,6 +126,9 @@ public sealed class RsaManaged : RSA
     /// <inheritdoc />
     public override byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm, RSASignaturePadding padding)
     {
+        if (hash is null) throw new ArgumentNullException(nameof(hash));
+        if (padding is null) throw new ArgumentNullException(nameof(padding));
+
         RsaKeyParameters key = GetKey();
         if (!key.HasPrivateKey)
             throw new CryptographicException("Private key required for signing.");
@@ -140,6 +145,10 @@ public sealed class RsaManaged : RSA
     /// <inheritdoc />
     public override bool VerifyHash(byte[] hash, byte[] signature, HashAlgorithmName hashAlgorithm, RSASignaturePadding padding)
     {
+        if (hash is null) throw new ArgumentNullException(nameof(hash));
+        if (signature is null) throw new ArgumentNullException(nameof(signature));
+        if (padding is null) throw new ArgumentNullException(nameof(padding));
+
         RsaKeyParameters key = GetKey();
 
         if (padding == RSASignaturePadding.Pkcs1)
@@ -154,6 +163,9 @@ public sealed class RsaManaged : RSA
     /// <inheritdoc />
     public override byte[] Encrypt(byte[] data, RSAEncryptionPadding padding)
     {
+        if (data is null) throw new ArgumentNullException(nameof(data));
+        if (padding is null) throw new ArgumentNullException(nameof(padding));
+
         RsaKeyParameters key = GetKey();
 
         if (padding == RSAEncryptionPadding.Pkcs1)
@@ -177,6 +189,9 @@ public sealed class RsaManaged : RSA
     /// <inheritdoc />
     public override byte[] Decrypt(byte[] data, RSAEncryptionPadding padding)
     {
+        if (data is null) throw new ArgumentNullException(nameof(data));
+        if (padding is null) throw new ArgumentNullException(nameof(padding));
+
         RsaKeyParameters key = GetKey();
         if (!key.HasPrivateKey)
             throw new CryptographicException("Private key required for decryption.");

@@ -262,7 +262,7 @@ public sealed class XChaCha20Poly1305 : IAeadCipher
     {
         if (!_disposed)
         {
-            Array.Clear(_key, 0, _key.Length);
+            CryptographicOperations.ZeroMemory(_key);
             _disposed = true;
         }
     }

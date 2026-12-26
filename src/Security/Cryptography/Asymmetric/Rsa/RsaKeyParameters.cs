@@ -4,6 +4,8 @@
 namespace CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
 using System;
+using System.Security.Cryptography;
+using CryptographicOperations = CryptoHives.Foundation.Security.Cryptography.CryptographicOperations;
 
 /// <summary>
 /// Represents an RSA key pair containing both public and private key components.
@@ -18,9 +20,18 @@ using System;
 /// <see cref="Dp"/>, <see cref="Dq"/>, and <see cref="QInv"/> for efficient
 /// decryption and signing.
 /// </para>
+/// <para>
+/// The arrays are not copied, and <see cref="Dispose"/> erases the private ones.
+/// </para>
 /// </remarks>
 public sealed class RsaKeyParameters : IDisposable
 {
+    /// <summary>
+    /// The largest modulus in bytes. The arithmetic takes its buffers from the stack, so the size of a key from
+    /// an untrusted source needs a limit.
+    /// </summary>
+    internal const int MaxModulusBytes = 2048;
+
     private bool _disposed;
 
     /// <summary>
@@ -71,17 +82,24 @@ public sealed class RsaKeyParameters : IDisposable
     /// <summary>
     /// Gets the key size in bits (the bit length of the modulus).
     /// </summary>
-    public int KeySizeBits => Modulus.Length * 8;
+    public int KeySizeBits => RsaPss.GetBitLength(Modulus);
 
     /// <summary>
     /// Initializes a new <see cref="RsaKeyParameters"/> with public key components only.
     /// </summary>
     /// <param name="modulus">The RSA modulus n (big-endian).</param>
     /// <param name="publicExponent">The public exponent e (big-endian).</param>
+    /// <exception cref="ArgumentNullException">A parameter is <c>null</c>.</exception>
+    /// <exception cref="CryptographicException">The modulus is empty or longer than 16384 bits, or the exponent is longer than the modulus.</exception>
     public RsaKeyParameters(byte[] modulus, byte[] publicExponent)
     {
-        Modulus = modulus ?? throw new ArgumentNullException(nameof(modulus));
-        PublicExponent = publicExponent ?? throw new ArgumentNullException(nameof(publicExponent));
+        if (modulus is null) throw new ArgumentNullException(nameof(modulus));
+        if (publicExponent is null) throw new ArgumentNullException(nameof(publicExponent));
+        if (modulus.Length is 0 or > MaxModulusBytes) throw new CryptographicException("The size of the RSA modulus is not supported.");
+        CheckLength(publicExponent, modulus);
+
+        Modulus = modulus;
+        PublicExponent = publicExponent;
     }
 
     /// <summary>
@@ -95,6 +113,8 @@ public sealed class RsaKeyParameters : IDisposable
     /// <param name="dp">The CRT exponent dp (big-endian).</param>
     /// <param name="dq">The CRT exponent dq (big-endian).</param>
     /// <param name="qInv">The CRT coefficient qInv (big-endian).</param>
+    /// <exception cref="ArgumentNullException">A parameter is <c>null</c>.</exception>
+    /// <exception cref="CryptographicException">The modulus is empty or longer than 16384 bits, or another parameter is longer than the modulus.</exception>
     public RsaKeyParameters(
         byte[] modulus,
         byte[] publicExponent,
@@ -103,16 +123,27 @@ public sealed class RsaKeyParameters : IDisposable
         byte[] q,
         byte[] dp,
         byte[] dq,
-        byte[] qInv)
+        byte[] qInv) : this(modulus, publicExponent)
     {
-        Modulus = modulus ?? throw new ArgumentNullException(nameof(modulus));
-        PublicExponent = publicExponent ?? throw new ArgumentNullException(nameof(publicExponent));
-        PrivateExponent = privateExponent ?? throw new ArgumentNullException(nameof(privateExponent));
-        P = p ?? throw new ArgumentNullException(nameof(p));
-        Q = q ?? throw new ArgumentNullException(nameof(q));
-        Dp = dp ?? throw new ArgumentNullException(nameof(dp));
-        Dq = dq ?? throw new ArgumentNullException(nameof(dq));
-        QInv = qInv ?? throw new ArgumentNullException(nameof(qInv));
+        if (privateExponent is null) throw new ArgumentNullException(nameof(privateExponent));
+        if (p is null) throw new ArgumentNullException(nameof(p));
+        if (q is null) throw new ArgumentNullException(nameof(q));
+        if (dp is null) throw new ArgumentNullException(nameof(dp));
+        if (dq is null) throw new ArgumentNullException(nameof(dq));
+        if (qInv is null) throw new ArgumentNullException(nameof(qInv));
+        CheckLength(privateExponent, modulus);
+        CheckLength(p, modulus);
+        CheckLength(q, modulus);
+        CheckLength(dp, modulus);
+        CheckLength(dq, modulus);
+        CheckLength(qInv, modulus);
+
+        PrivateExponent = privateExponent;
+        P = p;
+        Q = q;
+        Dp = dp;
+        Dq = dq;
+        QInv = qInv;
     }
 
     /// <summary>
@@ -123,18 +154,35 @@ public sealed class RsaKeyParameters : IDisposable
         (byte[])Modulus.Clone(),
         (byte[])PublicExponent.Clone());
 
+    /// <summary>
+    /// Creates a copy of this key that does not share its arrays.
+    /// </summary>
+    internal RsaKeyParameters Copy() => !HasPrivateKey ? ToPublicKey() : new(
+        (byte[])Modulus.Clone(),
+        (byte[])PublicExponent.Clone(),
+        (byte[])PrivateExponent!.Clone(),
+        (byte[])P!.Clone(),
+        (byte[])Q!.Clone(),
+        (byte[])Dp!.Clone(),
+        (byte[])Dq!.Clone(),
+        (byte[])QInv!.Clone());
+
     /// <inheritdoc />
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
 
-        // Zeroize private key material
         if (PrivateExponent is not null) CryptographicOperations.ZeroMemory(PrivateExponent);
         if (P is not null) CryptographicOperations.ZeroMemory(P);
         if (Q is not null) CryptographicOperations.ZeroMemory(Q);
         if (Dp is not null) CryptographicOperations.ZeroMemory(Dp);
         if (Dq is not null) CryptographicOperations.ZeroMemory(Dq);
         if (QInv is not null) CryptographicOperations.ZeroMemory(QInv);
+    }
+
+    private static void CheckLength(byte[] value, byte[] modulus)
+    {
+        if (value.Length > modulus.Length) throw new CryptographicException("An RSA parameter is longer than the modulus.");
     }
 }

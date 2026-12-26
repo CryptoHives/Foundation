@@ -33,7 +33,8 @@ public interface IRsaCipher : IDisposable
     /// <summary>
     /// Imports key parameters, replacing any previously imported key.
     /// </summary>
-    /// <param name="key">The RSA key parameters to import.</param>
+    /// <param name="key">The RSA key parameters to import, which belong to the cipher from then on.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <c>null</c>.</exception>
     void ImportKey(RsaKeyParameters key);
 
     /// <summary>
@@ -42,7 +43,8 @@ public interface IRsaCipher : IDisposable
     /// <param name="includePrivateParameters">
     /// <c>true</c> to include private key material; <c>false</c> for public key only.
     /// </param>
-    /// <returns>The exported <see cref="RsaKeyParameters"/>.</returns>
+    /// <returns>A copy of the key, which the caller disposes.</returns>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">The requested key is not available.</exception>
     RsaKeyParameters ExportKey(bool includePrivateParameters);
 
     /// <summary>
@@ -93,6 +95,10 @@ public interface IRsaCipher : IDisposable
     /// <summary>
     /// Decrypts data using PKCS#1 v1.5 padding.
     /// </summary>
+    /// <remarks>
+    /// The exception for invalid padding helps an attacker who can submit ciphertexts (Bleichenbacher's attack).
+    /// Do not reveal the failure to the sender, and prefer <see cref="DecryptOaep"/>.
+    /// </remarks>
     /// <param name="ciphertext">The data to decrypt.</param>
     /// <returns>The decrypted plaintext.</returns>
     /// <exception cref="System.Security.Cryptography.CryptographicException">No private key is available.</exception>
