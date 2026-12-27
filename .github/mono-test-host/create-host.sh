@@ -12,6 +12,8 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 nunit=$(grep -oP '<PackageVersion Include="NUnit" Version="\K[^"]+' "$repo/Directory.Packages.props")
 
 dotnet new "$template" -o "$host" -n TestHost
+# The template targets the newest installed SDK, which can be newer than the runtime under test.
+sed -i "s#<TargetFramework>[^<]*<#<TargetFramework>net10.0<#" "$host/TestHost.csproj"
 dotnet add "$host" package NUnit --version "$nunit"
 cp "$repo/.github/mono-test-host/Program.cs" "$host/Program.cs"
 
