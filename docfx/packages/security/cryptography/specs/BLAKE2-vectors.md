@@ -7,6 +7,8 @@ BLAKE2 Official Specification and Reference Implementation
 - [github.com/BLAKE2/BLAKE2](https://github.com/BLAKE2/BLAKE2)
 - RFC 7693: The BLAKE2 Cryptographic Hash and Message Authentication Code (MAC)
 
+The tests also run all BLAKE2b and BLAKE2s cases of `testvectors/blake2-kat.json` from that repository, with and without a key. The file is downloaded on first use.
+
 ---
 
 # BLAKE2b
@@ -96,12 +98,12 @@ BLAKE2b-256: bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319
 ### Vector 5: With Key (MAC mode)
 
 ```
-Message: "abc" (3 bytes)
+Message (hex): 000102
 Key: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
      202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f
 Key Length: 64 bytes
 Output Length: 64 bytes
-BLAKE2b-512: (keyed hash output - implementation dependent on exact key)
+BLAKE2b-512: 33d0825dddf7ada99b0e7e307104ad07ca9cfd9692214f1561356315e784f3e5a17e364ae9dbb14cb2036df932b77f4b292761365fb328de7afdc6d8998f5fc1
 ```
 
 ---
@@ -173,11 +175,11 @@ BLAKE2s-128: aa4938119b1dc7b87cbad0ffd200d0ae
 ### Vector 5: With Key (MAC mode)
 
 ```
-Message: "abc" (3 bytes)
+Message (hex): 000102
 Key: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
 Key Length: 32 bytes
 Output Length: 32 bytes
-BLAKE2s-256: (keyed hash output - implementation dependent on exact key)
+BLAKE2s-256: 1d220dbe2ee134661fdf6d9e74b41704710556f2f6e5a091b227697445dbea6b
 ```
 
 ---

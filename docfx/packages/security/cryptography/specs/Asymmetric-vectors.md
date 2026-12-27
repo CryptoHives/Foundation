@@ -10,9 +10,11 @@
 | Ed25519, Ed448 | [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) | RFC 8032; NIST ACVP: EDDSA-keyGen, keyVer, sigGen, sigVer |
 | X25519, X448 | [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748) | RFC 7748 |
 
+All of them are also tested with the vectors of [Project Wycheproof](https://github.com/C2SP/wycheproof), which are made to find known implementation mistakes.
+
 The curves are specified in [NIST SP 800-186](https://csrc.nist.gov/pubs/sp/800/186/final), [RFC 5639](https://www.rfc-editor.org/rfc/rfc5639) (Brainpool) and [SEC 2](https://www.secg.org/sec2-v2.pdf) (secp256k1).
 
-The CAVP and ACVP files are not part of the repository. The tests download a file on first use, from the releases `cavp-archive-1` and `acvp-archive-1` of this repository or else from NIST, check its pinned SHA-256 and keep it in the local application data of the user. Offline the tests are skipped; on a build server they fail.
+The files are not part of the repository. The tests download a file on first use, the CAVP and ACVP files from the releases `cavp-archive-1` and `acvp-archive-1` of this repository or else from NIST, and the Wycheproof files from a fixed commit of the project. They check its pinned SHA-256 and keep it in the local application data of the user. Offline the tests are skipped; on a build server they fail.
 
 ---
 
@@ -27,7 +29,7 @@ The CAVP and ACVP files are not part of the repository. The tests download a fil
 | PKCS#1 v1.5 and PSS verification | 1024, 2048, 3072 | SHA-1, SHA-256, SHA-384, SHA-512 | Valid and invalid signatures |
 | Decryption primitive | 1024, 2048 | — | The exact result, and the rejection of values out of range |
 
-OAEP and PKCS#1 v1.5 encryption have no CAVP vectors. They are compared with the platform and BouncyCastle in both directions.
+OAEP and PKCS#1 v1.5 encryption have no CAVP vectors. They are compared with the platform and BouncyCastle in both directions, and decryption is tested with Wycheproof.
 
 ### ECDSA and ECDH
 
@@ -42,7 +44,7 @@ For P-256, P-384 and P-521:
 | ECDSA verification | Valid and invalid signatures, with SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512 |
 | ECDH | The exact shared secret |
 
-There are no NIST vectors for the Brainpool curves and secp256k1. They are compared with the platform and BouncyCastle.
+There are no NIST vectors for the Brainpool curves and secp256k1. They are tested with Wycheproof and compared with the platform and BouncyCastle.
 
 ### Ed25519 and Ed448
 
@@ -58,6 +60,26 @@ The groups for Ed25519ph and Ed448ph are skipped, because the library does not h
 ### X25519 and X448
 
 The vectors of RFC 7748 sections 5.2 and 6, with the iterated test for one and 1,000 iterations. BouncyCastle is the independent implementation to compare with, and for X25519 also .NET 11.
+
+### Wycheproof
+
+| Algorithm | Files |
+|-----------|-------|
+| RSA | PKCS#1 v1.5 and PSS verification, PKCS#1 v1.5 and OAEP decryption, 2048 to 8192 bits |
+| ECDSA | Verification on all seven curves with SHA-2 and SHA-3, signatures in DER and in the fixed-length format |
+| ECDH | All seven curves, with encoded public keys |
+| Ed25519, Ed448 | Verification |
+| X25519, X448 | Raw and encoded keys |
+
+The files with large keys run only in the weekly test run. Some results are choices of the library or of .NET:
+
+| Case | Result |
+|------|--------|
+| X25519 and X448: the shared secret is zero | Rejected |
+| ECDH: compressed points, explicit curve parameters | Rejected |
+| RSA PKCS#1 v1.5: hash identifier without the NULL parameters | Rejected |
+| Ed25519: public key of small or mixed order | Accepted |
+| ECDSA in DER format: an integer without its leading zero | Accepted, because .NET converts the signature |
 
 ---
 
