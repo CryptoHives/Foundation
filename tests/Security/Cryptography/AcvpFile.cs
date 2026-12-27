@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 /// <summary>
 /// A vector file of the NIST ACVP server, release v1.1.0.44, downloaded on first use.
 /// </summary>
-/// <remarks>The mirrored copies are compressed with gzip, so they have their own hashes.</remarks>
+/// <remarks>Some files have a mirrored copy. It is compressed with gzip, so it has its own hash.</remarks>
 internal sealed class AcvpFile
 {
     private const string MirrorUrl = "https://github.com/CryptoHives/Foundation/releases/download/acvp-archive-1/";
@@ -26,6 +26,9 @@ internal sealed class AcvpFile
     private AcvpFile(string name, string sha256, string mirrorSha256) => _download = new TestDownload(
         (MirrorUrl + name + ".json.gz", mirrorSha256),
         (NistUrl + name + "/internalProjection.json", sha256));
+
+    private AcvpFile(string name, string sha256)
+        => _download = new TestDownload((NistUrl + name + "/internalProjection.json", sha256));
 
     /// <summary>ML-KEM key generation.</summary>
     public static AcvpFile MLKemKeyGen { get; } = new("ML-KEM-keyGen-FIPS203",
@@ -87,6 +90,103 @@ internal sealed class AcvpFile
         "8556b9c48ef7ff209a9f866ed83e3c3881cfdd3c4c1ee1abe2602da69c1e97b0",
         "3217c22838966a0d4551274ced1fc7425b98b57d1016300f66547e1f0259758b");
 
+    /// <summary>Ascon-AEAD128.</summary>
+    public static AcvpFile AsconAead128 { get; } = new("Ascon-AEAD128-SP800-232",
+        "0c5baffbab9000cd2329c1a2670f4d480e4e184c52e49f9c785f9baebeb15b1b");
+
+    /// <summary>Ascon-Hash256.</summary>
+    public static AcvpFile AsconHash256 { get; } = new("Ascon-Hash256-SP800-232",
+        "643274a80f256c517c2fbb34fca4eda13b6526d48f6f9387ad22ae6a515d0136");
+
+    /// <summary>Ascon-XOF128.</summary>
+    public static AcvpFile AsconXof128 { get; } = new("Ascon-XOF128-SP800-232",
+        "66efeb34ae67c8ea01ef2fade03d9c61c3fc46a4a5c0a75cb5bb11627e66a983");
+
+    /// <summary>cSHAKE128.</summary>
+    public static AcvpFile CShake128 { get; } = new("cSHAKE-128-1.0",
+        "a5fc118dce746aa678a44db39e47609af8f95e087e8c9b49f2cfe6fe2c3120ad");
+
+    /// <summary>cSHAKE256.</summary>
+    public static AcvpFile CShake256 { get; } = new("cSHAKE-256-1.0",
+        "a9c56eb3d40221b5515a42acc04d8c2adac6cf03846ad5b3a8bb7ec37790d24d");
+
+    /// <summary>ParallelHash128.</summary>
+    public static AcvpFile ParallelHash128 { get; } = new("ParallelHash-128-1.0",
+        "500bc2b62f897622c6f15b12da737e92e67b14cdbf605895da0b0967b5e7d6b5");
+
+    /// <summary>ParallelHash256.</summary>
+    public static AcvpFile ParallelHash256 { get; } = new("ParallelHash-256-1.0",
+        "b920dab55ffaccbde2b251c56d92d0ef5cd160b597b00bd70a2003ff9ab708ff");
+
+    /// <summary>AES-GCM-SIV.</summary>
+    public static AcvpFile AesGcmSiv { get; } = new("ACVP-AES-GCM-SIV-1.0",
+        "a355e8dd185700f046a802511af5928fd9f04ffd792cab77ab60122a946036cd");
+
+    /// <summary>AES-GMAC.</summary>
+    public static AcvpFile AesGmac { get; } = new("ACVP-AES-GMAC-1.0",
+        "cf8dc167c74179468f0a428d6f235fba6957bb50c0a65d46ec7c50a38b86b200");
+
+    /// <summary>AES in counter mode.</summary>
+    public static AcvpFile AesCtr { get; } = new("ACVP-AES-CTR-1.0",
+        "22cd3bb1666cc14231e5435a2f0c163e83c70a65ba353284828975a983a46a59");
+
+    /// <summary>AES-CBC with ciphertext stealing, variant CS3.</summary>
+    public static AcvpFile AesCts { get; } = new("ACVP-AES-CBC-CS3-1.0",
+        "48cd561f349e090d1cfa7ad98e5d8c4661f284fe17c0eac68b658b6157488041");
+
+    /// <summary>HKDF.</summary>
+    public static AcvpFile Hkdf { get; } = new("KDA-HKDF-Sp800-56Cr2",
+        "8a31c66049aa816d93f7e200898a4bb484c0814ce5bc2bc9e7249c86e79ded50");
+
+    /// <summary>The one-step key derivation, also called Concat KDF.</summary>
+    public static AcvpFile ConcatKdf { get; } = new("KDA-OneStep-Sp800-56Cr2",
+        "0b4a11017ba5e181c3c3dcc2e4f5a5c0080beb4ab8ef59c06179327ebd50e6ce");
+
+    /// <summary>Key derivation with KMAC.</summary>
+    public static AcvpFile KmacKdf { get; } = new("KDF-KMAC-Sp800-108r1",
+        "45468ada2624b8d047ded175db496e8cb4d2e86982083f6ebc22a0dc0ab79384");
+
+    /// <summary>Deterministic ECDSA signature generation.</summary>
+    public static AcvpFile ECDsaDeterministicSigGen { get; } = new("DetECDSA-SigGen-FIPS186-5",
+        "161813f3e67428d2ec656ef63a179efa95cf649d321fa7f7ae9333c8f57cc59e");
+
+    /// <summary>X25519 and X448 shared secrets.</summary>
+    public static AcvpFile XecdhSharedSecret { get; } = new("XECDH-SSC-RFC7748",
+        "8cb5804c341c48caada3a2d37da13b7a37ff2930a77efa9afd2736e708debd37");
+
+    /// <summary>X25519 and X448 key generation.</summary>
+    public static AcvpFile XecdhKeyGen { get; } = new("XECDH-keyGen-RFC7748",
+        "c01625bbb98b6aeba3eb5c2191fc271ade7c47ad5bf6780232d3c864603cd9b7");
+
+    /// <summary>X25519 and X448 public-key validation.</summary>
+    public static AcvpFile XecdhKeyVer { get; } = new("XECDH-keyVer-RFC7748",
+        "be3e627065ed879028096adf53d05c68718bc3e438ab17de0b059c0ed9f9f7df");
+
+    /// <summary>RSA signature verification.</summary>
+    public static AcvpFile RsaSigVer { get; } = new("RSA-SigVer-FIPS186-5",
+        "86088be5f46b3b10794357495c6d914af4a4c03b97bd3d185482f2d47d338578");
+
+    /// <summary>
+    /// Reads the cases that the library supports.
+    /// </summary>
+    /// <param name="applies">Selects the cases.</param>
+    /// <returns>The cases with their groups, at least one.</returns>
+    /// <exception cref="InvalidDataException">No case was selected.</exception>
+    public async Task<List<(JsonElement Group, JsonElement Test)>> Read(Func<JsonElement, JsonElement, bool>? applies = null)
+    {
+        JsonElement testGroups = await TestGroups().ConfigureAwait(false);
+        var cases = new List<(JsonElement Group, JsonElement Test)>();
+        foreach (JsonElement group in testGroups.EnumerateArray())
+        {
+            foreach (JsonElement test in Tests(group))
+            {
+                if (applies is null || applies(group, test)) cases.Add((group, test));
+            }
+        }
+
+        return cases.Count > 0 ? cases : throw new InvalidDataException("No ACVP case was selected.");
+    }
+
     /// <summary>
     /// Reads the cases of one parameter set.
     /// </summary>
@@ -142,6 +242,37 @@ internal sealed class AcvpFile
     /// <returns>The value, or an empty string when it is absent.</returns>
     public static string Text(JsonElement element, string name)
         => element.TryGetProperty(name, out JsonElement value) ? value.GetString() ?? string.Empty : string.Empty;
+
+    /// <summary>
+    /// Reads a hexadecimal string.
+    /// </summary>
+    /// <param name="element">The object to read from.</param>
+    /// <param name="name">The property name.</param>
+    /// <returns>The decoded bytes, or an empty array when the property is absent.</returns>
+    public static byte[] Bytes(JsonElement element, string name) => TestHelpers.FromHexString(Text(element, name));
+
+    /// <summary>
+    /// Reads a number.
+    /// </summary>
+    /// <param name="element">The object to read from.</param>
+    /// <param name="name">The property name.</param>
+    /// <returns>The value.</returns>
+    public static int Number(JsonElement element, string name) => element.GetProperty(name).GetInt32();
+
+    /// <summary>
+    /// Gets whether all given lengths, which ACVP counts in bits, are whole bytes.
+    /// </summary>
+    /// <param name="test">The case.</param>
+    /// <param name="names">The property names of the lengths.</param>
+    /// <returns><see langword="true"/> if each length is a multiple of eight.</returns>
+    public static bool IsWholeBytes(JsonElement test, params string[] names) => Array.TrueForAll(names, name => Number(test, name) % 8 == 0);
+
+    /// <summary>
+    /// Gets whether a case must pass. Cases that do not say so must.
+    /// </summary>
+    /// <param name="test">The case.</param>
+    /// <returns>The expected result.</returns>
+    public static bool IsValid(JsonElement test) => !test.TryGetProperty("testPassed", out JsonElement passed) || passed.GetBoolean();
 
     private async Task<JsonElement> TestGroups()
     {
