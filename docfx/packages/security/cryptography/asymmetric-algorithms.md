@@ -29,7 +29,7 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 | Key agreement in a new protocol | X25519 with a KDF | ECDH with P-256 and a KDF |
 | Encryption of a symmetric key for a recipient | [ML-KEM](kem-algorithms.md) | RSA with OAEP |
 | Protection from quantum computers | [ML-KEM](kem-algorithms.md), [ML-DSA](signature-algorithms.md) | — |
-| Bitcoin, Ethereum | ECDSA with `secp256k1` | — |
+| Bitcoin (ECDSA) and Ethereum signatures | ECDSA with `secp256k1`, see [what to add](ecdsa-ecdh.md#bitcoin-and-ethereum) | — |
 
 ### What Is Not Supported
 
@@ -37,6 +37,7 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 - Curves other than the seven of `ECDsa` and `ECDiffieHellman`, and curves with explicit parameters
 - RSA with SHA-3
 - Ed25519ctx, Ed25519ph and Ed448ph
+- Schnorr signatures (BIP 340), which Bitcoin uses for Taproot
 - HPKE (RFC 9180) and hybrid schemes such as X-Wing
 - X.509 certificates; the in-box `CertificateRequest` accepts `RSA` and `ECDsa`
 

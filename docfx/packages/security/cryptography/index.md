@@ -476,7 +476,7 @@ These ciphers do not detect changes of the ciphertext; prefer authenticated encr
 |--------|-----------|-------|
 | Ethereum/Blockchain | Keccak-256 | Uses original Keccak padding |
 | Bitcoin addresses | RIPEMD-160 | Combined with SHA-256 |
-| Bitcoin and Ethereum signatures | ECDSA with secp256k1 | [ECDSA and ECDH](ecdsa-ecdh.md) |
+| Bitcoin (ECDSA) and Ethereum signatures | ECDSA with secp256k1 | See [what to add](ecdsa-ecdh.md#bitcoin-and-ethereum) |
 | Chinese systems | SM3 | GB/T 32905-2016 |
 | Russian systems | Streebog | GOST R 34.11-2012 |
 | Ukrainian systems | Kupyna | DSTU 7564:2014 |

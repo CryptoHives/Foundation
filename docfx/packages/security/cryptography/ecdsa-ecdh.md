@@ -87,6 +87,20 @@ var request = new CertificateRequest("CN=Example", ecdsa, HashAlgorithmName.SHA2
 using X509Certificate2 certificate = request.CreateSelfSigned(notBefore, notAfter);
 ```
 
+### Bitcoin and Ethereum
+
+Both use ECDSA with `secp256k1`, but expect more than `ECDsa` does:
+
+| Requirement | Bitcoin | Ethereum | What to do |
+|-------------|---------|----------|------------|
+| Hash | SHA-256 applied twice | Keccak-256 | Compute the hash and pass it to `SignHash` or `VerifyHash` |
+| Small `s` | Nodes do not relay a large `s` by default | Required for transactions | If `s` is larger than half of the group order `n`, replace it with `n - s` |
+| Format | DER | `r`, `s` and a recovery value | Encode `r` and the replaced `s` as DER, for example with `AsnWriter`; the recovery value is not available |
+
+`ECDsa` returns `s` as computed, so about half of the signatures need the replacement. Both forms are valid ECDSA signatures, and `VerifyHash` accepts both.
+
+Bitcoin Taproot uses Schnorr signatures (BIP 340), which are not supported.
+
 ---
 
 ## ECDH
