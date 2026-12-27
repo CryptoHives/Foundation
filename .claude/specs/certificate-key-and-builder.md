@@ -1396,8 +1396,8 @@ Before the merge:
 - [x] **.NET Framework 4.6.2:** the tests build and run there. Azure runs them only in scheduled and manual builds. Comparisons
       with platform types that 4.6.2 lacks are left out.
 - [x] **Sign-off:** a remediation commit adds the `Signed-off-by` that seven commits lacked.
-- [ ] **CI:** GitHub Actions does not run the Certificates tests, only Azure on .NET 8. Add them to `buildandtest.yml`, then
-      look at the code coverage again.
+- [x] **CI:** GitHub Actions runs the Certificates tests on Windows, Linux and macOS.
+- [ ] **Code coverage:** look at it again with the results of these runs.
 - [x] **netstandard:** `ECDiffieHellman` is not part of netstandard2.0, which lacks the base class. The tests build and run
       against the netstandard libraries.
 - [ ] **Test runs:** the full suites on Linux and macOS with the current code, and the full Cryptography suite on .NET 10.
