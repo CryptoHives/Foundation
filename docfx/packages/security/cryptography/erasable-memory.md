@@ -1,7 +1,8 @@
 # Erasable Memory and the Dropped `string` API
 
-The PQC key-format surface on `MLKem`, `MLDsa` and `SlhDsa` follows one rule: **no member takes a
-password, or returns a plaintext private key, as a `string`.**
+The [key formats](key-formats.md) of `MLKem`, `MLDsa`, `SlhDsa`, `Ed25519`, `Ed448`,
+`X25519DiffieHellman` and `X448DiffieHellman` follow one rule: **no member takes a password,
+or returns a plaintext private key, as a `string`.**
 
 A `string` is immutable. Once a password or a PEM-encoded private key is inside one, nothing can 
 overwrite it until the garbage collector cleans it up.
@@ -125,7 +126,8 @@ is what you actually hold.
 
 ## What was dropped, and what to use instead
 
-Each row is present on all three key types, so the counts are per type × 3.
+Each row is present on the in-box `MLKem`, `MLDsa` and `SlhDsa`, so the counts are per type × 3. The
+replacements are on all seven types.
 
 ### Passwords as `string` — 15 members
 
@@ -154,7 +156,7 @@ Two members, both because their content is public by construction:
 - `ExportSubjectPublicKeyInfoPem()` — a public key.
 - `ExportEncryptedPkcs8PrivateKeyPem(...)` — ciphertext. Protecting it is the point of the method.
 
-This is enforced, not merely stated: `ErasableMemoryTests` reflects over the three types on every
+This is enforced, not merely stated: `ErasableMemoryTests` reflects over these types on every
 target framework and fails if any other public member takes a `string` password or returns a
 `string`.
 
@@ -255,14 +257,15 @@ contract used everywhere else on these types.
 The same rule was applied to the implementation, not only the surface:
 
 - `PemFormat` works entirely in spans. The reader returns index ranges into the caller's document
-  rather than `Substring` results, so `ImportFromPem(ReadOnlySpan<char>)` no longer materializes the
-  document as a string on the way in. The writer emits into the caller's buffer instead of building a
+  rather than `Substring` results, so `ImportFromPem(ReadOnlySpan<char>)` does not make a string
+  of the document. The writer emits into the caller's buffer instead of building a
   `StringBuilder`.
 - The base64 scratch buffer — the one intermediate that cannot be designed away, since base64 needs
   somewhere to land before it is laid out into 64-character lines — is rented and zeroed.
 - `Pkcs8.Read` and `PqcPrivateKeyChoice.Read` must copy their input, because `AsnReader` takes a
-  `ReadOnlyMemory<byte>` and a span cannot supply one. Both copies are now cleared in a `finally`.
-- `PbePassword` no longer calls `ToArray()` on the password characters on the downlevel targets.
+  `ReadOnlyMemory<byte>` and a span cannot supply one. Both copies are erased in a `finally`.
+- `PbePassword` encodes the password characters directly from the span. Where the target framework needs an
+  array for that, the array is rented and erased.
 
 ### The ASN.1 writer
 
@@ -309,5 +312,4 @@ arrive as an additional overload alongside the spans, not as a replacement for t
 
 ## See Also
 
-- [Signature Algorithms](signature-algorithms.md) — the key-format surface on `MLDsa` and `SlhDsa`
-- [KEM Algorithms](kem-algorithms.md) — the same surface on `MLKem`
+- [Key Formats](key-formats.md) — the members, with examples

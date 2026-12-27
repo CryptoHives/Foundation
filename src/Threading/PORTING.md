@@ -186,7 +186,7 @@ public async Task FetchAsync(CancellationToken ct)
 
 1. Add `CryptoHives.Foundation.Threading` and the `…Threading.Analyzers` package.
 2. Swap primitives per the table above; keep the `using`-based release pattern.
-3. Build and drive every `CHT001`–`CHT012` diagnostic to zero (do not suppress without human
+3. Build and drive every `CHT001`–`CHT013` diagnostic to zero (do not suppress without human
    approval). Run existing tests.
 4. Report: `file:line` → old type → new type; plus any reentrant locks / bool-timeout waits
    left unported for human review.

@@ -1,7 +1,7 @@
 ---
 _layout: landing
 title: Foundation — Cryptography, Threading & Memory Libraries for .NET
-_description: CryptoHives .NET Foundation is a suite of independent NuGet libraries for .NET — OS-independent System.Security.Cryptography implementations including the NIST post-quantum ML-KEM, ML-DSA and SLH-DSA, allocation-free ValueTask synchronization primitives, and ArrayPool-based buffer utilities. Targets net462 through net11.0.
+_description: CryptoHives .NET Foundation is a suite of independent NuGet libraries for .NET — OS-independent System.Security.Cryptography implementations including RSA, ECDSA, ECDH, Ed25519, X25519 and the NIST post-quantum ML-KEM, ML-DSA and SLH-DSA, allocation-free ValueTask synchronization primitives, and ArrayPool-based buffer utilities. Targets net462 through net11.0.
 ---
 
 # CryptoHives .NET Foundation
@@ -24,7 +24,7 @@ The initiative currently includes four packages:
 
 - [Threading](packages/threading/index.md) — pooled async synchronization primitives for .NET, built on `ObjectPool<T>` and `ValueTask<T>` to keep `Task` and `TaskCompletionSource<T>` allocations off the hot path.
 - [Memory](packages/memory/index.md) — pooled buffer management for .NET, built to keep allocations and GC pressure out of high-throughput transformation pipelines and crypto workloads.
-- [Cryptography](packages/security/cryptography/index.md) — fully managed, OS-independent implementations of hash, MAC, KDF, cipher, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. Many are drop-in replacements for `System.Security.Cryptography`.
+- [Cryptography](packages/security/cryptography/index.md) — fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, ECDSA, EdDSA, key agreement, and post-quantum KEM and signature algorithms, written from NIST, RFC and ISO specifications and validated against the official test vectors. Many are drop-in replacements for `System.Security.Cryptography`.
 - [Threading.Analyzers](packages/threading.analyzers/index.md) — Roslyn analyzers and code fixes that catch common `ValueTask` misuse at compile time.
 
 ## Architecture Overview
@@ -66,11 +66,16 @@ Four independent packages, none of which depends on another. The cryptography pa
                                                      │  ChaCha20 (stream)         │
                                                      │  SM4 · ARIA · Camellia     │
                                                      │  Kuznyechik · Kalyna       │
-                                                     │  SEED                      │
+                                                     │  SEED · Magma              │
                                                      │                            │
                                                      │ Key Derivation             │
                                                      │  HKDF · KBKDF              │
                                                      │  ConcatKDF · PBKDF2        │
+                                                     │                            │
+                                                     │ Asymmetric                 │
+                                                     │  RSA · ECDSA · ECDH        │
+                                                     │  Ed25519 · Ed448           │
+                                                     │  X25519 · X448             │
                                                      │                            │
                                                      │ Post-Quantum               │
                                                      │  ML-KEM (FIPS 203)         │
@@ -82,21 +87,23 @@ Four independent packages, none of which depends on another. The cryptography pa
 Keccak class hierarchy (Security.Cryptography):
 
   HashAlgorithm
-  └── KeccakCore  (Keccak-p[1600] sponge, AVX2/SSSE3/scalar dispatch)
-      ├── KeccakHashCore  (fixed-length)
-      │   ├── SHA3_{224,256,384,512}
-      │   └── Keccak{256,384,512}  (Ethereum-compatible, domain sep 0x01)
-      ├── KeccakXofCore : IExtendableOutput  (variable-length)
-      │   ├── Shake{128,256}        (domain sep 0x1F, rate 168/136 bytes)
-      │   ├── TurboShake{128,256}   (12-round Keccak, domain sep 0x7F/0x7E)
-      │   └── KT{128,256}           (KangarooTwelve tree-hashing XOF)
-      └── CShake{128,256} : IExtendableOutput  (bytepad prefix, domain sep 0x04)
+  ├── KeccakCore  (Keccak-p[1600] sponge, AVX-512/AVX2/scalar dispatch)
+  │   ├── KeccakHashCore  (fixed-length)
+  │   │   ├── SHA3_{224,256,384,512}
+  │   │   └── Keccak{256,384,512}  (Ethereum-compatible, domain sep 0x01)
+  │   ├── KeccakXofCore : IExtendableOutput  (variable-length)
+  │   │   ├── Shake{128,256}        (domain sep 0x1F, rate 168/136 bytes)
+  │   │   └── TurboShake{128,256}   (12-round Keccak, domain sep 0x1F by default)
+  │   ├── KeccakKMacCore : IExtendableOutput
+  │   │   └── KMac{128,256}         (keyed, domain sep 0x04)
+  │   └── CShake{128,256} : IExtendableOutput  (bytepad prefix, domain sep 0x04)
+  └── KT{128,256} : IExtendableOutput  (KangarooTwelve tree-hashing XOF)
 
   ParallelHash  (static, NIST SP 800-185)
     per-block inner hash ─── Shake{128,256}
     finalization         ─── CShake{128,256}  (N="ParallelHash", S=user)
 
-  IncrementalParallelHash  (streaming wrapper, buffers input until Squeeze)
+  IncrementalParallelHash  (streaming, block by block)
 ```
 
 ## Available Packages
@@ -141,7 +148,7 @@ Async synchronization primitives built for low allocation and high throughput.
 
 ### [Security.Cryptography Package](packages/security/cryptography/index.md)
 
-Specification-based implementations of hash algorithms, MACs, ciphers, key derivation functions and the NIST post-quantum KEM and signature schemes, all fully managed and OS-independent.
+Specification-based implementations of hash algorithms, MACs, ciphers, key derivation functions, RSA, elliptic curve algorithms and the NIST post-quantum KEM and signature schemes, all fully managed and OS-independent.
 
 **Key features:**
 - SHA-1, SHA-2, SHA-3 families, all validated against full test vectors
@@ -158,11 +165,13 @@ Specification-based implementations of hash algorithms, MACs, ciphers, key deriv
 - Regional block ciphers: SM4, ARIA, Camellia, Kuznyechik, Magma, Kalyna, SEED
 - Key derivation: HKDF, KBKDF, Concat KDF, PBKDF2, BLAKE3 DeriveKey
 - MACs: HMAC, AES-CMAC, AES-GMAC, Poly1305, KMAC, BLAKE2/3 keyed
-- AES Key Wrap with Padding (RFC 3394/5649)
+- AES Key Wrap, with and without padding (RFC 3394/5649)
+- [RSA](packages/security/cryptography/rsa.md), [ECDSA and ECDH](packages/security/cryptography/ecdsa-ecdh.md) over the NIST and Brainpool curves and secp256k1, derived from the in-box classes, so that code ports by its `using` directive
+- [Ed25519 and Ed448](packages/security/cryptography/eddsa.md) signatures and [X25519 and X448](packages/security/cryptography/x25519-x448.md) key agreement on every target framework
 - ML-KEM-512/768/1024 (FIPS 203) post-quantum key encapsulation, mirroring the .NET 10 `MLKem` API shape — and always supported, since nothing here depends on Windows CNG or OpenSSL
 - ML-DSA-44/65/87 (FIPS 204) and SLH-DSA, all 12 parameter sets (FIPS 205), mirroring the .NET 10 `MLDsa` and `SlhDsa` APIs, including the pre-hash variants
-- PKCS#8, SubjectPublicKeyInfo and PEM import/export for all post-quantum keys, with PBES2-encrypted private keys — and no member that takes a password or returns a private key as a `string` ([Erasable Memory](packages/security/cryptography/erasable-memory.md))
-- Cross-platform consistency with no dependency on OS crypto APIs
+- PKCS#8, SubjectPublicKeyInfo and PEM import/export for the post-quantum, Ed25519, Ed448, X25519 and X448 keys ([Key Formats](packages/security/cryptography/key-formats.md)), with PBES2-encrypted private keys — and no member that takes a password or returns a private key as a `string` ([Erasable Memory](packages/security/cryptography/erasable-memory.md))
+- Cross-platform consistency with no dependency on OS crypto APIs, except for random numbers and new RSA key pairs
 
 [Explore the Security.Cryptography package →](packages/security/cryptography/index.md)
 

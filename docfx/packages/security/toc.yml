@@ -17,12 +17,27 @@
       href: cryptography/kdf-algorithms.md
     - name: Asymmetric Algorithms
       href: cryptography/asymmetric-algorithms.md
+      items:
+        - name: Overview
+          href: cryptography/asymmetric-algorithms.md
+        - name: RSA
+          href: cryptography/rsa.md
+        - name: ECDSA and ECDH
+          href: cryptography/ecdsa-ecdh.md
+        - name: Ed25519 and Ed448
+          href: cryptography/eddsa.md
+        - name: X25519 and X448
+          href: cryptography/x25519-x448.md
     - name: KEM Algorithms
       href: cryptography/kem-algorithms.md
     - name: Signature Algorithms
       href: cryptography/signature-algorithms.md
+    - name: Key Formats
+      href: cryptography/key-formats.md
     - name: Erasable Memory
       href: cryptography/erasable-memory.md
+    - name: Random Number Generation
+      href: cryptography/random-numbers.md
     - name: XOF Mode
       href: cryptography/xof-mode.md
     - name: Pooled Hash API

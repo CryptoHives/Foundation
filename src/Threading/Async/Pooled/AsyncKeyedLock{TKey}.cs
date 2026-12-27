@@ -742,14 +742,14 @@ public sealed class AsyncKeyedLock<TKey> where TKey : notnull
         /// Read by <see cref="AsyncKeyedLock{TKey}.RentEntry"/> under the owner's key lock.
         /// </summary>
         /// <remarks>
-        /// A reference count of zero is <em>almost</em> sufficient on its own, and used to be treated as
-        /// such. The gap is the acquisition that fails: <see cref="FailAcquisition"/> drops its reference
-        /// as soon as the waiter is completed, but the waiter is only reset - and only stops reporting
-        /// itself in use - when its awaiter finally calls <c>GetResult</c>. Between those two moments the
-        /// entry is unreferenced yet still owns a live local waiter, so rebinding it would hand a second
-        /// key an entry whose previous waiter has not let go. The window is short (it closes as soon as
-        /// the failed awaiter is scheduled) and rare (only timeouts and cancellations reach it), but it
-        /// is real, so eviction checks rather than assumes.
+        /// A reference count of zero is <em>almost</em> sufficient on its own. The gap is the acquisition
+        /// that fails: <see cref="FailAcquisition"/> drops its reference as soon as the waiter is
+        /// completed, but the waiter is only reset - and only stops reporting itself in use - when its
+        /// awaiter finally calls <c>GetResult</c>. Between those two moments the entry is unreferenced
+        /// yet still owns a live local waiter, so rebinding it would hand a second key an entry whose
+        /// previous waiter has not let go. The window is short (it closes as soon as the failed awaiter
+        /// is scheduled) and rare (only timeouts and cancellations reach it), but it is real, so eviction
+        /// checks rather than assumes.
         /// </remarks>
         public bool IsQuiesced => _taken == 0 && _waiters.Count == 0 && !_localWaiter.InUse;
 

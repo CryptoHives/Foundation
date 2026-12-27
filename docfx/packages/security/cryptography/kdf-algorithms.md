@@ -12,7 +12,7 @@ using CryptoHives.Foundation.Security.Cryptography.Kdf;
 
 ## Overview
 
-Key Derivation Functions extract cryptographic keys from input keying material (IKM) such as shared secrets from key agreement (e.g., ECDH), pre-shared keys, passwords, or other entropy sources.
+Key Derivation Functions extract cryptographic keys from input keying material (IKM) such as shared secrets from key agreement (e.g., [ECDH](ecdsa-ecdh.md) or [X25519](x25519-x448.md)), pre-shared keys, passwords, or other entropy sources.
 
 | KDF | Source | Primary Use |
 |-----|--------|-------------|
@@ -427,6 +427,7 @@ Uⱼ = PRF(Password, U_{j-1})         — for j ≥ 2
 ```csharp
 using CryptoHives.Foundation.Security.Cryptography.Kdf;
 using CryptoHives.Foundation.Security.Cryptography.Mac;
+using CryptoHives.Foundation.Security.Cryptography.Rng;
 
 // Derive a 32-byte key from a password using HMAC-SHA-256
 byte[] password = Encoding.UTF8.GetBytes("my-password");
@@ -470,7 +471,7 @@ Pbkdf2.DeriveKey(
 
 > [!WARNING]
 > PBKDF2 is **not** memory-hard and is vulnerable to GPU/ASIC attacks for password
-> hashing. For new password storage, consider Argon2id or scrypt. PBKDF2 remains
+> hashing. For new password storage, consider Argon2id or scrypt. Neither is part of this package. PBKDF2 remains
 > appropriate for key derivation in protocols like PKCS#12, WPA2, and S/MIME.
 
 ### Use Cases

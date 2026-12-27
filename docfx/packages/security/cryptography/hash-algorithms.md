@@ -968,7 +968,7 @@ lsh224.TryComputeHash(data, hash224, out _);
 
 ## Ascon
 
-Lightweight cryptographic hash and XOF from NIST Lightweight Cryptography Standardization (FIPS 207).
+Lightweight hash and XOF of NIST SP 800-232.
 
 ### AsconHash256
 
@@ -980,7 +980,7 @@ public sealed class AsconHash256 : HashAlgorithm
 - Hash Size: 256 bits (32 bytes)
 - Security: 128 bits
 - Rate: 8 bytes
-- Standard: NIST FIPS 207
+- Standard: NIST SP 800-232
 
 **Key Features:**
 - Designed for constrained environments (IoT, embedded systems)
@@ -1004,7 +1004,7 @@ public sealed class AsconXof128 : HashAlgorithm
 - Output Size: Variable (specify at creation)
 - Security: 128 bits
 - Rate: 8 bytes
-- Standard: NIST FIPS 207
+- Standard: NIST SP 800-232
 
 **Key Features:**
 - Extendable-output function (XOF)
@@ -1030,7 +1030,7 @@ ascon64.TryComputeHash(data, longHash, out _);
 
 ## Legacy
 
-?? **Warning:** These algorithms are cryptographically broken and should NOT be used for security purposes.
+⚠️ **Warning:** These algorithms are cryptographically broken and should NOT be used for security purposes.
 
 ### SHA1
 
