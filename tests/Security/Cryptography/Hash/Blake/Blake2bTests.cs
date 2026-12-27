@@ -8,6 +8,7 @@ using CryptoHives.Foundation.Security.Cryptography.Hash;
 using NUnit.Framework;
 using System;
 using System.Text;
+using System.Threading.Tasks;
 
 /// <summary>
 /// Tests for BLAKE2b implementations.
@@ -20,6 +21,33 @@ using System.Text;
 [Parallelizable(ParallelScope.All)]
 public class Blake2bTests
 {
+    /// <summary>
+    /// The hashes without a key of the official vector file.
+    /// </summary>
+    /// <param name="factory">The hash algorithm factory.</param>
+    [TestCaseSource(typeof(Blake2b512Implementations), nameof(Blake2b512Implementations.All))]
+    public async Task OfficialVectors(HashAlgorithmFactory factory)
+    {
+        using var algorithm = factory.Create();
+        foreach ((_, byte[] message, byte[] hash) in await BlakeVectorFile.Blake2("blake2b", isKeyed: false).ConfigureAwait(false))
+        {
+            Assert.That(algorithm.ComputeHash(message), Is.EqualTo(hash), $"{message.Length} bytes");
+        }
+    }
+
+    /// <summary>
+    /// The keyed hashes of the official vector file.
+    /// </summary>
+    [Test]
+    public async Task OfficialKeyedVectors()
+    {
+        foreach ((byte[] key, byte[] message, byte[] hash) in await BlakeVectorFile.Blake2("blake2b", isKeyed: true).ConfigureAwait(false))
+        {
+            using var blake2b = Blake2b.CreateKeyed(key);
+            Assert.That(blake2b.ComputeHash(message), Is.EqualTo(hash), $"{message.Length} bytes");
+        }
+    }
+
     /// <summary>
     /// Test vector: Empty string with 64-byte output.
     /// </summary>
