@@ -12,6 +12,12 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Tag of the release that gets the SBOM'
+        type: string
+        required: true
 
 permissions:
   contents: write
@@ -24,6 +30,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -47,7 +55,8 @@ jobs:
           format: spdx-json
 
       - name: Upload SBOM to Release
-        if: github.event_name == 'release'
+        if: inputs.tag || github.event_name == 'release'
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ inputs.tag || github.event.release.tag_name }}
           files: sbom.spdx.json
