@@ -20,6 +20,9 @@ internal sealed class TestDownload(params (string Url, string Sha256)[] sources)
     private static readonly bool _isBuildServer = Array.Exists(
         ["CI", "TF_BUILD", "GITHUB_ACTIONS"], name => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(name)));
 
+    // Servers refuse connections when the tests of many jobs start their downloads together.
+    private static readonly SemaphoreSlim _connections = new(4);
+
     private readonly Lazy<Task<byte[]>> _content = new(() => Task.Run(() => LoadAsync(sources)));
 
     /// <summary>
@@ -78,11 +81,13 @@ internal sealed class TestDownload(params (string Url, string Sha256)[] sources)
 
     private static async Task<byte[]> DownloadAsync((string Url, string Sha256)[] sources)
     {
-        int attempts = sources.Length * (_isBuildServer ? 3 : 1);
+        int attempts = sources.Length * (_isBuildServer ? 6 : 1);
+        var random = new Random(Guid.NewGuid().GetHashCode());
         using var client = new HttpClient();
         for (int attempt = 1; ; attempt++)
         {
             (string url, string sha256) = sources[(attempt - 1) % sources.Length];
+            await _connections.WaitAsync().ConfigureAwait(false);
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
@@ -93,7 +98,17 @@ internal sealed class TestDownload(params (string Url, string Sha256)[] sources)
             }
             catch (Exception e) when (attempt < attempts && (e is HttpRequestException or OperationCanceledException))
             {
-                if (attempt % sources.Length == 0) await Task.Delay(TimeSpan.FromSeconds(attempt)).ConfigureAwait(false);
+            }
+            finally
+            {
+                _connections.Release();
+            }
+
+            // The random part keeps jobs that started together from retrying together.
+            if (attempt % sources.Length == 0)
+            {
+                double seconds = (1 << (attempt / sources.Length)) * (0.5 + random.NextDouble());
+                await Task.Delay(TimeSpan.FromSeconds(seconds)).ConfigureAwait(false);
             }
         }
     }

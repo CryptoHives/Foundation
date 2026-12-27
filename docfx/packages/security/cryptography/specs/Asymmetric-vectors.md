@@ -14,7 +14,7 @@ All of them are also tested with the vectors of [Project Wycheproof](https://git
 
 The curves are specified in [NIST SP 800-186](https://csrc.nist.gov/pubs/sp/800/186/final), [RFC 5639](https://www.rfc-editor.org/rfc/rfc5639) (Brainpool) and [SEC 2](https://www.secg.org/sec2-v2.pdf) (secp256k1).
 
-The files are not part of the repository. The tests download a file on first use, the CAVP and ACVP files from the releases `cavp-archive-1` and `acvp-archive-1` of this repository or else from NIST, and the Wycheproof and CCTV files from a fixed commit of the project. They check its pinned SHA-256 and keep it in the local application data of the user. Offline the tests are skipped; on a build server they fail.
+The files are not part of the repository. The tests download a file on first use, the CAVP and ACVP files from the releases `cavp-archive-1` and `acvp-archive-1` of this repository or else from NIST, the Wycheproof files as one archive from the release `wycheproof-archive-1`, and the CCTV files from a fixed commit of the project. They check its pinned SHA-256 and keep it in the local application data of the user. Offline the tests are skipped; on a build server they fail.
 
 ---
 
