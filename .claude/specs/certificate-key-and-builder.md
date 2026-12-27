@@ -1060,7 +1060,8 @@ For the user to decide. Work can start with the proposed answer.
 | Managed RSA key generation (FIPS 186-5 Appendix A.1) | Not in this version. It would remove the last platform algorithm, but needs its own review |
 | Should the CRL builder accept a delegated CRL issuer and indirect CRLs in the first version? | Yes in the decoder, as ignoring them gives wrong answers. In the builder only if it stays small |
 | Short-lived profile: add "no revocation available" by default? | No. The caller opts in, as clients may not know it yet |
-| Brainpool and secp256k1 | Verify only, as the managed code supports them. Step 23 adds signing for Brainpool; secp256k1 stays verify only |
+| Brainpool and secp256k1 | Verify only at first. Step 23 adds signing for Brainpool; secp256k1 stays verify only |
+| SHA-224 signatures in chain validation (step 26) | Only with `AllowLegacyAlgorithms`, as for SHA-1 |
 
 To check in the source documents, as they were not verified while writing this spec:
 
@@ -1281,7 +1282,7 @@ These steps follow those of section 13:
 16. **Revocation:** CRLs and OCSP.
 17. **Policies:** RFC 9618, with trust anchors as in RFC 5937.
 
-The last steps add what is still missing. They do not depend on each other, except that step 24 comes last. Step 25 is optional and may also follow it:
+The last steps add what is still missing. They do not depend on each other, except that step 24 comes last. Step 25 is optional and may also follow it, and steps 23 and 26 belong to PR #382:
 
 18. **Older PEM private keys:** read `RSA PRIVATE KEY` (RFC 8017 Appendix A.1.2) and `EC PRIVATE KEY` (RFC 5915 §4). Encrypted
     files with a `DEK-Info` header are rejected, as their key derivation is weak. New files always use PKCS#8.
@@ -1317,13 +1318,13 @@ The last steps add what is still missing. They do not depend on each other, exce
     - The secure channel, the certificate stores and the suppression of errors are not part of this package.
 23. **Brainpool signing:** P256r1, P384r1 and P512r1 (RFC 5639) for certificates, CRLs, OCSP responses and requests.
     - The default hash is SHA-256, SHA-384 or SHA-512 by curve size, with nonces from RFC 6979, as for the NIST curves.
-    - First review the managed code for these curves: their parameter `a` is not -3, so formulas and shortcuts that assume it must
-      not be used, and the rules of section 5 for secret scalars apply.
+    - The managed code already signs with these curves (#409), compared with the platform and BouncyCastle. Only this package
+      limits them to verification: `GenerateECDsa`, `CreateECDsa`, the default signature and `KnownOids.ForCurve`.
     - `CertificateKey` creates, generates, imports and exports such keys with PKCS#8, PEM and PFX. The managed code is used on
       every platform, as macOS does not support these curves. External keys work too.
     - Tests: all tests for EC keys also run with these curves. Signatures are compared with BouncyCastle, which has the same
       deterministic nonces, and verified by the platform where it supports the curve.
-    - Check that key agreement works with these curves too, as the OPC UA policies need it.
+    - Key agreement works with these curves too (#409). The OPC UA policies for P256r1 and P384r1 need both.
 24. **Interoperability layer:** the parts of the .NET API that the other steps left out, on top of this package (section 1).
     It also maps `ChainValidationStatus` to `X509ChainStatusFlags`. The list of members is agreed with the user first.
 25. **SM2, optional:** only if Chinese certificates are needed, for example TLCP or the TLS 1.3 suites of RFC 8998. It comes
@@ -1340,6 +1341,16 @@ The last steps add what is still missing. They do not depend on each other, exce
     - Key exchange and encryption (GB/T 32918.3 and .4) are left out until a user needs them.
     - Tests: the examples in GB/T 32918, and comparison with BouncyCastle, which supports SM2.
     - Not planned: SM9, as identity-based keys replace certificates and need pairings, and ZUC, which certificates do not use.
+26. **More keys and signatures of public PKIs:** identifiers that other software writes, but this package rejects.
+    - RSA keys for PSS only (`id-RSASSA-PSS`, 1.2.840.113549.1.1.10), which the TLS 1.3 schemes `rsa_pss_pss_*` use. The key
+      signs and verifies with PSS only. Its parameters are optional; if present, the signature must use the same hash, MGF
+      and trailer, and at least the same salt length (RFC 4055 §1.2 and §3.3). The key usage must have digitalSignature or
+      nonRepudiation; for a CA, keyCertSign or cRLSign is enough as well. PKCS#8, PEM and PFX keep the identifier.
+    - SHA-224 with ECDSA (1.2.840.10045.4.3.1), RSA PKCS#1 v1.5 (1.2.840.113549.1.1.14) and PSS: verification only.
+    - SHA3-256, SHA3-384 and SHA3-512 with ECDSA (2.16.840.1.101.3.4.3.10 to .12) and RSA PKCS#1 v1.5 (.14 to .16), and with
+      PSS. The RSA code in the Cryptography package has no SHA-3 yet; that part comes to `main` first, in its own PR.
+    - Tests: certificates made by OpenSSL and BouncyCastle for each identifier. A key for PSS only with a PKCS#1 v1.5 signature,
+      a different hash or a shorter salt is not valid.
 
 ### Tests
 
@@ -1390,6 +1401,8 @@ Before the merge:
 - [x] **netstandard:** `ECDiffieHellman` is not part of netstandard2.0, which lacks the base class. The tests build and run
       against the netstandard libraries.
 - [ ] **Test runs:** the full suites on Linux and macOS with the current code, and the full Cryptography suite on .NET 10.
+- [ ] **Step 23:** issue certificates, CRLs, OCSP responses and requests with Brainpool keys.
+- [ ] **Step 26:** RSA keys for PSS only, and signatures with SHA-224 and SHA-3.
 - [ ] **Documentation:** a README and docs pages for the Certificates package, with an example that downloads CRLs. Update the
       lists of known gaps and planned work in the PR description.
 
@@ -1401,7 +1414,8 @@ To decide in the review:
 - [ ] Whether the Certificates package becomes packable with this PR.
 - [ ] Whether the x509-limbo tests come with this PR or right after it.
 
-Proposed for later PRs: step 22, then 23, 20, 21, and 24 last. Step 25 only if Chinese certificates are needed.
+Proposed for later PRs: step 22, then 20, 21, and 24 last. Step 25 and the other regional, post-quantum and older algorithms
+follow after the first release of the package, see #418.
 
 ### NIST vectors for the algorithm PRs of #396
 
