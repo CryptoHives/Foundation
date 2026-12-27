@@ -7,8 +7,11 @@ using CryptoHives.Foundation.Security.Certificates;
 using CryptoHives.Foundation.Security.Certificates.X509;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
+using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.Security;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
@@ -17,7 +20,6 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
-using BcPublicKeyFactory = Org.BouncyCastle.Security.PublicKeyFactory;
 using Dsa = CryptoHives.Foundation.Security.Cryptography.Dsa;
 using ECDsa = System.Security.Cryptography.ECDsa;
 using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
@@ -203,17 +205,17 @@ public class CertificateKeyTests
         using CertificateKey mlDsa = CertificateKey.Create(_mlDsa);
 
         var ed25519Verifier = new Ed25519Signer();
-        ed25519Verifier.Init(false, BcPublicKeyFactory.CreateKey(ed25519.PublicKey.SubjectPublicKeyInfo.ToArray()));
+        ed25519Verifier.Init(false, PublicKeyFactory.CreateKey(ed25519.PublicKey.SubjectPublicKeyInfo.ToArray()));
         ed25519Verifier.BlockUpdate(_data, 0, _data.Length);
         Assert.That(ed25519Verifier.VerifySignature(ed25519.SignData(_data)), Is.True);
 
         var ed448Verifier = new Ed448Signer([]);
-        ed448Verifier.Init(false, BcPublicKeyFactory.CreateKey(ed448.PublicKey.SubjectPublicKeyInfo.ToArray()));
+        ed448Verifier.Init(false, PublicKeyFactory.CreateKey(ed448.PublicKey.SubjectPublicKeyInfo.ToArray()));
         ed448Verifier.BlockUpdate(_data, 0, _data.Length);
         Assert.That(ed448Verifier.VerifySignature(ed448.SignData(_data)), Is.True);
 
         var mlDsaVerifier = new MLDsaSigner(MLDsaParameters.ml_dsa_44, deterministic: false);
-        mlDsaVerifier.Init(false, BcPublicKeyFactory.CreateKey(mlDsa.PublicKey.SubjectPublicKeyInfo.ToArray()));
+        mlDsaVerifier.Init(false, PublicKeyFactory.CreateKey(mlDsa.PublicKey.SubjectPublicKeyInfo.ToArray()));
         mlDsaVerifier.BlockUpdate(_data, 0, _data.Length);
         Assert.That(mlDsaVerifier.VerifySignature(mlDsa.SignData(_data)), Is.True);
     }
@@ -318,7 +320,10 @@ public class CertificateKeyTests
 #pragma warning disable CS0618 // The legacy API is under test
         using CertificateKey shortKey = CertificateKey.CreateLegacy(shortRsa);
         using CertificateKey longKey = CertificateKey.CreateLegacy(rsa);
-        using RSA tooShort = CreateRsa(512);
+        // macOS does not create such short keys.
+        var generator = new RsaKeyPairGenerator();
+        generator.Init(new KeyGenerationParameters(new SecureRandom(), 512));
+        using var tooShort = new StubRsa(DotNetUtilities.ToRSAParameters((RsaPrivateCrtKeyParameters)generator.GenerateKeyPair().Private));
         Assert.Throws<ArgumentException>(() => CertificateKey.CreateLegacy(tooShort));
 #pragma warning restore CS0618
 

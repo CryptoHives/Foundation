@@ -64,6 +64,8 @@ public sealed class ChainValidationTests : IDisposable
 
         internal bool IsDifferentOnLinux { get; set; }
 
+        internal bool IsDifferentOnMacOS { get; set; }
+
         internal bool IsDifferentFromBouncyCastle { get; set; }
 
         internal bool IsValid => Array.TrueForAll(Expected, status => status == ChainValidationStatus.Valid);
@@ -104,11 +106,11 @@ public sealed class ChainValidationTests : IDisposable
         yield return new() { Name = "Unknown extension", Leaf = [_unknown], Ca = [_ca, _unknown] };
         yield return new() { Name = "Unknown critical extension", Leaf = [_unknownCritical], Expected = [ChainValidationStatus.UnknownCriticalExtension, 0, 0] };
         yield return new() { Name = "CA with unknown critical extension", Ca = [_ca, _unknownCritical], Expected = [0, ChainValidationStatus.UnknownCriticalExtension, 0] };
-        yield return new() { Name = "Root with unknown critical extension", Root = [_ca, _unknownCritical], Expected = [0, 0, ChainValidationStatus.UnknownCriticalExtension], IsDifferentFromBouncyCastle = true };
+        yield return new() { Name = "Root with unknown critical extension", Root = [_ca, _unknownCritical], Expected = [0, 0, ChainValidationStatus.UnknownCriticalExtension], IsDifferentFromBouncyCastle = true, IsDifferentOnMacOS = true };
         yield return new() { Name = "Missing policies", Ca = [_ca, _policyConstraints], Expected = [ChainValidationStatus.PolicyViolation, 0, 0], IsDifferentOnLinux = true };
         yield return new() { Name = "Required policy", Ca = [_ca, _policyConstraints, Policies("1.2.3")], Leaf = [Policies("1.2.3")] };
         yield return new() { Name = "Other policy", Ca = [_ca, _policyConstraints, Policies("1.2.3")], Leaf = [Policies("1.2.4")], Expected = [ChainValidationStatus.PolicyViolation, 0, 0], IsDifferentOnLinux = true };
-        yield return new() { Name = "Required policy for the root", Root = [_ca, _policyConstraints], Expected = [0, ChainValidationStatus.PolicyViolation, 0], IsDifferentFromBouncyCastle = true, IsDifferentOnLinux = true };
+        yield return new() { Name = "Required policy for the root", Root = [_ca, _policyConstraints], Expected = [0, ChainValidationStatus.PolicyViolation, 0], IsDifferentFromBouncyCastle = true, IsDifferentOnLinux = true, IsDifferentOnMacOS = true };
         yield return new() { Name = "Malformed policies", Leaf = [Malformed(X509CertificatePoliciesExtension.ExtensionOid)], Expected = [ChainValidationStatus.MalformedExtension, 0, 0], IsDifferentFromPlatform = true };
         yield return new() { Name = "Precertificate", Leaf = [_poison], Expected = [ChainValidationStatus.Precertificate, 0, 0] };
         yield return new() { Name = "Malformed names", Leaf = [Malformed(X509SubjectAlternativeNameExtension.ExtensionOid)], Expected = [ChainValidationStatus.MalformedExtension, 0, 0], IsDifferentFromPlatform = true };
@@ -170,10 +172,12 @@ public sealed class ChainValidationTests : IDisposable
     /// <summary>
     /// Gets the scenarios that .NET decides in the same way. It does not check the key usage for a purpose, accepts code signing
     /// without the purpose, and ignores malformed extensions. On Linux, it also rejects any purpose for a server and does not require
-    /// policies.
+    /// policies. On macOS, it ignores unknown critical extensions and policy constraints of a root.
     /// </summary>
     public static IEnumerable<Scenario> PlatformScenarios() => Scenarios().Where(scenario =>
-        !scenario.IsDifferentFromPlatform && !(scenario.IsDifferentOnLinux && OperatingSystem.IsLinux()));
+        !scenario.IsDifferentFromPlatform
+        && !(scenario.IsDifferentOnLinux && OperatingSystem.IsLinux())
+        && !(scenario.IsDifferentOnMacOS && OperatingSystem.IsMacOS()));
 
     [TestCaseSource(nameof(PlatformScenarios))]
     public void ResultMatchesPlatform(Scenario scenario)
