@@ -235,10 +235,11 @@ namespace and convert implicitly from and to the in-box types.
 
 Where `RSA` differs from the in-box type:
 
-- `Create` accepts 1024 to 16384 bits in steps of 64, and `Create()` gives 2048 bits (1024 on .NET
-  Framework). Imported keys can have any size up to 16384 bits. A new key pair comes from the platform, on
-  first use; macOS cannot generate more than 8192 bits.
+- `Create` accepts 1024 to 16384 bits in steps of 64, and `Create()` gives 2048 bits (the in-box type gives
+  1024 on .NET Framework). Imported keys can have any size up to 16384 bits. A new key pair comes from the
+  platform, on first use; macOS cannot generate more than 8192 bits.
 - PSS uses a salt of the hash length, and there is no SHA-3.
+- An import of a private key needs all parameters (`D`, `P`, `Q`, `DP`, `DQ`, `InverseQ`).
 - `CryptographicException` and files that need both namespaces: see ECDSA and ECDH below.
 
 ```csharp
@@ -267,7 +268,8 @@ Curves, by name or OID: `nistP256`, `nistP384`, `nistP521`, `brainpoolP256r1`, `
 Where `ECDsa` and `ECDiffieHellman` differ from the in-box types:
 
 - `Create()` without a curve gives P-256, not P-521.
-- They support named curves only, and `DeriveKeyTls` throws. The net462 build has neither, the
+- They support named curves only, and `DeriveKeyTls` throws. `ECDsa` nonces are deterministic (RFC 6979),
+  so the same key and message give the same signature. The net462 build has neither, the
   netstandard2.0 build has only `ECDsa`.
 - Do not import both namespaces (CS0104). If a file needs other types of the in-box namespace, keep that
   one and add `using ECDsa = CryptoHives.Foundation.Security.Cryptography.Asymmetric.ECDsa;`.

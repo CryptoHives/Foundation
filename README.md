@@ -85,7 +85,7 @@ All of them target `net462`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net1
                                                      │  ChaCha20 (stream)         │
                                                      │  SM4 · ARIA · Camellia     │
                                                      │  Kuznyechik · Kalyna       │
-                                                     │  SEED                      │
+                                                     │  SEED · Magma              │
                                                      │                            │
                                                      │ Key Derivation             │
                                                      │  HKDF · KBKDF              │
@@ -113,21 +113,23 @@ All of them target `net462`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net1
 Keccak class hierarchy (Security.Cryptography):
 
   HashAlgorithm
-  └── KeccakCore  (Keccak-p[1600] sponge, AVX2/SSSE3/scalar dispatch)
-      ├── KeccakHashCore  (fixed-length)
-      │   ├── SHA3_{224,256,384,512}
-      │   └── Keccak{256,384,512}  (Ethereum-compatible, domain sep 0x01)
-      ├── KeccakXofCore : IExtendableOutput  (variable-length)
-      │   ├── Shake{128,256}        (domain sep 0x1F, rate 168/136 bytes)
-      │   ├── TurboShake{128,256}   (12-round Keccak, domain sep 0x7F/0x7E)
-      │   └── KT{128,256}           (KangarooTwelve tree-hashing XOF)
-      └── CShake{128,256} : IExtendableOutput  (bytepad prefix, domain sep 0x04)
+  ├── KeccakCore  (Keccak-p[1600] sponge, AVX-512/AVX2/scalar dispatch)
+  │   ├── KeccakHashCore  (fixed-length)
+  │   │   ├── SHA3_{224,256,384,512}
+  │   │   └── Keccak{256,384,512}  (Ethereum-compatible, domain sep 0x01)
+  │   ├── KeccakXofCore : IExtendableOutput  (variable-length)
+  │   │   ├── Shake{128,256}        (domain sep 0x1F, rate 168/136 bytes)
+  │   │   └── TurboShake{128,256}   (12-round Keccak, domain sep 0x1F by default)
+  │   ├── KeccakKMacCore : IExtendableOutput
+  │   │   └── KMac{128,256}         (keyed, domain sep 0x04)
+  │   └── CShake{128,256} : IExtendableOutput  (bytepad prefix, domain sep 0x04)
+  └── KT{128,256} : IExtendableOutput  (KangarooTwelve tree-hashing XOF)
 
   ParallelHash  (static, NIST SP 800-185)
     per-block inner hash ─── Shake{128,256}
     finalization         ─── CShake{128,256}  (N="ParallelHash", S=user)
 
-  IncrementalParallelHash  (streaming wrapper, buffers input until Squeeze)
+  IncrementalParallelHash  (streaming, block by block)
 ```
 
 ### 🧠 Buffer Pools (Memory)
@@ -192,7 +194,7 @@ No OS crypto dependency means deterministic results on every platform. Where the
 | Cipher (regional) | SM4, ARIA (128/192/256), Camellia (128/192/256), Kuznyechik, Magma, Kalyna (128/256/512), SEED |
 | KDF | HKDF, KBKDF, ConcatKDF, PBKDF2, BLAKE3 DeriveKey |
 | Key wrap | AES-KW (RFC 3394), AES-KWP (RFC 5649), with the key wrap API of the in-box `Aes` type |
-| Key agreement | X25519, X448 (RFC 7748); ECDH over the NIST and Brainpool curves |
+| Key agreement | X25519, X448 (RFC 7748); ECDH over the NIST and Brainpool curves and secp256k1 |
 | RSA | PKCS#1 v1.5 and PSS signatures, PKCS#1 v1.5 and OAEP encryption (RFC 8017) |
 | ECDSA | NIST P-256/384/521, brainpoolP256r1/P384r1/P512r1 and secp256k1 (FIPS 186-5), with RFC 6979 deterministic nonces |
 | EdDSA | Ed25519, Ed448 (RFC 8032) |
@@ -213,7 +215,7 @@ All XOF algorithms implement `IExtendableOutput` for streaming variable-length o
 
 `AesKeyWrapPad` has the key wrap API of the in-box `Aes` type (KWP from .NET 10, KW from .NET 11) on every target, and `Aes128/192/256.Create(key)` creates an instance whose key is fixed and cannot be read back, as with the AEAD types.
 
-`MLKem`, `MLDsa` and `SlhDsa` import and export PKCS#8, SubjectPublicKeyInfo and PEM, including PBES2-encrypted private keys, byte for byte compatible with .NET 10. No member takes a password or returns a plaintext private key as a `string`; secrets stay in spans the caller can wipe with `CryptographicOperations.ZeroMemory` — see [Erasable Memory](https://cryptohives.github.io/Foundation/packages/security/cryptography/erasable-memory.html).
+`MLKem`, `MLDsa`, `SlhDsa`, `Ed25519`, `Ed448`, `X25519DiffieHellman` and `X448DiffieHellman` import and export PKCS#8, SubjectPublicKeyInfo and PEM, including PBES2-encrypted private keys; the post-quantum formats match .NET 10 byte for byte. No member of these types takes a password or returns a plaintext private key as a `string`; secrets stay in spans the caller can wipe with `CryptographicOperations.ZeroMemory` — see [Erasable Memory](https://cryptohives.github.io/Foundation/packages/security/cryptography/erasable-memory.html).
 
 **⏱️ Benchmarks**
 

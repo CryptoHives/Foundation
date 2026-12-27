@@ -35,8 +35,8 @@ Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, EC
 dotnet add package CryptoHives.Foundation.Security.Cryptography
 ```
 
-> Hardware-accelerated paths (AES-NI, PCLMULQDQ, VPCLMULQDQ, SIMD intrinsics) are implemented
-> for AES-GCM, AES-CCM, AES-CBC, and ChaCha20 on .NET 8+. VPCLMULQDQ requires .NET 10+.
+> The hardware-accelerated paths need .NET 8 or later, and VPCLMULQDQ needs .NET 10 or later. The
+> other target frameworks use the scalar code.
 
 ## Namespaces
 
@@ -64,7 +64,9 @@ using CryptoHives.Foundation.Security.Cryptography.Cipher;
 using CryptoHives.Foundation.Security.Cryptography.Kdf;
 ```
 
-### Key Agreement, RSA and ECDSA
+### Asymmetric Algorithms
+
+`RSA`, `ECDsa`, `ECDiffieHellman`, `Ed25519`, `Ed448`, `X25519DiffieHellman` and `X448DiffieHellman`, with the parameter types that ported code names.
 
 ```csharp
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
@@ -84,7 +86,7 @@ using CryptoHives.Foundation.Security.Cryptography.Dsa;
 
 ### Key Formats, Password-Based Encryption and Helpers
 
-`PbeOptions`, `PbeEncryptionAlgorithm`, `Pbkdf2Prf` and `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) live in the root namespace. The key-format members themselves are on `MLKem`, `MLDsa` and `SlhDsa`.
+`PbeOptions`, `PbeEncryptionAlgorithm`, `Pbkdf2Prf` and `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) live in the root namespace. The key-format members themselves are on the key types; see [Key Formats](key-formats.md).
 
 ```csharp
 using CryptoHives.Foundation.Security.Cryptography;
@@ -131,6 +133,9 @@ using CryptoHives.Foundation.Security.Cryptography.Rng;
 | HMAC-SHA-384 | 384 bits | [Details](mac-algorithms.md#hmac-hash-based-message-authentication-code) |
 | HMAC-SHA-512 | 512 bits | [Details](mac-algorithms.md#hmac-hash-based-message-authentication-code) |
 | HMAC-SHA3-256 | 256 bits | [Details](mac-algorithms.md#hmac-sha3-256-cross-platform) |
+| HMAC-SHA3-384 | 384 bits | [Details](mac-algorithms.md#hmac-sha3-384-cross-platform) |
+| HMAC-SHA3-512 | 512 bits | [Details](mac-algorithms.md#hmac-sha3-512-cross-platform) |
+| HMAC-SHA-1, HMAC-MD5 | Legacy | [Details](mac-algorithms.md#hmac-hash-based-message-authentication-code) |
 | AES-CMAC | 128 bits | [Details](mac-algorithms.md#aes-cmac-cipher-based-mac) |
 | AES-GMAC | 128 bits | [Details](mac-algorithms.md#aes-gmac-galois-mac) |
 | Poly1305 | 128 bits | [Details](mac-algorithms.md#poly1305) |
@@ -157,12 +162,12 @@ using CryptoHives.Foundation.Security.Cryptography.Rng;
 
 | Algorithm | Standard | Documentation |
 |-----------|----------|---------------|
-| RSA signatures (PSS, PKCS#1 v1.5) | RFC 8017 | [Details](asymmetric-algorithms.md#rsa) |
-| RSA encryption (OAEP, PKCS#1 v1.5) | RFC 8017 | [Details](asymmetric-algorithms.md#rsa) |
-| ECDSA | FIPS 186-5, RFC 6979 | [Details](asymmetric-algorithms.md#ecdsa) |
-| ECDH | NIST SP 800-56A | [Details](asymmetric-algorithms.md#ecdh) |
-| Ed25519, Ed448 | RFC 8032 | [Details](asymmetric-algorithms.md#ed25519-and-ed448) |
-| X25519, X448 | RFC 7748 | [Details](asymmetric-algorithms.md#x25519-and-x448) |
+| RSA signatures (PSS, PKCS#1 v1.5) | RFC 8017 | [Details](rsa.md#signatures) |
+| RSA encryption (OAEP, PKCS#1 v1.5) | RFC 8017 | [Details](rsa.md#encryption) |
+| ECDSA | FIPS 186-5, RFC 6979 | [Details](ecdsa-ecdh.md#ecdsa) |
+| ECDH | NIST SP 800-56A | [Details](ecdsa-ecdh.md#ecdh) |
+| Ed25519, Ed448 | RFC 8032 | [Details](eddsa.md) |
+| X25519, X448 | RFC 7748 | [Details](x25519-x448.md) |
 
 ### Key Encapsulation Mechanisms (KEM)
 
@@ -225,7 +230,7 @@ using CryptoHives.Foundation.Security.Cryptography.Rng;
 
 ## Getting Started
 
-Every CryptoHives hash algorithm inherits from `System.Security.Cryptography.HashAlgorithm` and supports two ways of computing a hash.
+Every hash algorithm except ParallelHash inherits from `System.Security.Cryptography.HashAlgorithm` and supports two ways of computing a hash.
 
 ### Zero-allocation approach (recommended)
 
@@ -318,7 +323,7 @@ byte[] decrypted = aesGcm.Decrypt(nonce, ciphertext, associatedData);
 // ChaCha20-Poly1305
 using var chacha = ChaCha20Poly1305.Create(key);
 byte[] encrypted = chacha.Encrypt(nonce, plaintext);
-byte[] decrypted = chacha.Decrypt(nonce, encrypted);
+byte[] opened = chacha.Decrypt(nonce, encrypted);
 ```
 
 ### Keyed Hashing with BLAKE3
@@ -348,6 +353,7 @@ blake3.TryComputeHash(inputKeyMaterial, derivedKey, out _);
 ```csharp
 using CryptoHives.Foundation.Security.Cryptography.Kdf;
 using CryptoHives.Foundation.Security.Cryptography.Mac;
+using CryptoHives.Foundation.Security.Cryptography.Rng;
 
 byte[] sharedSecret = ...; // e.g., from ECDH key agreement
 byte[] salt = new byte[32];
@@ -361,6 +367,26 @@ byte[] derivedKey = Hkdf.DeriveKey(
 ```
 
 See [KDF Algorithms](kdf-algorithms.md) for full HKDF documentation and protocol examples.
+
+### Signatures and Key Agreement
+
+```csharp
+using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
+
+// ECDSA, with the API of the in-box ECDsa
+using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+byte[] ecdsaSignature = ecdsa.SignData(data, HashAlgorithmName.SHA256);
+
+// Ed25519
+using var ed25519 = Ed25519.GenerateKey();
+byte[] ed25519Signature = ed25519.SignData(data);
+
+// X25519; derive keys from the secret with a KDF
+using var x25519 = X25519DiffieHellman.GenerateKey();
+byte[] secret = x25519.DeriveRawSecretAgreement(otherPartyPublicKey);
+```
+
+See [Asymmetric Algorithms](asymmetric-algorithms.md) for the choice of an algorithm and for what is not supported.
 
 ### Incremental Hashing
 
@@ -428,10 +454,21 @@ sha256.TryGetHashAndReset(hash, out _);
 
 | Use Case | Recommended | Alternative |
 |----------|-------------|-------------|
-| Disk/sector encryption | AES-256-CTR or AES-256-CBC | AES-128-CTR |
 | Stream encryption | ChaCha20 | AES-256-CTR |
 | Legacy compatibility | AES-128-CBC | AES-256-CBC |
 | Hardware acceleration | AES-256-CTR (AES-NI) | AES-128-CTR |
+
+These ciphers do not detect changes of the ciphertext; prefer authenticated encryption. AES-XTS for disks and sectors is not supported.
+
+### For Signatures and Key Establishment
+
+| Use Case | Recommended | Alternative |
+|----------|-------------|-------------|
+| Signatures in a new protocol | Ed25519 | ECDSA with P-256 |
+| X.509, TLS, JOSE | ECDSA with P-256 | RSA with PSS |
+| Key agreement | X25519 with a KDF | ECDH with P-256 |
+| Quantum-safe key establishment | ML-KEM-768 | ML-KEM-1024 |
+| Quantum-safe signatures | ML-DSA-65 | SLH-DSA |
 
 ### For Specific Domains
 
@@ -439,6 +476,7 @@ sha256.TryGetHashAndReset(hash, out _);
 |--------|-----------|-------|
 | Ethereum/Blockchain | Keccak-256 | Uses original Keccak padding |
 | Bitcoin addresses | RIPEMD-160 | Combined with SHA-256 |
+| Bitcoin (ECDSA) and Ethereum signatures | ECDSA with secp256k1 | See [what to add](ecdsa-ecdh.md#bitcoin-and-ethereum) |
 | Chinese systems | SM3 | GB/T 32905-2016 |
 | Russian systems | Streebog | GOST R 34.11-2012 |
 | Ukrainian systems | Kupyna | DSTU 7564:2014 |
@@ -446,7 +484,7 @@ sha256.TryGetHashAndReset(hash, out _);
 
 ## Standards Compliance
 
-Every implementation is verified against its official test vectors:
+Every implementation is verified against test vectors:
 
 - **NIST FIPS 180-4**: SHA-1, SHA-2 family
 - **NIST FIPS 197**: AES (128/192/256)
@@ -455,22 +493,25 @@ Every implementation is verified against its official test vectors:
 - **NIST FIPS 204**: ML-DSA-44/65/87 (NIST ACVP vectors, BouncyCastle and .NET 10 interop)
 - **NIST FIPS 205**: SLH-DSA, all 12 parameter sets (NIST ACVP vectors, BouncyCastle and .NET 10 interop)
 - **NIST SP 800-38B**: AES-CMAC
-- **NIST SP 800-38D**: AES-GCM
+- **NIST SP 800-38C / RFC 3610**: AES-CCM
+- **NIST SP 800-38D**: AES-GCM, AES-GMAC
+- **NIST SP 800-38F / RFC 3394 / RFC 5649**: AES Key Wrap, with and without padding
 - **NIST SP 800-108r1**: KBKDF Counter Mode
 - **NIST SP 800-56A/56C**: Concat KDF (One-Step), ECDH (NIST CAVP vectors, platform and BouncyCastle interop)
-- **NIST SP 800-185**: cSHAKE, KMAC
-- **NIST SP 800-232**: Ascon-Hash256, Ascon-XOF128
+- **NIST SP 800-185**: cSHAKE, KMAC, ParallelHash
+- **NIST SP 800-232**: Ascon-Hash256, Ascon-XOF128, Ascon-AEAD128
 - **RFC 2104**: HMAC
 - **RFC 7748**: X25519, X448 (BouncyCastle interop)
 - **RFC 8032**: Ed25519, Ed448 (RFC and NIST ACVP vectors, BouncyCastle interop)
 - **RFC 8017**: RSA PKCS#1 v1.5, PSS and OAEP (NIST CAVP vectors for the signatures and the private-key operation, BouncyCastle interop)
-- **RFC 6979**: ECDSA (RFC and NIST CAVP vectors, platform and BouncyCastle interop)
-- **RFC 3610**: AES-CCM
+- **FIPS 186-5 / RFC 6979**: ECDSA (RFC and NIST CAVP vectors, platform and BouncyCastle interop)
 - **RFC 4231**: HMAC-SHA-2 test vectors
 - **RFC 5869**: HKDF (HMAC-based Key Derivation)
 - **RFC 8018**: PBKDF2 (Password-Based Key Derivation)
 - **RFC 7693**: BLAKE2
 - **RFC 8439**: ChaCha20, Poly1305, ChaCha20-Poly1305
+- **RFC 8452**: AES-GCM-SIV
+- **RFC 9861**: TurboSHAKE, KT128, KT256
 - **draft-irtf-cfrg-xchacha**: XChaCha20-Poly1305
 - **BLAKE3 Specification**: BLAKE3
 - **GB/T 32905-2016**: SM3
@@ -478,6 +519,11 @@ Every implementation is verified against its official test vectors:
 - **DSTU 7564:2014**: Kupyna
 - **KS X 3262**: LSH
 - **ISO/IEC 10118-3**: Whirlpool
+- **GB/T 32907-2016**: SM4
+- **RFC 5794 / RFC 3713 / RFC 4269**: ARIA, Camellia, SEED
+- **GOST R 34.12-2015 / RFC 8891 / RFC 9058**: Kuznyechik, Magma, MGM
+- **DSTU 7624:2014**: Kalyna
+- **RFC 5958 / RFC 5280 / RFC 7468 / RFC 8410**: PKCS#8, SubjectPublicKeyInfo, PEM, and the keys of X25519, X448, Ed25519 and Ed448
 
 See the [Cryptographic Specifications](specs/README.md) for detailed test vectors and implementation status.
 
@@ -507,7 +553,7 @@ Every implementation uses fixed-size internal buffers sized to its block size â€
 
 | Feature | CryptoHives | System.Security.Cryptography |
 |---------|-------------|------------------------------|
-| OS dependency | None | Uses CNG/OpenSSL |
+| OS dependency | Random numbers and new RSA key pairs only | Uses CNG/OpenSSL |
 | Cross-platform consistency | Guaranteed | May vary |
 | Hardware acceleration | Managed SIMD (AES-NI/PCLMULQDQ/VPCLMULQDQ/SSE2/SSSE3/AVX2/AVX-512/ARM NEON) | OS-level (CNG/OpenSSL/SymCrypt) |
 | SHA-3 support | Full | .NET 8+ only |
@@ -518,12 +564,12 @@ Every implementation uses fixed-size internal buffers sized to its block size â€
 | AES-CMAC | Yes (managed + AES-NI) | No |
 | Poly1305 (standalone) | Yes | No |
 | AES-GCM/CCM | Yes (managed + AES-NI) | Yes (OS-dependent) |
-| ChaCha20-Poly1305 | Yes (managed + SSSE3/AVX2) | .NET 8+ only (OS-dependent) |
+| ChaCha20-Poly1305 | Yes (managed + SSSE3/AVX2) | .NET 5+ only (OS-dependent) |
 | XChaCha20-Poly1305 | Yes | No |
 | AES block modes (ECB/CBC/CTR/OFB/CFB/CTS) | Yes (managed + AES-NI) | Yes (OS-dependent) |
 | AES Key Wrap (KW/KWP) | Yes (all TFMs, managed + AES-NI) | KWP .NET 10+, KW .NET 11+ (OS-dependent) |
 | ChaCha20 stream cipher | Yes (managed + SSSE3/AVX2) | No |
-| HKDF | Yes (all TFMs, pluggable HMAC) | .NET Core 3.0+ only |
+| HKDF | Yes (all TFMs, pluggable HMAC) | .NET 5+ only |
 | X25519 (RFC 7748) | Yes (all TFMs, fully managed) | .NET 11+ only (OS-dependent) |
 | X448 (RFC 7748) | Yes (all TFMs, fully managed) | No |
 | Ed25519, Ed448 (RFC 8032) | Yes (all TFMs, fully managed) | No |
@@ -532,9 +578,9 @@ Every implementation uses fixed-size internal buffers sized to its block size â€
 | ML-KEM (FIPS 203) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
 | ML-DSA (FIPS 204) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
 | SLH-DSA (FIPS 205) | Yes (all TFMs, fully managed) | .NET 10+ only (OS-dependent) |
-| PKCS#8 / SPKI / PEM for PQC keys | Yes (all TFMs, `Span<char>` PEM exports, no `string` secrets) | .NET 10+ only |
+| PKCS#8 / SPKI / PEM for PQC, EdDSA and X25519/X448 keys | Yes (all TFMs, `Span<char>` PEM exports, no `string` secrets) | PQC .NET 10+, X25519 .NET 11+ |
 | `ZeroMemory` / `FixedTimeEquals` | Yes (all TFMs, incl. `char` overloads) | .NET Core 2.1+ / netstandard2.1+, no `char` overloads |
-| XOF (SHAKE/cSHAKE/TurboSHAKE/BLAKE3) | Yes (Absorb/Squeeze API) | SHAKE only (.NET 9+) |
+| XOF (SHAKE/cSHAKE/TurboSHAKE/BLAKE3) | Yes (Absorb/Squeeze API) | SHAKE only (.NET 8+, streaming from .NET 9) |
 | SM3/Streebog/Kupyna/LSH/Whirlpool | Yes | No |
 
 ## Side Channels
@@ -562,9 +608,10 @@ public bool ComputeHashThreadSafe(ReadOnlySpan<byte> data, Span<byte> destinatio
 - [Cipher Algorithms Reference](cipher-algorithms.md)
 - [MAC Algorithms Reference](mac-algorithms.md)
 - [KDF Algorithms Reference](kdf-algorithms.md)
-- [Asymmetric Algorithms Reference](asymmetric-algorithms.md)
+- [Asymmetric Algorithms Reference](asymmetric-algorithms.md) â€” [RSA](rsa.md), [ECDSA and ECDH](ecdsa-ecdh.md), [Ed25519 and Ed448](eddsa.md), [X25519 and X448](x25519-x448.md)
 - [KEM Algorithms Reference](kem-algorithms.md)
 - [Signature Algorithms Reference](signature-algorithms.md)
+- [Key Formats](key-formats.md)
 - [Erasable Memory](erasable-memory.md)
 - [Random Number Generation](random-numbers.md)
 - [XOF Mode (Extendable-Output)](xof-mode.md)

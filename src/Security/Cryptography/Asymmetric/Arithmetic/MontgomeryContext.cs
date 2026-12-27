@@ -177,7 +177,6 @@ internal sealed class MontgomeryContext
     /// <param name="result">Square in Montgomery form (length <see cref="LimbCount"/>). May alias <paramref name="a"/>.</param>
     public void MontSquare(ReadOnlySpan<ulong> a, Span<ulong> result)
     {
-        // For now, reuse MontMul. A dedicated squaring CIOS can be added later.
         MontMul(a, a, result);
     }
 

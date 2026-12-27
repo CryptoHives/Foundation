@@ -42,7 +42,7 @@ Add the packages the port actually uses. Package IDs:
 | Async primitives (`AsyncLock`, `AsyncSemaphore`, …) | `CryptoHives.Foundation.Threading` |
 | Analyzer that enforces correct `ValueTask` usage | `CryptoHives.Foundation.Threading.Analyzers` |
 | Buffers / streams / object pools | `CryptoHives.Foundation.Memory` |
-| Managed hashes, MAC, KDF, ciphers, KEM, signatures | `CryptoHives.Foundation.Security.Cryptography` |
+| Managed hashes, MAC, KDF, ciphers, RSA, ECDSA, ECDH, EdDSA, X25519/X448, post-quantum KEM and signatures | `CryptoHives.Foundation.Security.Cryptography` |
 
 In each consuming `.csproj`:
 
@@ -479,8 +479,6 @@ part of this port. Swap the *implementation type* only. If the source uses a bro
 algorithm (MD5/SHA-1), keep it as-is (the equivalent CryptoHives type exists) and note it —
 do not "upgrade" it silently.
 
----
-
 ### 4.8 Post-quantum: ML-KEM, ML-DSA, SLH-DSA
 
 `MLKem` (`.Kem`), `MLDsa` and `SlhDsa` (`.Dsa`) mirror the names and signatures of the .NET 10
@@ -534,7 +532,37 @@ and convert implicitly from and to the in-box ones.
 - **Not supported:** `DeriveKeyTls`, explicit curve parameters, RSA with SHA-3, ECDSA and ECDH on net462,
   and ECDH on netstandard2.0.
 
+- **Signatures of `ECDsa`** are deterministic (RFC 6979). Report code or tests that expect two signatures
+  of the same data to differ.
+
 All differences: [Asymmetric Algorithms](packages/security/cryptography/asymmetric-algorithms.md#differences).
+
+### 4.10 Ed25519, Ed448, X25519 and X448
+
+`using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`
+
+These port from third-party packages (BouncyCastle, NSec, libsodium bindings), and X25519 from .NET 11.
+
+| Source pattern | Replace with |
+|---|---|
+| `X25519DiffieHellman` of .NET 11 | the type of the same name; the key-format rules of §4.8 apply |
+| A new Ed25519 or X25519 key pair | `Ed25519.GenerateKey()`, `X25519DiffieHellman.GenerateKey()` |
+| Import of a raw key | `ImportPrivateKey(bytes)`, `ImportPublicKey(bytes)` |
+| Sign, verify | `key.SignData(data)`, `key.VerifyData(data, signature)` |
+| Key agreement | `key.DeriveRawSecretAgreement(otherPartyPublicKey)` |
+
+- **A 64-byte Ed25519 private key** (libsodium) is the 32-byte seed and then the public key. Import the first
+  32 bytes.
+- **Keep the KDF** that follows a key agreement. If the source library hashes the secret itself, add the same
+  step with the types of `.Kdf` or `.Hash`.
+- **An invalid X25519 or X448 public key** throws `CryptographicException` when the secret would be all zero. Some
+  libraries return the zero secret or `false` instead.
+- **Not supported:** Ed25519ctx, Ed25519ph, Ed448ph, HPKE, and Ed25519 keys as X25519 keys. Leave such code
+  unchanged and report it.
+
+Details: [Ed25519 and Ed448](packages/security/cryptography/eddsa.md),
+[X25519 and X448](packages/security/cryptography/x25519-x448.md),
+[Key Formats](packages/security/cryptography/key-formats.md).
 
 ---
 
@@ -548,7 +576,9 @@ Work phase by phase; build + test after each:
 4. **Hashing** (§4): swap hash implementations; confirm identical digests.
 5. **RSA, ECDSA and ECDH** (§4.9), if present: swap the `using` directives, then make implicit
    default curves explicit. Confirm that old signatures still verify and old ciphertexts still decrypt.
-6. **Post-quantum** (§4.8), if present: swap the algorithm types, then fix the key-format call
+6. **Ed25519, Ed448, X25519, X448** (§4.10), if present: swap the types. Confirm that old signatures still
+   verify and that both sides of a key agreement get the same key.
+7. **Post-quantum** (§4.8), if present: swap the algorithm types, then fix the key-format call
    sites the compiler flags — passwords to spans, `PbeParameters` to `PbeOptions`, the plaintext
    PEM export to its `TryExport` form.
 

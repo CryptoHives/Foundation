@@ -101,7 +101,7 @@ bool success = aesCcm.Decrypt(nonce, ciphertext, tag, decrypted, aad);
 ```
 
 **See Also:**
-- AES-CCM Test Vectors (Coming soon)
+- [AES Test Vectors](specs/AES-vectors.md)
 
 ### ChaCha20-Poly1305
 
@@ -559,9 +559,9 @@ chacha.IV = nonce;
 
 | Algorithm | Type | Key Size | Block/IV | Modes | Hardware Accel | Best For |
 |-----------|------|----------|----------|-------|----------------|----------|
-| **AES-128** | Block | 128 bits | 16B / 16B | ECB, CBC, CTR | AES-NI | General purpose, compliance |
-| **AES-192** | Block | 192 bits | 16B / 16B | ECB, CBC, CTR | AES-NI | Higher security margin |
-| **AES-256** | Block | 256 bits | 16B / 16B | ECB, CBC, CTR | AES-NI | Maximum AES security |
+| **AES-128** | Block | 128 bits | 16B / 16B | ECB, CBC, CTR, OFB, CFB, CTS | AES-NI, ARM AES | General purpose, compliance |
+| **AES-192** | Block | 192 bits | 16B / 16B | ECB, CBC, CTR, OFB, CFB, CTS | AES-NI, ARM AES | Higher security margin |
+| **AES-256** | Block | 256 bits | 16B / 16B | ECB, CBC, CTR, OFB, CFB, CTS | AES-NI, ARM AES | Maximum AES security |
 | **ChaCha20** | Stream | 256 bits | — / 12B | Stream | SSSE3/AVX2 | Software-only, mobile |
 
 ---
@@ -578,12 +578,17 @@ chacha.IV = nonce;
 | **CTS** | Block | None | ❌ | ✅ | CBC-CS3 (RFC 3962); input of at least one block |
 | **Stream** | Stream | None | ✅ | ✅ | ChaCha20 native mode |
 
+XTS is not supported, so there is no mode for the encryption of disks or sectors.
 
+---
+
+## AEAD Comparison
 
 | Algorithm | Key Size | Nonce Size | Tag Size | Performance | Hardware Accel | Best For |
 |-----------|----------|------------|----------|-------------|----------------|----------|
 | **AES-GCM** | 128/192/256 | 12 bytes | 16 bytes | Very fast* | AES-NI + PCLMULQDQ/VPCLMULQDQ | General purpose, high throughput |
 | **AES-CCM** | 128/192/256 | 7-13 bytes | 4-16 bytes | Moderate* | AES-NI | IoT, small messages |
+| **AES-GCM-SIV** | 128/256 | 12 bytes | 16 bytes | Fast* | AES-NI + PCLMULQDQ | Nonces that may repeat |
 | **ChaCha20-Poly1305** | 256 | 12 bytes | 16 bytes | Fast | SSSE3/AVX2 | Software-only, mobile |
 | **XChaCha20-Poly1305** | 256 | 24 bytes | 16 bytes | Fast | SSSE3/AVX2 | Random nonces safe |
 | **Ascon-AEAD128** | 128 | 16 bytes | 16 bytes | Fast | - | Lightweight, embedded |
@@ -666,7 +671,7 @@ Regional block ciphers complement the hash family coverage and provide national 
 ### SM4 (China)
 
 ```csharp
-public sealed class Sm4 : BlockCipherTransform
+public sealed class Sm4 : SymmetricCipher
 ```
 
 **Properties:**
@@ -694,9 +699,9 @@ byte[] decrypted = sm4.Decrypt(ciphertext);
 ### ARIA (Korea)
 
 ```csharp
-public sealed class Aria128 : BlockCipherTransform
-public sealed class Aria192 : BlockCipherTransform
-public sealed class Aria256 : BlockCipherTransform
+public sealed class Aria128 : SymmetricCipher
+public sealed class Aria192 : SymmetricCipher
+public sealed class Aria256 : SymmetricCipher
 ```
 
 **Properties:**
@@ -723,9 +728,9 @@ byte[] ciphertext = aria.Encrypt(plaintext);
 ### Camellia (Japan)
 
 ```csharp
-public sealed class Camellia128 : BlockCipherTransform
-public sealed class Camellia192 : BlockCipherTransform
-public sealed class Camellia256 : BlockCipherTransform
+public sealed class Camellia128 : SymmetricCipher
+public sealed class Camellia192 : SymmetricCipher
+public sealed class Camellia256 : SymmetricCipher
 ```
 
 **Properties:**
@@ -752,7 +757,7 @@ byte[] ciphertext = camellia.Encrypt(plaintext);
 ### Kuznyechik (Russia)
 
 ```csharp
-public sealed class Kuznyechik : BlockCipherTransform
+public sealed class Kuznyechik : SymmetricCipher
 ```
 
 **Properties:**
@@ -808,9 +813,9 @@ byte[] ciphertext = magma.Encrypt(plaintext);
 ### Kalyna (Ukraine)
 
 ```csharp
-public sealed class Kalyna128 : BlockCipherTransform
-public sealed class Kalyna256 : BlockCipherTransform
-public sealed class Kalyna512 : BlockCipherTransform
+public sealed class Kalyna128 : SymmetricCipher
+public sealed class Kalyna256 : SymmetricCipher
+public sealed class Kalyna512 : SymmetricCipher
 ```
 
 **Properties:**
@@ -841,7 +846,7 @@ byte[] ciphertext = kalyna.Encrypt(plaintext);
 ### SEED (Korea)
 
 ```csharp
-public sealed class Seed : BlockCipherTransform
+public sealed class Seed : SymmetricCipher
 ```
 
 **Properties:**
@@ -875,7 +880,7 @@ byte[] decrypted = seed.Decrypt(ciphertext);
 | **Camellia** | Japan | 128/192/256 | 128 bits | 18/24 | RFC 3713, ISO 18033-3 |
 | **Kuznyechik** | Russia | 256 | 128 bits | 10 | GOST R 34.12-2015 |
 | **Magma** | Russia | 256 | 64 bits | 32 | GOST R 34.12-2015, RFC 8891 |
-| **Kalyna** | Ukraine | 128/256 | 128 bits | 10/14 | DSTU 7624:2014 |
+| **Kalyna** | Ukraine | 128/256/512 | 128 bits; 256 bits with a 512-bit key | 10/14/18 | DSTU 7624:2014 |
 | **SEED** | Korea | 128 | 128 bits | 16 | RFC 4269 |
 
 **See Also:**
@@ -890,7 +895,11 @@ byte[] decrypted = seed.Decrypt(ciphertext);
 - **NIST SP 800-38A** - Recommendation for Block Cipher Modes: ECB, CBC, CFB, OFB, CTR
 - **NIST SP 800-38C** - Recommendation for Block Cipher Modes: CCM
 - **NIST SP 800-38D** - Recommendation for Block Cipher Modes: GCM
+- **NIST SP 800-38F** - Key Wrapping
+- **NIST SP 800-232** - Ascon-AEAD128
+- **RFC 3394** / **RFC 5649** - AES Key Wrap, with and without Padding
 - **RFC 3610** - Counter with CBC-MAC (CCM)
+- **RFC 8452** - AES-GCM-SIV
 - **RFC 8439** - ChaCha20 and Poly1305 for IETF Protocols
 - **draft-irtf-cfrg-xchacha** - XChaCha20-Poly1305
 
@@ -901,10 +910,13 @@ byte[] decrypted = seed.Decrypt(ciphertext);
 - **GOST R 34.12-2015** - Kuznyechik and Magma Block Ciphers (Russia)
 - **DSTU 7624:2014** - Kalyna Block Cipher (Ukraine)
 - **RFC 4269** - SEED Encryption Algorithm (Korea, KISA)
+- **RFC 9058** - Multilinear Galois Mode, MGM (Russia)
 
 ### Test Vectors
 
-Test vector documentation is coming soon.
+- [AES (ECB, GCM, CCM)](specs/AES-vectors.md)
+- [ChaCha20, Poly1305, ChaCha20-Poly1305](specs/ChaCha20-vectors.md)
+- [XChaCha20-Poly1305](specs/XChaCha20-vectors.md)
 
 ### Benchmarks
 - [All Cipher Benchmarks](benchmarks.md)

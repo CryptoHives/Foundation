@@ -1,7 +1,6 @@
 # Cryptographic Test Vectors
 
-This folder contains test vectors for the hash, MAC and cipher algorithms in this package, from
-official sources.
+This folder describes the test vectors for the algorithms in this package, and where they come from.
 
 ## Implementation Status
 
@@ -262,6 +261,19 @@ official sources.
 
 > **Hardware acceleration:** AES-NI on .NET 8+ for CTR and CBC-MAC block operations.
 
+### RFC 8452 (AES-GCM-SIV)
+
+| Algorithm | Key Size | Status | Class |
+|-----------|----------|--------|-------|
+| AES-128-GCM-SIV | 128 bits | ✅ | `AesGcmSiv128` |
+| AES-256-GCM-SIV | 256 bits | ✅ | `AesGcmSiv256` |
+
+### RFC 3394 / RFC 5649 (AES Key Wrap)
+
+| Algorithm | Key Size | Status | Class |
+|-----------|----------|--------|-------|
+| AES-KW, AES-KWP | 128, 192 or 256 bits | ✅ | `AesKeyWrapPad` |
+
 ### RFC 8439 (ChaCha20 / ChaCha20-Poly1305)
 
 | Algorithm | Key Size | Status | Class |
@@ -302,13 +314,22 @@ official sources.
 | Camellia-192 | 192 bits | 128 bits | ECB/CBC/CTR/OFB/CFB/CTS | RFC 3713 (Japan) | ✅ | `Camellia192` |
 | Camellia-256 | 256 bits | 128 bits | ECB/CBC/CTR/OFB/CFB/CTS | RFC 3713 (Japan) | ✅ | `Camellia256` |
 | Kuznyechik | 256 bits | 128 bits | ECB/CBC/CTR/OFB/CFB/CTS | GOST R 34.12-2015 (Russia) | ✅ | `Kuznyechik` |
+| Magma | 256 bits | 64 bits | ECB/CBC/CTR/OFB/CFB/CTS | GOST R 34.12-2015, RFC 8891 (Russia) | ✅ | `Magma` |
 | Kalyna-128/128 | 128 bits | 128 bits | ECB/CBC/CTR/OFB/CFB/CTS | DSTU 7624:2014 (Ukraine) | ✅ | `Kalyna128` |
 | Kalyna-128/256 | 256 bits | 128 bits | ECB/CBC/CTR/OFB/CFB/CTS | DSTU 7624:2014 (Ukraine) | ✅ | `Kalyna256` |
 | Kalyna-256/256, -256/512 | 256/512 bits | 256 bits | ECB/CBC/CTR/OFB/CFB/CTS | DSTU 7624:2014 (Ukraine) | ✅ | `Kalyna512` |
 
 > **Modes:** every block cipher here supports ECB (testing only), CBC and CTR, plus OFB, CFB and CTS
-> (CBC-CS3) for interoperability. Kalyna's 512-bit block variant, and the GCM/CCM/XTS/MGM modes the
-> regional standards define, are not implemented.
+> (CBC-CS3) for interoperability. Kalyna's 512-bit block variant and XTS are not implemented.
+> `Kalyna512` takes a 256-bit key only through `CreateEncryptor(key, iv)` and `CreateDecryptor(key, iv)`.
+
+### Regional AEAD Modes
+
+| Mode | Ciphers | Standard | Status | Class |
+|------|---------|----------|--------|-------|
+| GCM | SM4, ARIA, Camellia, SEED, Kuznyechik | NIST SP 800-38D | ✅ | `Sm4Gcm`, `AriaGcm`, `CamelliaGcm`, `SeedGcm`, `KuznyechikGcm` |
+| CCM | SM4, ARIA, Camellia | NIST SP 800-38C | ✅ | `Sm4Ccm`, `AriaCcm`, `CamelliaCcm` |
+| MGM | Kuznyechik, Magma | RFC 9058 | ✅ | `KuznyechikMgm`, `MagmaMgm` |
 
 ### Key Derivation Functions
 
@@ -318,6 +339,22 @@ official sources.
 | KBKDF | NIST SP 800-108 | ✅ | `Kbkdf` |
 | Concat KDF | NIST SP 800-56A | ✅ | `ConcatKdf` |
 | PBKDF2 | RFC 8018 / NIST SP 800-132 | ✅ | `Pbkdf2` |
+
+---
+
+## Asymmetric Algorithms
+
+| Algorithm | Standard | Status | Class |
+|-----------|----------|--------|-------|
+| RSA signatures (PSS, PKCS#1 v1.5) | RFC 8017 | ✅ | `RSA` |
+| RSA encryption (OAEP, PKCS#1 v1.5) | RFC 8017 | ✅ | `RSA` |
+| ECDSA (P-256/384/521, Brainpool, secp256k1) | FIPS 186-5, RFC 6979 | ✅ | `ECDsa` |
+| ECDH (P-256/384/521, Brainpool, secp256k1) | NIST SP 800-56A | ✅ | `ECDiffieHellman` |
+| Ed25519, Ed448 | RFC 8032 | ✅ | `Ed25519`, `Ed448` |
+| Ed25519ctx, Ed25519ph, Ed448ph | RFC 8032 | ⬜ | - |
+| X25519, X448 | RFC 7748 | ✅ | `X25519DiffieHellman`, `X448DiffieHellman` |
+
+> Test vectors: [Asymmetric-vectors.md](Asymmetric-vectors.md).
 
 ---
 
@@ -354,11 +391,6 @@ official sources.
 > commitment/z/hint/message rejections) and cross-checked against BouncyCastle and
 > .NET 10 `System.Security.Cryptography.MLDsa`. The `MLDsa` key-holding class mirrors
 > the .NET 10 API shape on all target frameworks.
-
-
----
-
-## Digital Signature Algorithms
 
 ### FIPS 205 (Stateless Hash-Based Digital Signature Algorithm)
 
@@ -519,6 +551,10 @@ The official FIPS 197 specification is available from NIST:
 
 - [draft-irtf-cfrg-xchacha](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha) - XChaCha20 and XChaCha20-Poly1305
 
+### RSA, ECDSA, ECDH, EdDSA, X25519 and X448
+
+- **[Asymmetric-vectors.md](Asymmetric-vectors.md)** - Specifications, test vectors (NIST CAVP and ACVP, RFC) and coverage
+
 ### ML-KEM (FIPS 203)
 
 The official FIPS 203 specification and ACVP test vectors are available from NIST:
@@ -578,6 +614,7 @@ specs/
 ├── AES-vectors.md         # AES ECB/GCM/CCM test vectors
 ├── ChaCha20-vectors.md    # ChaCha20, Poly1305, ChaCha20-Poly1305 test vectors
 ├── XChaCha20-vectors.md   # XChaCha20-Poly1305 test vectors
+├── Asymmetric-vectors.md  # RSA, ECDSA, ECDH, EdDSA, X25519, X448 test vectors (NIST CAVP/ACVP, RFC)
 ├── NIST-FIPS-203.md       # NIST FIPS 203 - ML-KEM reference
 ├── ML-KEM-vectors.md      # ML-KEM test vectors (NIST ACVP)
 ├── NIST-FIPS-204.md       # NIST FIPS 204 - ML-DSA reference
