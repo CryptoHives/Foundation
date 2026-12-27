@@ -4,7 +4,7 @@
 
 [Project Wycheproof](https://github.com/C2SP/wycheproof) collects vectors that are made to find known implementation mistakes, such as a tag that is only partly compared, a counter that wraps, or a malformed key that is accepted.
 
-The files are not part of the repository. The tests download a file from a fixed commit of the project on first use, check its pinned SHA-256 and keep it in the local application data of the user. Offline the tests are skipped; on a build server they fail.
+The files are not part of the repository. The tests download all files of a fixed commit as one archive from the release `wycheproof-archive-1` of this repository on first use, check its pinned SHA-256 and keep it in the local application data of the user. Offline the tests are skipped; on a build server they fail.
 
 A `valid` case must give the exact result, and an `invalid` one must be rejected. RSA and the elliptic curve algorithms are described in [Asymmetric Test Vectors](Asymmetric-vectors.md#wycheproof).
 
