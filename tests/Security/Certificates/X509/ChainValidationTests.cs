@@ -21,6 +21,8 @@ public sealed class ChainValidationTests : IDisposable
     private const string Server = X509EnhancedKeyUsageExtension.OidServerAuthentication;
     private const string Client = X509EnhancedKeyUsageExtension.OidClientAuthentication;
     private const string CodeSigning = X509EnhancedKeyUsageExtension.OidCodeSigning;
+    private const string Email = X509EnhancedKeyUsageExtension.OidEmailProtection;
+    private const string TimeStamping = X509EnhancedKeyUsageExtension.OidTimeStamping;
     private const string AnyPurpose = X509EnhancedKeyUsageExtension.OidAnyExtendedKeyUsage;
 
     private static readonly DateTimeOffset _now = DateTimeOffset.UtcNow;
@@ -101,6 +103,9 @@ public sealed class ChainValidationTests : IDisposable
         yield return new() { Name = "Code signing", Purpose = CodeSigning, Leaf = [Purposes(CodeSigning)] };
         yield return new() { Name = "Code signing for any purpose", Purpose = CodeSigning, Leaf = [Purposes(AnyPurpose)], Expected = [ChainValidationStatus.WrongPurpose, 0, 0], IsDifferentFromPlatform = true };
         yield return new() { Name = "Code signing without purposes", Purpose = CodeSigning, Expected = [ChainValidationStatus.WrongPurpose, 0, 0], IsDifferentFromPlatform = true };
+        yield return new() { Name = "E-mail with key agreement", Purpose = Email, Leaf = [Purposes(Email), Usage(X509KeyUsageFlags.KeyAgreement)], IsDifferentFromPlatform = true };
+        yield return new() { Name = "E-mail with data encipherment", Purpose = Email, Leaf = [Purposes(Email), Usage(X509KeyUsageFlags.DataEncipherment)], Expected = [ChainValidationStatus.WrongPurpose, 0, 0], IsDifferentFromPlatform = true };
+        yield return new() { Name = "Time stamping with key encipherment", Purpose = TimeStamping, Leaf = [Purposes(TimeStamping), Usage(X509KeyUsageFlags.KeyEncipherment)], Expected = [ChainValidationStatus.WrongPurpose, 0, 0], IsDifferentFromPlatform = true };
         yield return new() { Name = "Server with key encipherment", Purpose = Server, Leaf = [Usage(X509KeyUsageFlags.KeyEncipherment)] };
         yield return new() { Name = "Client with key encipherment", Purpose = Client, Leaf = [Usage(X509KeyUsageFlags.KeyEncipherment)], Expected = [ChainValidationStatus.WrongPurpose, 0, 0], IsDifferentFromPlatform = true };
         yield return new() { Name = "Unknown extension", Leaf = [_unknown], Ca = [_ca, _unknown] };

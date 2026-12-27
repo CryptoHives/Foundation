@@ -79,6 +79,9 @@ public class X509GeneralNameTests
 
         Assert.That(name, Is.EqualTo(X509GeneralName.FromDnsName("example.COM")));
         Assert.That(name, Is.Not.EqualTo(X509GeneralName.FromEmail("Example.com")));
+        Assert.That(name.Equals((object)X509GeneralName.FromDnsName("example.com")), Is.True);
+        Assert.That(name.Equals((object)"example.com"), Is.False);
+        Assert.That(name.Equals(null), Is.False);
     }
 
     [Test]
@@ -89,6 +92,16 @@ public class X509GeneralNameTests
         Assert.Throws<ArgumentException>(() => X509GeneralName.FromUri("/relative"));
         Assert.Throws<ArgumentException>(() => X509GeneralName.FromRegisteredId("1.x"));
         Assert.Throws<ArgumentException>(() => X509GeneralName.FromOtherName("1.2.3", [5]));
+
+        Assert.Throws<ArgumentException>(() => X509GeneralName.FromUri("1a:b"));
+        Assert.Throws<ArgumentException>(() => X509GeneralName.FromUri("a_b:c"));
+        Assert.DoesNotThrow(() => X509GeneralName.FromUri("A1+-.b:c"));
+        Assert.Throws<ArgumentException>(() => X509GeneralName.FromUserPrincipalName(""));
+        Assert.Throws<ArgumentNullException>(() => X509GeneralName.FromUserPrincipalName(null!));
+        Assert.Throws<ArgumentNullException>(() => X509GeneralName.FromIPAddress(null!));
+        Assert.Throws<ArgumentNullException>(() => X509GeneralName.FromDirectoryName(null!));
+        Assert.Throws<ArgumentNullException>(() => X509GeneralName.FromRegisteredId(null!));
+        Assert.Throws<ArgumentNullException>(() => X509GeneralName.FromOtherName(null!, [5, 0]));
 
         ArgumentException? e = Assert.Throws<ArgumentException>(() => X509GeneralName.FromDnsName("b\u00FCcher.example"));
         Assert.That(e!.Message, Does.Contain("A-label"));

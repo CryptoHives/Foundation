@@ -257,6 +257,62 @@ public class ExtensionTests
     }
 
     [Test]
+    public void AuthorityKeyIdentifierIsCreatedFromItsParts()
+    {
+        byte[] keyIdentifier = [1, 2];
+        byte[] serialNumber = [1, 44];
+        X509Name issuer = _directory.DirectoryName!;
+        var full = X509AuthorityKeyIdentifierExtension.Create(keyIdentifier, issuer, serialNumber);
+        byte[] expected = new Bc.AuthorityKeyIdentifier(keyIdentifier, new Bc.GeneralNames(_bcDirectory), Org.BouncyCastle.Math.BigInteger.ValueOf(300)).GetDerEncoded();
+
+        Assert.That(full.RawData, Is.EqualTo(expected));
+        Assert.That(new X509AuthorityKeyIdentifierExtension(expected).KeyIdentifier!.Value.ToArray(), Is.EqualTo(keyIdentifier));
+        Assert.That(new X509AuthorityKeyIdentifierExtension(expected.AsSpan()).SerialNumber!.Value.ToArray(), Is.EqualTo(serialNumber));
+
+        var fromExtension = X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier(new X509SubjectKeyIdentifierExtension(keyIdentifier, false));
+        Assert.That(fromExtension.KeyIdentifier!.Value.ToArray(), Is.EqualTo(keyIdentifier));
+        Assert.That(fromExtension.NamedIssuer, Is.Null);
+        Assert.That(X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier(keyIdentifier).RawData, Is.EqualTo(fromExtension.RawData));
+
+        var fromIssuer = X509AuthorityKeyIdentifierExtension.CreateFromIssuerNameAndSerialNumber(issuer, serialNumber);
+        Assert.That(fromIssuer.KeyIdentifier, Is.Null);
+        Assert.That(fromIssuer.NamedIssuer, Is.EqualTo(issuer));
+        Assert.That(fromIssuer.SerialNumber!.Value.ToArray(), Is.EqualTo(serialNumber));
+    }
+
+    [Test]
+    public void AuthorityKeyIdentifierNeedsKeyIdentifierOfCertificate()
+    {
+        using var key = new TestKey("Ed25519");
+        using CertificateWithKey issuer = X509CertificateBuilder.ForSubject("CN=CA").ValidFor(days: 1).AsAuthority().SelfSign(key.Key);
+        X509Certificate certificate = UncheckedCertificate.Issue("CN=version 1", key.Key, issuer);
+
+        Assert.Throws<CryptographicException>(() => X509AuthorityKeyIdentifierExtension.CreateFromCertificate(certificate, true, false));
+        Assert.That(
+            X509AuthorityKeyIdentifierExtension.CreateFromCertificate(certificate, false, true).NamedIssuer, Is.EqualTo(issuer.Certificate.Subject));
+    }
+
+    [Test]
+    public void EncodedValuesAreAccepted()
+    {
+        byte[] keyIdentifier = [4, 2, 1, 2];
+        byte[] purposes = new X509EnhancedKeyUsageExtension(["1.2.3"]).RawData;
+        byte[] access = new X509AuthorityInformationAccessExtension(["http://example.com/o"], null).RawData;
+
+        Assert.That(
+            new X509SubjectKeyIdentifierExtension(new AsnEncodedData(keyIdentifier), true).SubjectKeyIdentifierBytes.ToArray(), Is.EqualTo(new byte[] { 1, 2 }));
+        Assert.That(
+            new X509EnhancedKeyUsageExtension(new AsnEncodedData(new Oid(X509EnhancedKeyUsageExtension.ExtensionOid), purposes), false).Purposes,
+            Is.EqualTo(new[] { "1.2.3" }));
+        Assert.That(new X509AuthorityInformationAccessExtension(access).EnumerateOcspUris(), Is.EqualTo(new[] { "http://example.com/o" }));
+        Assert.That(new X509AuthorityInformationAccessExtension(access.AsSpan()).EnumerateCAIssuersUris(), Is.Empty);
+
+        var oid = new Oid("1.2.3");
+        Assert.That(new X509Extension(oid, keyIdentifier, true).OidValue, Is.EqualTo("1.2.3"));
+        Assert.That(new X509Extension(oid, keyIdentifier.AsSpan(), true).RawData, Is.EqualTo(keyIdentifier));
+    }
+
+    [Test]
     public void RelativeDistributionPointNameIsRead()
     {
         var point = new Bc.DistributionPoint(
@@ -377,6 +433,26 @@ public class ExtensionTests
         AssertInvalid(() => new X509Extension("1.2.3", (byte[])null!, false));
         AssertInvalid(() => new X509Extension(new AsnEncodedData([5, 0]), false));
         AssertInvalid(() => new X509KeyUsageExtension(new AsnEncodedData(new Oid("1.2.3"), [3, 2, 1, 6]), false));
+        AssertInvalid(() => new X509KeyUsageExtension((AsnEncodedData)null!, false));
+        AssertInvalid(() => X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier((byte[])null!));
+        AssertInvalid(() => X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier((X509SubjectKeyIdentifierExtension)null!));
+        AssertInvalid(() => X509AuthorityKeyIdentifierExtension.CreateFromIssuerNameAndSerialNumber(null!, [1]));
+        AssertInvalid(() => X509AuthorityKeyIdentifierExtension.CreateFromIssuerNameAndSerialNumber(_directory.DirectoryName!, (byte[])null!));
+        AssertInvalid(() => X509AuthorityKeyIdentifierExtension.Create([], _directory.DirectoryName!, [1]));
+        AssertInvalid(() => X509AuthorityKeyIdentifierExtension.Create([1], null!, [1]));
+        AssertInvalid(() => X509AuthorityKeyIdentifierExtension.CreateFromCertificate(null!, true, true));
+        AssertInvalid(() => new X509SubjectKeyIdentifierExtension((byte[])null!, false));
+        AssertInvalid(() => new X509SubjectKeyIdentifierExtension((string)null!, false));
+        AssertInvalid(() => new X509SubjectKeyIdentifierExtension((CertificatePublicKey)null!));
+        AssertInvalid(() => new X509EnhancedKeyUsageExtension((OidCollection)null!, false));
+        AssertInvalid(() => new X509EnhancedKeyUsageExtension(new OidCollection { new Oid() }, false));
+        var access = new X509AuthorityInformationAccessExtension(["http://example.com/o"], null);
+        AssertInvalid(() => access.EnumerateUris((string)null!));
+        AssertInvalid(() => access.EnumerateUris((Oid)null!));
+        AssertInvalid(() => access.EnumerateUris(new Oid()));
+        AssertInvalid(() => new X509ExtensionCollection(null!));
+        AssertInvalid(() => new X509ExtensionCollection([null!]));
+        AssertInvalid(() => new X509ExtensionCollection([]).GetCriticalExtensionsExcept(null!));
 
         static void AssertInvalid(Func<object> create) => Assert.That(() => create(), Throws.InstanceOf<ArgumentException>());
     }

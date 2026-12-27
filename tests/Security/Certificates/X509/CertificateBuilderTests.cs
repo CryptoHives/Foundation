@@ -309,6 +309,8 @@ public class CertificateBuilderTests
         Invalid(() => Leaf().WithKeyUsage(X509KeyUsageFlags.None));
         Invalid(() => Leaf().WithExtendedKeyUsage());
         Invalid(() => Leaf().WithCrlDistributionPoint());
+        Invalid(() => Leaf().WithCrlDistributionPoint(null!));
+        Invalid(() => Validity("CN=a").AsAuthority().WithNameConstraints(null!));
         Invalid(() => Leaf().WithAuthorityInformation());
         Invalid(() => Leaf().WithSerialNumber([]));
         Invalid(() => Leaf().WithSerialNumber([0, 0]));

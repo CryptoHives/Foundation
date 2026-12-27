@@ -286,6 +286,20 @@ public class CertificateKeyTests
     }
 
     [Test]
+    public void NullArgumentsAreRejected()
+    {
+        using CertificateKey key = CertificateKey.GenerateECDsa("P-256");
+        CertificateDigestSigner signer = (_, _) => [];
+
+        Assert.Throws<ArgumentNullException>(() => CertificateKey.Create((RSA)null!));
+        Assert.Throws<ArgumentNullException>(() => CertificateKey.Create((Dsa.MLDsa)null!));
+        Assert.Throws<ArgumentNullException>(() => CertificateKey.Create((Dsa.SlhDsa)null!));
+        Assert.Throws<ArgumentNullException>(() => CertificateKey.CreateExternal(null!, signer));
+        Assert.Throws<ArgumentNullException>(() => CertificateKey.CreateExternal(key.PublicKey, (CertificateDigestSigner)null!));
+        Assert.Throws<ArgumentNullException>(() => CertificateKey.CreateExternal(key.PublicKey, (CertificateDigestSignerAsync)null!));
+    }
+
+    [Test]
     public void InvalidPrivateKeysAreRejected()
     {
         Assert.Throws<ArgumentException>(() => CertificateKey.CreateEd25519(new byte[31]));
@@ -351,6 +365,10 @@ public class CertificateKeyTests
         using var rsa = new StubRsa(null);
         CryptographicException e = Assert.Throws<CryptographicException>(() => CertificateKey.Create(rsa))!;
         Assert.That(e.Message, Does.Contain(nameof(CertificateKey.CreateExternal)));
+
+        using RSA platform = ImportRsa();
+        using var publicOnly = new StubRsa(platform.ExportParameters(false));
+        Assert.Throws<CryptographicException>(() => CertificateKey.Create(publicOnly));
     }
 
     [Test]

@@ -31,6 +31,12 @@ public class CsrTests
         X509CertificateSigningRequest fromPem = CsrParser.ParsePem(request.ExportPem());
         Assert.That(fromPem.ExportDer(), Is.EqualTo(request.ExportDer()));
         Assert.That(fromPem.VerifySignature(), Is.True);
+
+        Assert.That(request.GetPublicKey(), Is.EqualTo(key.Key.PublicKey.KeyBits.ToArray()));
+        Assert.That(
+            key.Key.PublicKey.VerifyData(
+                request.CertificationRequestInfoDer.Span, request.SignatureValue.Span, key.Key.DefaultSignatureAlgorithm!),
+            Is.True);
     }
 
     [TestCase("RSA")]

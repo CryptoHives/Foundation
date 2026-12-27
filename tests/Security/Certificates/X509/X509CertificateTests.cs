@@ -38,6 +38,22 @@ public class X509CertificateTests
         Assert.That(certificate.VerifySelfSigned(), Is.True);
     }
 
+    [Test]
+    public void SignatureIsVerifiedWithKeyOrCertificate()
+    {
+        using var key = new TestKey("Ed25519");
+        using var otherKey = new TestKey("P-256");
+        X509Certificate certificate = X509CertificateBuilder.ForSubject("CN=host").ValidFor(days: 1).SelfSign(key.Key).Certificate;
+
+        Assert.That(certificate.VerifySignature(certificate), Is.True);
+        Assert.That(certificate.VerifySignature(key.Key.PublicKey), Is.True);
+        Assert.That(certificate.VerifySignature(otherKey.Key.PublicKey), Is.False);
+        Assert.That(certificate.SignatureAlgorithmOid, Is.EqualTo(CertificateSignatureAlgorithm.Ed25519.Oid));
+        Assert.That(certificate.GetPublicKey(), Is.EqualTo(key.Key.PublicKey.KeyBits.ToArray()));
+        Assert.Throws<ArgumentNullException>(() => certificate.VerifySignature((X509Certificate)null!));
+        Assert.Throws<ArgumentNullException>(() => certificate.VerifySignature((CertificatePublicKey)null!));
+    }
+
     [TestCase(-2, -1, false)]
     [TestCase(-1, 1, true)]
     [TestCase(1, 2, false)]

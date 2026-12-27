@@ -113,6 +113,9 @@ public class X509NameTests
 
         Assert.That(name.ToString(), Is.EqualTo("CN=a\\,O=b,C=US"));
         Assert.Throws<ArgumentException>(() => X509Name.FromAttributes(("x", "a")));
+        Assert.Throws<ArgumentNullException>(() => X509Name.FromAttributes(null!));
+        Assert.Throws<ArgumentNullException>(() => X509Name.FromAttributes((null!, "a")));
+        Assert.Throws<ArgumentNullException>(() => X509Name.FromAttributes((X509Name.OidCN, null!)));
     }
 
     [TestCase("CN=Example  Inc,C=US", "cn=\" example inc \",C=us", true)]
@@ -120,6 +123,8 @@ public class X509NameTests
     [TestCase("CN=#130161+OU=#0c0162", "OU=#130162+CN=#0c0161", true)]
     [TestCase("CN=a,OU=b", "OU=b,CN=a", false)]
     [TestCase("CN=a+OU=b", "CN=a,OU=b", false)]
+    [TestCase("CN=a+OU=b", "CN=a+OU=c", false)]
+    [TestCase("CN=a+OU=b,C=US", "CN=a,C=US", false)]
     [TestCase("CN=ab", "CN=a b", false)]
     [TestCase("CN=a", "O=a", false)]
     [TestCase("CN=#040161", "CN=a", false)]
@@ -132,6 +137,8 @@ public class X509NameTests
         Assert.That(x.Equals(y), Is.EqualTo(expected));
         Assert.That(y.Equals(x), Is.EqualTo(expected));
         if (expected) Assert.That(x.GetHashCode(), Is.EqualTo(y.GetHashCode()));
+        Assert.That(x.Equals((object)y), Is.EqualTo(expected));
+        Assert.That(x.Equals(null), Is.False);
     }
 
     [Test]

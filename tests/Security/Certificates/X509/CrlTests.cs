@@ -283,6 +283,64 @@ public class CrlTests
     }
 
     [Test]
+    public void AuthorityKeyIdentifierCanNameTheCertificate()
+    {
+        X509Certificate root = _root.Certificate;
+        byte[] serialNumber = root.SerialNumber.ToArray();
+
+        Assert.That(VerifyWith(root.Issuer, serialNumber), Is.EqualTo(CrlVerificationStatus.Valid));
+        Assert.That(VerifyWith(root.Issuer, [1]), Is.EqualTo(CrlVerificationStatus.AuthorityKeyMismatch));
+        Assert.That(VerifyWith(_other.Certificate.Subject, serialNumber), Is.EqualTo(CrlVerificationStatus.AuthorityKeyMismatch));
+
+        CrlVerificationStatus VerifyWith(X509Name issuer, byte[] number) => Crl()
+            .WithExtension(X509AuthorityKeyIdentifierExtension.CreateFromIssuerNameAndSerialNumber(issuer, number))
+            .IssueFrom(_root).Verify(root, _start);
+    }
+
+    [Test]
+    public void MalformedCertificateExtensionsAreNotTrusted()
+    {
+        X509Crl crl = Crl().IssueFrom(_root);
+        X509Certificate badUsage = Issue("CN=Root,O=Test", X509KeyUsageExtension.ExtensionOid);
+        X509Certificate badKeyIdentifier = Issue("CN=Root,O=Test", X509SubjectKeyIdentifierExtension.ExtensionOid);
+        X509Certificate badPoints = Issue("CN=host", X509CrlDistributionPointsExtension.ExtensionOid);
+
+        Assert.That(crl.Verify(badUsage, _start), Is.EqualTo(CrlVerificationStatus.IssuerCannotSignCrls));
+        Assert.That(crl.Verify(badKeyIdentifier, _start), Is.EqualTo(CrlVerificationStatus.AuthorityKeyMismatch));
+        Assert.That(GetState(crl, badPoints), Is.EqualTo(CertificateRevocationState.Unknown));
+
+        static X509Certificate Issue(string subject, string oid) =>
+            UncheckedCertificate.Issue(subject, _root.Key, _root, new X509Extension(oid, [1], critical: false));
+    }
+
+    [Test]
+    public void StatusIsCompared()
+    {
+        X509Certificate leaf = Leaf();
+        X509Crl crl = Crl().Revoke(leaf, _start, X509RevocationReason.Superseded).IssueFrom(_root);
+        CertificateRevocationStatus revoked = crl.GetStatus(leaf);
+        CertificateRevocationStatus same = crl.GetStatus(leaf);
+        CertificateRevocationStatus valid = crl.GetStatus(Leaf());
+
+        Assert.That(revoked == same, Is.True);
+        Assert.That(revoked != valid, Is.True);
+        Assert.That(revoked.Equals((object)same), Is.True);
+        Assert.That(revoked.Equals((object)"Revoked"), Is.False);
+        Assert.That(revoked.GetHashCode(), Is.EqualTo(same.GetHashCode()));
+        Assert.That(revoked.ToString(), Is.EqualTo("Revoked: Superseded"));
+        Assert.That(valid.ToString(), Is.EqualTo("NotRevoked"));
+    }
+
+    [Test]
+    public void DurationSetsNextUpdate()
+    {
+        X509Crl crl = X509CrlBuilder.WithNumber(1).ValidFor(TimeSpan.FromHours(1)).IssueFrom(_root);
+
+        // The end is inclusive.
+        Assert.That(crl.NextUpdate - crl.ThisUpdate, Is.EqualTo(TimeSpan.FromSeconds(3599)));
+    }
+
+    [Test]
     public void Version1IsRead()
     {
         X509Crl crl = X509CrlParser.ParseDer(Encode(isVersion2: false));
@@ -342,6 +400,13 @@ public class CrlTests
         Invalid(() => Crl().WithExtension(new X509AuthorityInformationAccessExtension(["http://a"], null)));
         Invalid(() => Crl().SignedWith(null!));
         Invalid(() => Crl().IssueFrom(null!));
+        X509Crl crl = Crl().IssueFrom(_root);
+        Invalid(() => crl.Verify(null!));
+        Invalid(() => crl.VerifySignature((X509Certificate)null!));
+        Invalid(() => crl.VerifySignature((CertificatePublicKey)null!));
+        Invalid(() => crl.GetStatus(null!));
+        Invalid(() => crl.GetStatus(null!, crl));
+        Invalid(() => crl.GetStatus(leaf, null!));
         Invalid(() => new X509CrlEntry([1], _start, [reason, reason]));
         Invalid(() => new X509CrlEntry([1], _start, [new X509CrlNumberExtension(1)]));
         Invalid(() => new X509CrlEntry([1], _start, [new X509Extension(X509CrlReasonExtension.ExtensionOid, [10, 1, 4], true)]));

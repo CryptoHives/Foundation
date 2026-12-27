@@ -264,6 +264,7 @@ public class CertificateKeyFormatTests
         Assert.Throws<ArgumentException>(() => CertificateKey.ImportFromPem(twoKeys));
         Assert.Throws<ArgumentException>(() => CertificateKey.ImportFromPem(certificate));
         Assert.Throws<ArgumentException>(() => CertificateKey.ImportFromEncryptedPem(pem, Password));
+        Assert.Throws<ArgumentException>(() => CertificateKey.ImportFromPem("-----BEGIN PRIVATE KEY-----\nA===\n-----END PRIVATE KEY-----"));
         Assert.That(key.Key.TryExportPkcs8PrivateKeyPem(new char[pem.Length - 1], out int written), Is.False);
         Assert.That(written, Is.Zero);
     }

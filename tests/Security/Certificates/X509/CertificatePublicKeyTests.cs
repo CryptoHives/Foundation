@@ -160,6 +160,8 @@ public class CertificatePublicKeyTests
         AssertRejected(EncodePss("2.16.840.1.101.3.4.2.1", "2.16.840.1.101.3.4.2.1", -1, true));
         AssertRejected(EncodePss("2.16.840.1.101.3.4.2.1", "2.16.840.1.101.3.4.2.1", int.MaxValue, true));
 
+        AssertRejected(EncodePss("1.2.3", "1.2.3", 32, true));
+
         static void AssertRejected(byte[] parameters) => Assert.Throws<CryptographicException>(() => Decode(parameters));
         static CertificateSignatureAlgorithm Decode(byte[] parameters) =>
             CertificateSignatureAlgorithm.Decode(EncodeAlgorithm("1.2.840.113549.1.1.10", parameters));
@@ -178,6 +180,37 @@ public class CertificatePublicKeyTests
 
         Assert.Throws<CryptographicException>(
             () => CertificateSignatureAlgorithm.Decode(EncodeAlgorithm("1.2.840.113549.1.1.11", [0x30, 0])));
+    }
+
+    [Test]
+    public void AlgorithmsAreCompared()
+    {
+        CertificateSignatureAlgorithm algorithm = CertificateSignatureAlgorithm.RsaPkcs1Sha256;
+        CertificateSignatureAlgorithm same = CertificateSignatureAlgorithm.Decode(algorithm.EncodedAlgorithmIdentifier.Span);
+
+        Assert.That(same.Equals((object)algorithm), Is.True);
+        Assert.That(same.GetHashCode(), Is.EqualTo(algorithm.GetHashCode()));
+        Assert.That(same.Equals(CertificateSignatureAlgorithm.RsaPkcs1Sha384), Is.False);
+        Assert.That(same.ToString(), Is.EqualTo("1.2.840.113549.1.1.11"));
+        Assert.That(same.RsaPadding, Is.EqualTo(RSASignaturePadding.Pkcs1));
+        Assert.That(CertificateSignatureAlgorithm.ECDsaSha256.RsaPadding, Is.Null);
+        Assert.That(same.Equals(null), Is.False);
+        Assert.Throws<ArgumentNullException>(() => CertificateSignatureAlgorithm.ForMLDsa(null!));
+        Assert.Throws<ArgumentNullException>(() => CertificateSignatureAlgorithm.ForSlhDsa(null!));
+    }
+
+    [Test]
+    public void UnusableAlgorithmVerifiesNothing()
+    {
+        using CertificateKey key = CertificateKey.CreateEd25519(new byte[32]);
+        using CertificateKey same = CertificateKey.CreateEd25519(new byte[32]);
+        byte[] data = [1];
+
+        Assert.That(CertificateSignatureAlgorithm.TryDecode(new byte[] { 0x30, 1 }), Is.Null);
+        Assert.That(
+            key.PublicKey.VerifyData(data, key.SignData(data), CertificateSignatureAlgorithm.Decode(EncodeAlgorithm("1.2.3", []))), Is.False);
+        Assert.That(key.PublicKey.Equals((object)same.PublicKey), Is.True);
+        Assert.That(key.PublicKey.Equals(null), Is.False);
     }
 
     private static byte[] Encode(ReadOnlySpan<byte> oid, byte[] parameters, byte[] keyBits)

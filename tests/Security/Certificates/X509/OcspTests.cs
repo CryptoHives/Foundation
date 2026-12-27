@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Linq;
+using System.Security.Cryptography;
 
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -47,6 +48,82 @@ public class OcspTests
         Assert.That(certId.HashAlgorithmOid, Is.EqualTo(OcspCertId.OidSha256));
         Assert.That(certId.IssuerNameHash, Has.Length.EqualTo(32));
         Assert.That(certId.IssuerKeyHash, Has.Length.EqualTo(32));
+    }
+
+    [Test]
+    public void CertIdMatchesItsIssuer()
+    {
+        using var caKey = new TestKey("P-256");
+        using var otherKey = new TestKey("P-256");
+        X509Certificate caCert = CreateCa(caKey);
+        byte[] name = caCert.Subject.Encoded.ToArray();
+        byte[] key = caKey.Key.PublicKey.KeyBits.ToArray();
+        using var sha384 = SHA384.Create();
+        using var sha512 = SHA512.Create();
+
+        AssertMatches(OcspCertId.Create(caCert, caCert), true);
+        AssertMatches(OcspCertId.Create(caCert, caCert, "SHA256"), true);
+        AssertMatches(new OcspCertId("2.16.840.1.101.3.4.2.2", sha384.ComputeHash(name), sha384.ComputeHash(key), [1]), true);
+        AssertMatches(new OcspCertId("2.16.840.1.101.3.4.2.3", sha512.ComputeHash(name), sha512.ComputeHash(key), [1]), true);
+        AssertMatches(new OcspCertId("2.16.840.1.101.3.4.2.3", sha512.ComputeHash(key), sha512.ComputeHash(key), [1]), false);
+        AssertMatches(new OcspCertId("1.2.3", sha512.ComputeHash(name), sha512.ComputeHash(key), [1]), false);
+        Assert.That(OcspCertId.Create(caCert, caCert).MatchesIssuer(CreateCa(otherKey)), Is.False);
+        Assert.Throws<ArgumentNullException>(() => OcspCertId.Create(caCert, caCert).MatchesIssuer(null!));
+
+        void AssertMatches(OcspCertId certId, bool expected) => Assert.That(certId.MatchesIssuer(caCert), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void CertIdsAreCompared()
+    {
+        var certId = new OcspCertId(OcspCertId.OidSha1, [1], [2], [3]);
+        var same = new OcspCertId(OcspCertId.OidSha1, [1], [2], [3]);
+
+        Assert.That(certId.Equals((object)same), Is.True);
+        Assert.That(certId.GetHashCode(), Is.EqualTo(same.GetHashCode()));
+        Assert.That(certId.Equals(new OcspCertId(OcspCertId.OidSha256, [1], [2], [3])), Is.False);
+        Assert.That(certId.Equals(new OcspCertId(OcspCertId.OidSha1, [4], [2], [3])), Is.False);
+        Assert.That(certId.Equals(new OcspCertId(OcspCertId.OidSha1, [1], [4], [3])), Is.False);
+        Assert.That(certId.Equals(new OcspCertId(OcspCertId.OidSha1, [1], [2], [4])), Is.False);
+        Assert.That(certId.Equals(null), Is.False);
+    }
+
+    [Test]
+    public void CertIdChecksArguments()
+    {
+        using var caKey = new TestKey("P-256");
+        X509Certificate caCert = CreateCa(caKey);
+
+        Assert.Throws<ArgumentNullException>(() => _ = new OcspCertId(null!, [1], [2], [3]));
+        Assert.Throws<ArgumentNullException>(() => _ = new OcspCertId(OcspCertId.OidSha1, null!, [2], [3]));
+        Assert.Throws<ArgumentNullException>(() => _ = new OcspCertId(OcspCertId.OidSha1, [1], null!, [3]));
+        Assert.Throws<ArgumentNullException>(() => _ = new OcspCertId(OcspCertId.OidSha1, [1], [2], null!));
+        Assert.Throws<ArgumentNullException>(() => OcspCertId.Create(null!, caCert));
+        Assert.Throws<ArgumentNullException>(() => OcspCertId.Create(caCert, null!));
+        Assert.Throws<CryptographicException>(() => OcspCertId.Create(caCert, caCert, "MD5"));
+    }
+
+    [TestCase(0, true)]
+    [TestCase(1, false)]
+    public void OnlyVersion1OfRequestIsRead(int version, bool expected)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        using (writer.PushSequence())
+        {
+            using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true))) writer.WriteInteger(version);
+            using (writer.PushSequence())
+            using (writer.PushSequence())
+            {
+                new OcspCertId(OcspCertId.OidSha1, new byte[20], new byte[20], [3]).WriteTo(writer);
+            }
+        }
+
+        byte[] encoded = writer.Encode();
+        if (expected)
+            Assert.That(OcspRequest.Decode(encoded).CertIds[0].SerialNumber, Is.EqualTo(new byte[] { 3 }));
+        else
+            Assert.Throws<CryptographicException>(() => OcspRequest.Decode(encoded));
     }
 
     // ========================================================================
@@ -444,6 +521,15 @@ public class OcspTests
         var found2 = response.FindResponse(certId2);
         Assert.That(found2, Is.Not.Null);
         Assert.That(found2!.CertId.SerialNumber, Is.EqualTo(certId2.SerialNumber));
+
+        Assert.That(response.SignatureAlgorithmOid, Is.EqualTo(CertificateSignatureAlgorithm.ECDsaSha256.Oid));
+        Assert.That(
+            caKey.Key.PublicKey.VerifyData(
+                response.TbsResponseDataDer!.Value.Span, response.SignatureValue!.Value.Span, CertificateSignatureAlgorithm.ECDsaSha256),
+            Is.True);
+        Assert.Throws<ArgumentNullException>(() => response.VerifySignature(null!));
+        Assert.Throws<ArgumentNullException>(() => response.Verify(null!, caCert));
+        Assert.Throws<ArgumentNullException>(() => response.Verify(certId1, null!));
     }
 
     // ========================================================================
