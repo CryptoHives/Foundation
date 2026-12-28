@@ -15,13 +15,17 @@ using System.Threading.Tasks;
 /// </summary>
 internal static class BlakeVectorFile
 {
-    private static readonly TestDownload _blake2 = new((
-        "https://raw.githubusercontent.com/BLAKE2/BLAKE2/ed1974ea83433eba7b2d95c5dcd9ac33cb847913/testvectors/blake2-kat.json",
-        "5031ac14800798ae15cee79c04d65e326a575f2c968c7e2846a79bd07a1c0e61"));
+    private const string Blake2Sha256 = "5031ac14800798ae15cee79c04d65e326a575f2c968c7e2846a79bd07a1c0e61";
+    private const string Blake3Sha256 = "dcb91ea8accc77e6d6e632af7cdc1a99a9f3ae78cf648da595c7d064db32f624";
 
-    private static readonly TestDownload _blake3 = new((
-        "https://raw.githubusercontent.com/BLAKE3-team/BLAKE3/1.8.9/test_vectors/test_vectors.json",
-        "dcb91ea8accc77e6d6e632af7cdc1a99a9f3ae78cf648da595c7d064db32f624"));
+    // GitHub refuses some downloads when many jobs run, so each file has a second source.
+    private static readonly TestDownload _blake2 = new(
+        ("https://raw.githubusercontent.com/BLAKE2/BLAKE2/ed1974ea83433eba7b2d95c5dcd9ac33cb847913/testvectors/blake2-kat.json", Blake2Sha256),
+        ("https://cdn.jsdelivr.net/gh/BLAKE2/BLAKE2@ed1974ea83433eba7b2d95c5dcd9ac33cb847913/testvectors/blake2-kat.json", Blake2Sha256));
+
+    private static readonly TestDownload _blake3 = new(
+        ("https://raw.githubusercontent.com/BLAKE3-team/BLAKE3/1.8.9/test_vectors/test_vectors.json", Blake3Sha256),
+        ("https://cdn.jsdelivr.net/gh/BLAKE3-team/BLAKE3@1.8.9/test_vectors/test_vectors.json", Blake3Sha256));
 
     /// <summary>
     /// Reads the cases of one BLAKE2 variant.

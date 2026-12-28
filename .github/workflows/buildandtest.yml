@@ -72,7 +72,8 @@ jobs:
           - 'Debug'
         # When macOS is in the matrix, only run the SIMD/ARM-intrinsic-heavy Cryptography tests
         # and the Certificates tests, which compare with the platform, on the latest framework
-        # only (Threading and Memory add little arm64-specific coverage). These rules
+        # only (Threading and Memory add little arm64-specific coverage). The Certificates tests
+        # run in Release only, because few macOS runners are available. These rules
         # are no-ops on runs where macOS is not included.
         exclude:
           - os: macOS-latest
@@ -83,6 +84,11 @@ jobs:
             csproj:
               name: Memory
               folder: './tests'
+          - os: macOS-latest
+            csproj:
+              name: Certificates
+              folder: './tests/Security'
+            configuration: 'Debug'
           - os: macOS-latest
             framework: 'net10.0'
 
