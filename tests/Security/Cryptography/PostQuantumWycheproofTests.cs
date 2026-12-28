@@ -51,12 +51,12 @@ public class PostQuantumWycheproofTests
         return IsExpected(key.ExportEncapsulationKey(), test, "ek") && IsExpected(key.ExportDecapsulationKey(), test, "dk");
     });
 
-    // The library does not sign an external mu, which is all that some cases have, and does not check the range of s1 and s2.
+    // The library does not sign an external mu, which is all that some cases have.
     [Test]
     public Task MLDsaSigning([Values(44, 65, 87)] int size) => Check($"mldsa_{size}_sign_noseed", (group, test) => {
         using MLDsa key = MLDsa.ImportMLDsaPrivateKey(DsaAlgorithm(size), Bytes(group, "privateKey"));
         return IsExpected(key.ExportMLDsaPublicKey(), group, "publicKey") && IsExpected(Sign(key, size, test), test, "sig");
-    }, accepted: ["InvalidPrivateKey"], applies: HasMessage);
+    }, applies: HasMessage);
 
     [Test]
     public Task MLDsaSeedSigning([Values(44, 65, 87)] int size) => Check($"mldsa_{size}_sign_seed", (group, test) => {

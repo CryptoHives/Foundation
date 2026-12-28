@@ -193,7 +193,7 @@ public sealed partial class MLDsa : IDisposable
     /// is unavailable. The public key is reconstructed from the private key and validated
     /// against the embedded hash tr = H(pk); a mismatch rejects the import.
     /// </remarks>
-    /// <exception cref="OS.CryptographicException">The embedded public key hash does not match the reconstructed public key.</exception>
+    /// <exception cref="OS.CryptographicException">The private key has values out of range, or the embedded public key hash does not match the reconstructed public key.</exception>
     /// <param name="algorithm">The parameter set of the key.</param>
     /// <param name="source">The expanded private key.</param>
     /// <returns>A new instance holding the key pair.</returns>
@@ -225,7 +225,7 @@ public sealed partial class MLDsa : IDisposable
     /// <returns>A new instance holding the key pair.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="algorithm"/> or <paramref name="source"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="source"/> has an invalid length.</exception>
-    /// <exception cref="OS.CryptographicException">The embedded public key hash does not match the reconstructed public key.</exception>
+    /// <exception cref="OS.CryptographicException">The private key has values out of range, or the embedded public key hash does not match the reconstructed public key.</exception>
     public static MLDsa ImportMLDsaPrivateKey(MLDsaAlgorithm algorithm, byte[] source)
     {
         if (source is null)
@@ -617,6 +617,9 @@ public sealed partial class MLDsa : IDisposable
         int[][] t0 = PolyVec.Create(p.K);
         Encode.SkDecode(p, sk, rho, key, tr, s1, s2, t0);
 
+        // The encoding has room for coefficients below -η.
+        bool isInRange = !(PolyVec.NormExceeds(s1, p.Eta + 1) | PolyVec.NormExceeds(s2, p.Eta + 1));
+
         int[][][] matrix = Sampling.ExpandA(p, rho);
         PolyVec.Ntt(s1);
 
@@ -653,6 +656,11 @@ public sealed partial class MLDsa : IDisposable
         MLDsaCore.Zero(t0);
         MLDsaCore.Zero(discardedT0);
         MLDsaCore.Zero(t);
+
+        if (!isInRange)
+        {
+            throw new OS.CryptographicException("Private key is invalid: a coefficient of s1 or s2 is out of range.");
+        }
 
         if (!valid)
         {
