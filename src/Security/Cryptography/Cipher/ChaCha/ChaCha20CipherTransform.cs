@@ -19,11 +19,13 @@ using OS = System.Security.Cryptography;
 /// </remarks>
 internal sealed class ChaCha20CipherTransform : ICipherTransform
 {
+    private const ulong CounterLimit = 1UL << 32;
+
     private readonly byte[] _key;
     private readonly byte[] _nonce;
     private readonly byte[] _keystreamBuffer;
 
-    private uint _counter;
+    private ulong _counter;
     private readonly uint _initialCounter;
     private ChaChaCore _chaChaCore;
     private int _keystreamPosition;
@@ -83,6 +85,7 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
 
     /// <inheritdoc/>
     /// <exception cref="ObjectDisposedException">Thrown when the instance has been disposed.</exception>
+    /// <exception cref="OS.CryptographicException">The data needs more blocks than the 32-bit block counter allows.</exception>
     public int TransformBlock(ReadOnlySpan<byte> input, Span<byte> output)
     {
         if (_disposed)
@@ -90,12 +93,16 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
         if (output.Length < input.Length)
             throw new ArgumentException("Output buffer too small.", nameof(output));
 
+        int available = ChaChaCore.BlockSizeBytes - _keystreamPosition;
+        ulong keystreamLimit = (ulong)available + (CounterLimit - _counter) * ChaChaCore.BlockSizeBytes;
+        if ((ulong)input.Length > keystreamLimit)
+            throw new OS.CryptographicException("The data exceeds the limit of the 32-bit block counter for one key and nonce.");
+
         int processed = 0;
 
         // Drain any leftover keystream from a previous partial block
-        if (_keystreamPosition < ChaChaCore.BlockSizeBytes)
+        if (available > 0)
         {
-            int available = ChaChaCore.BlockSizeBytes - _keystreamPosition;
             int toProcess = Math.Min(available, input.Length);
 
             ref byte inRef = ref MemoryMarshal.GetReference(input);
@@ -117,8 +124,8 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
         if (bulkBytes > 0)
         {
             int blocksProcessed = bulkBytes / ChaChaCore.BlockSizeBytes;
-            _chaChaCore.Transform(_key, _nonce, _counter, input.Slice(processed, bulkBytes), output.Slice(processed, bulkBytes));
-            _counter += (uint)blocksProcessed;
+            _chaChaCore.Transform(_key, _nonce, (uint)_counter, input.Slice(processed, bulkBytes), output.Slice(processed, bulkBytes));
+            _counter += (ulong)blocksProcessed;
             processed += bulkBytes;
         }
 
@@ -126,7 +133,7 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
         remaining = input.Length - processed;
         if (remaining > 0)
         {
-            _chaChaCore.Block(_key, _nonce, _counter, _keystreamBuffer);
+            _chaChaCore.Block(_key, _nonce, (uint)_counter, _keystreamBuffer);
             _counter++;
             _keystreamPosition = 0;
 

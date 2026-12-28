@@ -336,6 +336,52 @@ public class ChaCha20Tests
         Assert.That(ciphertext0, Is.Not.EqualTo(ciphertext1));
     }
 
+    [TestCase(1, 64)]
+    [TestCase(4, 256)]
+    [TestCase(20, 1280)]
+    [TestCase(20, 1217)]
+    public void ChaCha20_DataUpToLastCounterBlock_Succeeds(int blocks, int size)
+    {
+        using ICipherTransform transform = CreateTransformBeforeCounterEnd(blocks);
+
+        Assert.That(transform.TransformBlock(new byte[size], new byte[size]), Is.EqualTo(size));
+        Assert.That(transform.TransformBlock([], []), Is.Zero);
+    }
+
+    [TestCase(1, 65)]
+    [TestCase(1, 128)]
+    [TestCase(4, 257)]
+    [TestCase(20, 1281)]
+    [TestCase(20, 4096)]
+    public void ChaCha20_DataBeyondLastCounterBlock_ThrowsWithoutOutput(int blocks, int size)
+    {
+        using ICipherTransform transform = CreateTransformBeforeCounterEnd(blocks);
+        byte[] output = new byte[size];
+
+        Assert.Throws<System.Security.Cryptography.CryptographicException>(() => transform.TransformBlock(new byte[size], output));
+        Assert.That(output, Is.All.Zero);
+    }
+
+    [Test]
+    public void ChaCha20_LastCounterBlockInParts_ThrowsAfterItsLastByte()
+    {
+        using ICipherTransform transform = CreateTransformBeforeCounterEnd(blocks: 1);
+        byte[] expected = new byte[64];
+        transform.TransformBlock(new byte[64], expected);
+        transform.Reset();
+
+        byte[] actual = new byte[64];
+        transform.TransformBlock(new byte[10], actual);
+
+        byte[] output = new byte[55];
+        Assert.Throws<System.Security.Cryptography.CryptographicException>(() => transform.TransformBlock(new byte[55], output));
+        Assert.That(output, Is.All.Zero);
+
+        transform.TransformBlock(new byte[54], actual.AsSpan(10));
+        Assert.That(actual, Is.EqualTo(expected));
+        Assert.Throws<System.Security.Cryptography.CryptographicException>(() => transform.TransformFinalBlock(new byte[1], output));
+    }
+
     // ========================================================================
     // Transform Reuse Tests
     // ========================================================================
@@ -424,6 +470,18 @@ public class ChaCha20Tests
     // ========================================================================
     // Helper Methods
     // ========================================================================
+
+    private ICipherTransform CreateTransformBeforeCounterEnd(int blocks)
+    {
+        if (_implementation.Source != Source.Managed && _implementation.Source != Source.Simd)
+            Assert.Ignore("The other implementations do not support a high initial counter.");
+
+        using var chacha = (SymmetricCipher)_implementation.Create();
+        chacha.Key = new byte[32];
+        chacha.IV = new byte[12];
+        chacha.InitialCounter = uint.MaxValue - (uint)(blocks - 1);
+        return chacha.CreateEncryptor();
+    }
 
     private static byte[] FromHex(string hex)
     {
