@@ -370,6 +370,37 @@ public class KalynaTests
         Assert.That(managed, Is.EqualTo(bcOutput), "Kalyna-512 output mismatch with BouncyCastle");
     }
 
+    [Test]
+    public void Kalyna512AcceptsEveryLegalKeySize([Values(256, 512)] int keySize)
+    {
+        byte[] plaintext = FromHex("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f");
+
+        using var kalyna = Kalyna512.Create();
+        kalyna.Mode = CipherMode.ECB;
+        kalyna.Padding = PaddingMode.None;
+        kalyna.IV = new byte[32];
+        kalyna.KeySize = keySize;
+        kalyna.GenerateKey();
+        byte[] key = kalyna.Key;
+        Assert.That(key, Has.Length.EqualTo(keySize / 8));
+
+        using var imported = Kalyna512.Create();
+        imported.Mode = CipherMode.ECB;
+        imported.Padding = PaddingMode.None;
+        imported.Key = key;
+        imported.IV = new byte[32];
+        Assert.That(imported.KeySize, Is.EqualTo(keySize));
+
+        var engine = new Org.BouncyCastle.Crypto.Engines.Dstu7624Engine(256);
+        engine.Init(true, new Org.BouncyCastle.Crypto.Parameters.KeyParameter(key));
+        byte[] expected = new byte[32];
+        engine.ProcessBlock(plaintext, 0, expected, 0);
+
+        Assert.That(kalyna.Encrypt(plaintext), Is.EqualTo(expected));
+        Assert.That(imported.Encrypt(plaintext), Is.EqualTo(expected));
+        Assert.That(imported.Decrypt(expected), Is.EqualTo(plaintext));
+    }
+
     /// <summary>
     /// Cross-validates Kalyna-128/256 ECB decryption with BouncyCastle Dstu7624Engine.
     /// </summary>

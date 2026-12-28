@@ -321,7 +321,6 @@ This folder describes the test vectors for the algorithms in this package, and w
 
 > **Modes:** every block cipher here supports ECB (testing only), CBC and CTR, plus OFB, CFB and CTS
 > (CBC-CS3) for interoperability. Kalyna's 512-bit block variant and XTS are not implemented.
-> `Kalyna512` takes a 256-bit key only through `CreateEncryptor(key, iv)` and `CreateDecryptor(key, iv)`.
 
 ### Regional AEAD Modes
 

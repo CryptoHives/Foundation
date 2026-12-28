@@ -11,8 +11,7 @@ using OS = System.Security.Cryptography;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Kalyna-512 uses a 256-bit block with a 512-bit key (18 rounds).
-/// This is the widest Kalyna configuration supported by the standard.
+/// Kalyna-512 uses a 256-bit block with a 512-bit key (18 rounds), or with a 256-bit key (14 rounds).
 /// </para>
 /// </remarks>
 public sealed class Kalyna512 : SymmetricCipher
@@ -23,10 +22,10 @@ public sealed class Kalyna512 : SymmetricCipher
     /// <summary>Block size in bytes.</summary>
     public const int BlockSizeBytes = 32;
 
-    /// <summary>Key size in bits.</summary>
+    /// <summary>Default key size in bits.</summary>
     public const int KeySizeBits = 512;
 
-    /// <summary>Key size in bytes.</summary>
+    /// <summary>Default key size in bytes.</summary>
     public const int KeySizeBytes = 64;
 
     /// <summary>
@@ -45,21 +44,6 @@ public sealed class Kalyna512 : SymmetricCipher
 
     /// <inheritdoc/>
     public override int IVSize => BlockSizeBytes;
-
-    /// <inheritdoc/>
-    public override byte[] Key
-    {
-        get => base.Key;
-        set
-        {
-            if (value is null) throw new ArgumentNullException(nameof(value));
-            if (value.Length != KeySizeBytes)
-                throw new OS.CryptographicException($"Invalid key size: {value.Length * 8} bits. Expected: {KeySizeBits} bits.");
-
-            KeySizeValue = KeySizeBits;
-            KeyValue = (byte[])value.Clone();
-        }
-    }
 
     /// <summary>Creates a new instance of the <see cref="Kalyna512"/> cipher.</summary>
     public static new Kalyna512 Create() => new();
