@@ -64,7 +64,7 @@ jobs:
           SYFT_SOURCE_NAME: CryptoHives.Foundation
           SYFT_SOURCE_VERSION: ${{ env.PACKAGE_VERSION }}
         with:
-          path: .
+          path: src
           artifact-name: sbom-cryptohives-foundation.spdx.json
           output-file: sbom.spdx.json
           format: spdx-json
