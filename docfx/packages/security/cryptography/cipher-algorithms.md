@@ -825,8 +825,8 @@ public sealed class Kalyna512 : SymmetricCipher
 - Standard: DSTU 7624:2014
 
 **Kalyna-512 note:**
-- Uses a 256-bit block with a 512-bit key
-- Matches the widest Kalyna configuration in the standard
+- Uses a 256-bit block with a 512-bit key, or with a 256-bit key
+- The default key size is 512 bits
 
 **Security:**
 - Ukrainian national standard

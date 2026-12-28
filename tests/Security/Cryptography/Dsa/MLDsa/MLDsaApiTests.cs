@@ -87,6 +87,24 @@ public class MLDsaApiTests
             "A private key whose embedded public key hash does not match must be rejected.");
     }
 
+    // The offsets are those of the first coefficient of s1 and the last one of s2.
+    [TestCase("ML-DSA-44", 128, 0x07)]
+    [TestCase("ML-DSA-44", 895, 0xE0)]
+    [TestCase("ML-DSA-65", 128, 0x0F)]
+    [TestCase("ML-DSA-65", 1535, 0xF0)]
+    [TestCase("ML-DSA-87", 128, 0x07)]
+    [TestCase("ML-DSA-87", 1567, 0xE0)]
+    public void ImportMLDsaPrivateKey_CoefficientOutOfRange_Throws(string name, int offset, int bits)
+    {
+        MLDsaAlgorithm algorithm = Array.Find(Algorithms, a => a.Name == name)!;
+        using var original = MLDsa.GenerateKey(algorithm);
+        byte[] sk = original.ExportMLDsaPrivateKey();
+        sk[offset] |= (byte)bits;
+
+        Assert.That(() => MLDsa.ImportMLDsaPrivateKey(algorithm, sk),
+            Throws.InstanceOf<OS.CryptographicException>().With.Message.Contains("out of range"));
+    }
+
     [Test]
     [TestCaseSource(nameof(Algorithms))]
     public void ImportMLDsaPublicKey_CanVerifyOnly(MLDsaAlgorithm algorithm)
