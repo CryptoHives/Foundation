@@ -403,4 +403,6 @@ If you discover a vulnerability, please don't open a public issue — report it 
 
 MIT OR Apache-2.0 — © 2026 The Keepers of the CryptoHives
 
+The package includes code from other open-source projects, which keeps its own license. It is listed in [THIRD-PARTY-NOTICES.txt](https://github.com/CryptoHives/Foundation/blob/main/THIRD-PARTY-NOTICES.txt), which is also part of the package.
+
 See [Choosing a license](https://github.com/CryptoHives/Foundation#-choosing-a-license) for how to record which one you use.
