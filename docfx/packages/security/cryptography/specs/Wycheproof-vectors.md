@@ -35,4 +35,3 @@ For ML-DSA the cases with an external μ are skipped, because the library does n
 |------|--------|
 | AES key wrap: a key of 8 bytes | Rejected; RFC 3394 needs at least 16 bytes |
 | CBC with PKCS#7 padding: an empty ciphertext | Accepted as an empty plaintext, like the transforms of .NET |
-| ChaCha20: more data than the 32-bit counter allows | Accepted; the counter continues at zero |

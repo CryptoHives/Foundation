@@ -496,6 +496,7 @@ public sealed class ChaCha20 : SymmetricCipher
 - Nonce Size: 12 bytes (96 bits) — IETF variant (RFC 8439)
 - Block Size: 1 byte (stream cipher, processes any length)
 - Counter: 32-bit initial block counter (configurable via `InitialCounter`)
+- Data limit: 256 GiB for one key and nonce, less with a higher `InitialCounter`; more data throws a `CryptographicException`
 - Performance: SSSE3/AVX2 hardware accelerated
 
 **Security:**
