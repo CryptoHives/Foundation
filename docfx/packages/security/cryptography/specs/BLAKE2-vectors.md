@@ -7,7 +7,7 @@ BLAKE2 Official Specification and Reference Implementation
 - [github.com/BLAKE2/BLAKE2](https://github.com/BLAKE2/BLAKE2)
 - RFC 7693: The BLAKE2 Cryptographic Hash and Message Authentication Code (MAC)
 
-The tests also run all BLAKE2b and BLAKE2s cases of `testvectors/blake2-kat.json` from that repository, with and without a key. The file is downloaded on first use.
+The tests also run all BLAKE2b and BLAKE2s cases of `testvectors/blake2-kat.json` from that repository, with and without a key. The file is downloaded on first use, from the release `blake-archive-1` of this repository.
 
 ---
 
