@@ -8,6 +8,7 @@ Newest first.
 
 | Version | Tag | Date | Headline |
 |---|---|---|---|
+| [0.7.129](0.7.129.md) | `0.7.129.20413` | 2026-12-28 | Managed RSA, ECDSA, ECDH, Ed25519/Ed448 and X25519/X448, `ChaCha20` counter fix |
 | [0.7.93](0.7.93.md) | `0.7.93.45251` | 2026-12-17 | Threading.Analyzers loads on the .NET 10 SDK again, December servicing packages |
 | [0.7.79](0.7.79.md) | `0.7.79.59799` | 2026-11-21 | .NET 11 with runtime-async, BCL key wrap API for `AesKeyWrapPad`, fixed-key AES `Create(key)` |
 | [0.7.75](0.7.75.md) | `0.7.75.50202` | 2026-11-14 | BLAKE3 partial batches and AVX2-only performance, CHT severity settings honored |
@@ -78,3 +79,7 @@ CI never executes. The project becomes dual-licensed under MIT OR Apache-2.0.
 0.7.79 brings every package to .NET 11, compiled with runtime-async. The AES key wrap gets the
 API of the in-box `Aes` type, and AES gains instances whose key is fixed at creation and cannot be
 read back.
+
+0.7.129 adds the classical public-key algorithms: RSA, ECDSA and ECDH as drop-in types, and Ed25519,
+Ed448, X25519 and X448 on every target framework. The tests move to the published vector sets of
+NIST and Project Wycheproof, which find bugs that the examples of the standards do not reach.
