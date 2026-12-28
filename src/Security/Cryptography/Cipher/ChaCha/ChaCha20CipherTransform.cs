@@ -19,13 +19,13 @@ using OS = System.Security.Cryptography;
 /// </remarks>
 internal sealed class ChaCha20CipherTransform : ICipherTransform
 {
-    private const ulong CounterLimit = 1UL << 32;
+    private const int KeystreamExhausted = -1;
 
     private readonly byte[] _key;
     private readonly byte[] _nonce;
     private readonly byte[] _keystreamBuffer;
 
-    private ulong _counter;
+    private uint _counter;
     private readonly uint _initialCounter;
     private ChaChaCore _chaChaCore;
     private int _keystreamPosition;
@@ -92,11 +92,29 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
             throw new ObjectDisposedException(nameof(ChaCha20CipherTransform));
         if (output.Length < input.Length)
             throw new ArgumentException("Output buffer too small.", nameof(output));
+        if (input.IsEmpty)
+            return 0;
+        if (_keystreamPosition == KeystreamExhausted)
+            throw new OS.CryptographicException("The data exceeds the limit of the 32-bit block counter for one key and nonce.");
 
         int available = ChaChaCore.BlockSizeBytes - _keystreamPosition;
-        ulong keystreamLimit = (ulong)available + (CounterLimit - _counter) * ChaChaCore.BlockSizeBytes;
-        if ((ulong)input.Length > keystreamLimit)
-            throw new OS.CryptographicException("The data exceeds the limit of the 32-bit block counter for one key and nonce.");
+        if (input.Length > available)
+        {
+            int length = input.Length - available;
+            uint blocks = (uint)length / ChaChaCore.BlockSizeBytes;
+            if ((length & (ChaChaCore.BlockSizeBytes - 1)) != 0)
+            {
+                blocks++;
+            }
+
+            // With keystream left from a generated block, a zero counter has wrapped around.
+            bool wrapped = _counter == 0 && available > 0;
+            if (wrapped || _counter + (blocks - 1) < _counter)
+            {
+                _keystreamPosition = KeystreamExhausted;
+                throw new OS.CryptographicException("The data exceeds the limit of the 32-bit block counter for one key and nonce.");
+            }
+        }
 
         int processed = 0;
 
@@ -104,7 +122,6 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
         if (available > 0)
         {
             int toProcess = Math.Min(available, input.Length);
-
             ref byte inRef = ref MemoryMarshal.GetReference(input);
             ref byte outRef = ref MemoryMarshal.GetReference(output);
             ref byte ksRef = ref _keystreamBuffer[_keystreamPosition];
@@ -124,8 +141,8 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
         if (bulkBytes > 0)
         {
             int blocksProcessed = bulkBytes / ChaChaCore.BlockSizeBytes;
-            _chaChaCore.Transform(_key, _nonce, (uint)_counter, input.Slice(processed, bulkBytes), output.Slice(processed, bulkBytes));
-            _counter += (ulong)blocksProcessed;
+            _chaChaCore.Transform(_key, _nonce, _counter, input.Slice(processed, bulkBytes), output.Slice(processed, bulkBytes));
+            _counter += (uint)blocksProcessed;
             processed += bulkBytes;
         }
 
@@ -133,7 +150,7 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
         remaining = input.Length - processed;
         if (remaining > 0)
         {
-            _chaChaCore.Block(_key, _nonce, (uint)_counter, _keystreamBuffer);
+            _chaChaCore.Block(_key, _nonce, _counter, _keystreamBuffer);
             _counter++;
             _keystreamPosition = 0;
 
@@ -147,6 +164,11 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
 
             _keystreamPosition = remaining;
             processed += remaining;
+        }
+
+        if (_counter == 0 && _keystreamPosition == ChaChaCore.BlockSizeBytes)
+        {
+            _keystreamPosition = KeystreamExhausted;
         }
 
         return processed;

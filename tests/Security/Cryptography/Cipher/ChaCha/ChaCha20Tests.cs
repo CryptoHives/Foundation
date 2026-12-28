@@ -346,6 +346,7 @@ public class ChaCha20Tests
 
         Assert.That(transform.TransformBlock(new byte[size], new byte[size]), Is.EqualTo(size));
         Assert.That(transform.TransformBlock([], []), Is.Zero);
+        Assert.Throws<System.Security.Cryptography.CryptographicException>(() => transform.TransformBlock(new byte[64], new byte[64]));
     }
 
     [TestCase(1, 65)]
@@ -372,14 +373,27 @@ public class ChaCha20Tests
 
         byte[] actual = new byte[64];
         transform.TransformBlock(new byte[10], actual);
-
-        byte[] output = new byte[55];
-        Assert.Throws<System.Security.Cryptography.CryptographicException>(() => transform.TransformBlock(new byte[55], output));
-        Assert.That(output, Is.All.Zero);
-
         transform.TransformBlock(new byte[54], actual.AsSpan(10));
         Assert.That(actual, Is.EqualTo(expected));
+
+        byte[] output = new byte[1];
         Assert.Throws<System.Security.Cryptography.CryptographicException>(() => transform.TransformFinalBlock(new byte[1], output));
+        Assert.That(output, Is.All.Zero);
+    }
+
+    [Test]
+    public void ChaCha20_RejectedData_ThrowsUntilReset()
+    {
+        using ICipherTransform transform = CreateTransformBeforeCounterEnd(blocks: 1);
+        byte[] output = new byte[55];
+        transform.TransformBlock(new byte[10], new byte[10]);
+
+        Assert.Throws<System.Security.Cryptography.CryptographicException>(() => transform.TransformBlock(new byte[55], output));
+        Assert.Throws<System.Security.Cryptography.CryptographicException>(() => transform.TransformBlock(new byte[1], output));
+        Assert.That(output, Is.All.Zero);
+
+        transform.Reset();
+        Assert.That(transform.TransformBlock(new byte[55], output), Is.EqualTo(55));
     }
 
     // ========================================================================
