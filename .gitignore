@@ -276,10 +276,8 @@ ClientBin/
 *.publishsettings
 orleans.codegen.cs
 
-# Including strong name files can present a security risk
-# (https://github.com/github/gitignore/pull/2483#issue-259490424)
-# The signing key is supplied out of band - as a secure file in Azure Pipelines and as the
-# STRONG_NAME_KEY secret in GitHub Actions - and must never be committed.
+# The strong name key is public, see nuget/CryptoHives.Foundation.Key.zip. It is ignored here because
+# a build signs the assemblies as soon as the unpacked file is in the repository root.
 *.snk
 
 # Since there are multiple workflows, uncomment next line to ignore bower_components

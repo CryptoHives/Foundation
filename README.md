@@ -333,6 +333,8 @@ Security comes first here. If you find a vulnerability, please don't open a publ
 
 Packages aren't code-signed yet. The Keepers plan to add signing once there's enough demand (and funding) to justify it.
 
+The assemblies do have a **strong name**, with the public key token `2a57b03f5f294841`. The key pair is public on purpose, in [nuget/CryptoHives.Foundation.Key.zip](nuget/CryptoHives.Foundation.Key.zip), so that anyone can build assemblies with the same identity. A strong name only identifies an assembly for .NET. It doesn't prove who built it, so don't use it to decide whether to trust a file.
+
 ---
 
 ## 📝 No-Nonsense License Matters

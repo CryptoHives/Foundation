@@ -23,7 +23,7 @@ Target frameworks are centrally controlled by `targets.props` and vary by IDE/OS
 - `AllowUnsafeBlocks=false` globally — only `Cryptography.csproj` overrides this to `true`
 - `CheckForOverflowUnderflow=true` globally — `Cryptography.csproj` disables this (intentional bit-manipulation in crypto operations)
 - `IsAotCompatible=true` for .NET 8+ targets
-- Strong-name signing is active when `CryptoHives.Foundation.Key.snk` exists in the repo root (not checked in by default; SIGNASSEMBLY compile constant is set when signing)
+- Strong-name signing is active when `CryptoHives.Foundation.Key.snk` exists in the repo root (SIGNASSEMBLY compile constant is set when signing). The key pair is public, in `nuget/CryptoHives.Foundation.Key.zip`: it is only an identity, not a secret. The unpacked file stays ignored by git, because its presence switches signing on
 - Experimental algorithms are compiled in (`#if EXPERIMENTAL`) unless `/p:EnableExperimentalAlgorithms=false` is passed at build time
 
 ## Code Style
