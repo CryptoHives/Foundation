@@ -7,7 +7,6 @@ using NUnit.Framework;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -201,12 +200,7 @@ internal static class WycheproofFile
     /// <exception cref="InvalidDataException">The archive has no such file.</exception>
     public static async Task<List<(JsonElement Group, JsonElement Test)>> Read(string name)
     {
-        byte[] archive = await _archive.Get().ConfigureAwait(false);
-        using var zip = new ZipArchive(new MemoryStream(archive, writable: false), ZipArchiveMode.Read);
-        ZipArchiveEntry entry = zip.GetEntry($"testvectors_v1/{name}_test.json")
-            ?? throw new InvalidDataException($"The archive has no file {name}_test.json.");
-
-        using Stream content = entry.Open();
+        byte[] content = await _archive.GetZipEntry($"testvectors_v1/{name}_test.json").ConfigureAwait(false);
         return [.. JsonDocument.Parse(content).RootElement.GetProperty("testGroups").EnumerateArray()
             .SelectMany(group => group.GetProperty("tests").EnumerateArray().Select(test => (group, test)))];
     }

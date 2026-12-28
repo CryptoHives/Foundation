@@ -15,7 +15,13 @@ using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 [Parallelizable(ParallelScope.All)]
 public class ECDsaCoreTests
 {
-    /// <summary>RFC 6979 Appendix A.2.5 to A.2.7.</summary>
+    /// <summary>
+    /// RFC 6979 Appendix A.2.5 to A.2.7, and the vector of C2SP/CCTV where the first nonce is not below the order.
+    /// </summary>
+    [TestCase("nistP256", "SHA256", "wv[vnX",
+        "C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721",
+        "EFD9073B652E76DA1B5A019C0E4A2E3FA529B035A6ABB91EF67F0ED7A1F21234",
+        "3DB4706C9D9F4A4FE13BB5E08EF0FAB53A57DBAB2061C83A35FA411C68D2BA33")]
     [TestCase("nistP256", "SHA256", "sample",
         "C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721",
         "EFD48B2AACB6A8FD1140DD9CD45E81D69D2C877B56AAF991C34D0EA84EAF3716",

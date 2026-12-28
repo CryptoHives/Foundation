@@ -15,17 +15,9 @@ using System.Threading.Tasks;
 /// </summary>
 internal static class BlakeVectorFile
 {
-    private const string Blake2Sha256 = "5031ac14800798ae15cee79c04d65e326a575f2c968c7e2846a79bd07a1c0e61";
-    private const string Blake3Sha256 = "dcb91ea8accc77e6d6e632af7cdc1a99a9f3ae78cf648da595c7d064db32f624";
-
-    // GitHub refuses some downloads when many jobs run, so each file has a second source.
-    private static readonly TestDownload _blake2 = new(
-        ("https://raw.githubusercontent.com/BLAKE2/BLAKE2/ed1974ea83433eba7b2d95c5dcd9ac33cb847913/testvectors/blake2-kat.json", Blake2Sha256),
-        ("https://cdn.jsdelivr.net/gh/BLAKE2/BLAKE2@ed1974ea83433eba7b2d95c5dcd9ac33cb847913/testvectors/blake2-kat.json", Blake2Sha256));
-
-    private static readonly TestDownload _blake3 = new(
-        ("https://raw.githubusercontent.com/BLAKE3-team/BLAKE3/1.8.9/test_vectors/test_vectors.json", Blake3Sha256),
-        ("https://cdn.jsdelivr.net/gh/BLAKE3-team/BLAKE3@1.8.9/test_vectors/test_vectors.json", Blake3Sha256));
+    private static readonly TestDownload _archive = new((
+        "https://github.com/CryptoHives/Foundation/releases/download/blake-archive-1/blake-testvectors.zip",
+        "9969f229f75800dcfa9da21a7ed0eeb34c25616a6a04bca7a1a29b024a386e43"));
 
     /// <summary>
     /// Reads the cases of one BLAKE2 variant.
@@ -35,7 +27,7 @@ internal static class BlakeVectorFile
     /// <returns>The key, the message and the hash of each case.</returns>
     public static async Task<List<(byte[] Key, byte[] Message, byte[] Hash)>> Blake2(string name, bool isKeyed)
     {
-        using JsonDocument document = JsonDocument.Parse(await _blake2.Get().ConfigureAwait(false));
+        using JsonDocument document = JsonDocument.Parse(await _archive.GetZipEntry("BLAKE2/testvectors/blake2-kat.json").ConfigureAwait(false));
         var cases = new List<(byte[] Key, byte[] Message, byte[] Hash)>();
         foreach (JsonElement element in document.RootElement.EnumerateArray())
         {
@@ -55,7 +47,7 @@ internal static class BlakeVectorFile
     /// <returns>The key and the context string of the file, and the input length and the extended output of each case.</returns>
     public static async Task<(byte[] Key, string Context, List<(int Length, byte[] Output)> Cases)> Blake3(string mode)
     {
-        using JsonDocument document = JsonDocument.Parse(await _blake3.Get().ConfigureAwait(false));
+        using JsonDocument document = JsonDocument.Parse(await _archive.GetZipEntry("BLAKE3/test_vectors/test_vectors.json").ConfigureAwait(false));
         JsonElement root = document.RootElement;
         return (
             Encoding.ASCII.GetBytes(root.GetProperty("key").GetString()!),
