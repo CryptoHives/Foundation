@@ -10,7 +10,7 @@ NIST ACVP (Automated Cryptographic Validation Protocol) validation vector sets f
 
 The tests read NIST's `internalProjection.json` files of ACVP-Server release **v1.1.0.44**, which
 hold both the prompts and the expected results. `AcvpFile` downloads a file when a test first needs
-it, from the GitHub release `acvp-archive-1` of this repository (a gzipped copy) or else from NIST,
+it, from the GitHub release `acvp-archive-2` of this repository (a gzipped copy) or else from NIST,
 checks its pinned SHA-256 and keeps it in the local application data of the user. Offline the tests
 are skipped; on a build server they fail. A new ACVP release changes nothing until the pins are
 moved to it.

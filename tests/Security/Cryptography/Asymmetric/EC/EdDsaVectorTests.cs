@@ -9,17 +9,22 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Ed25519 = CryptoHives.Foundation.Security.Cryptography.Asymmetric.Ed25519;
 
 /// <summary>
-/// Ed25519 and Ed448 with the vectors of RFC 8032 section 7 and of the NIST ACVP server.
+/// Ed25519 and Ed448 with the vectors of RFC 8032 section 7, of the NIST ACVP server and of C2SP/CCTV.
 /// </summary>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
 public class EdDsaVectorTests
 {
+    private static readonly TestDownload _cctv = new((
+        "https://github.com/CryptoHives/Foundation/releases/download/cctv-archive-1/cctv-testvectors.zip",
+        "91db8e8964b5b83c3b8533a02db151560c25bf9866637cad808845a47e274af7"));
+
     [TestCase(
         "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
         "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
@@ -184,6 +189,26 @@ public class EdDsaVectorTests
         }
     }
 
+    // RFC 8032 leaves these results open. Without the cofactor in the equation a low-order residue remains and fails.
+    [Test]
+    public async Task Cctv_Ed25519EdgeCases()
+    {
+        string[] rejected = ["low_order_residue", "non_canonical_A", "non_canonical_R"];
+        using JsonDocument document = JsonDocument.Parse(await _cctv.GetZipEntry("ed25519/ed25519vectors.json").ConfigureAwait(false));
+        Assert.That(document.RootElement.GetArrayLength(), Is.Positive);
+
+        foreach (JsonElement test in document.RootElement.EnumerateArray())
+        {
+            JsonElement names = test.GetProperty("flags");
+            string[] flags = names.ValueKind == JsonValueKind.Array ? [.. names.EnumerateArray().Select(flag => flag.GetString()!)] : [];
+            byte[] message = Encoding.UTF8.GetBytes(AcvpFile.Text(test, "msg"));
+
+            Assert.That(
+                Verify("ED-25519", Bytes(test, "key"), message, [], Bytes(test, "sig")),
+                Is.EqualTo(!flags.Intersect(rejected).Any()), $"{test.GetProperty("number")} [{string.Join(", ", flags)}]");
+        }
+    }
+
     // The vectors with pre-hash are for Ed25519ph and Ed448ph, which the library does not have.
     private static Task<List<(JsonElement Group, JsonElement Test)>> Vectors(AcvpFile file, string curveName) => file.Read(
         curveName,
@@ -191,7 +216,7 @@ public class EdDsaVectorTests
             ? Enumerable.Empty<JsonElement>() : AcvpFile.Tests(group),
         (group, test) => (group, test));
 
-    private static byte[] Bytes(JsonElement element, string name) => TestHelpers.FromHexString(AcvpFile.Text(element, name));
+    private static byte[] Bytes(JsonElement element, string name) => AcvpFile.Bytes(element, name);
 
     private static byte[] PublicKey(string curveName, byte[] privateKey)
     {

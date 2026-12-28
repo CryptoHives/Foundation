@@ -6,6 +6,7 @@
 using NUnit.Framework;
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Threading;
@@ -44,6 +45,23 @@ internal sealed class TestDownload(params (string Url, string Sha256)[] sources)
             Assert.Ignore($"{sources[0].Url} could not be downloaded. {e.Message}");
             throw;
         }
+    }
+
+    /// <summary>
+    /// Gets one file of a zip archive, under the same conditions as <see cref="Get"/>.
+    /// </summary>
+    /// <param name="name">The full name of the file in the archive.</param>
+    /// <returns>The content of the file.</returns>
+    /// <exception cref="InvalidDataException">The archive has another hash or no such file.</exception>
+    public async Task<byte[]> GetZipEntry(string name)
+    {
+        byte[] archive = await Get().ConfigureAwait(false);
+        using var zip = new ZipArchive(new MemoryStream(archive, writable: false), ZipArchiveMode.Read);
+        ZipArchiveEntry entry = zip.GetEntry(name) ?? throw new InvalidDataException($"The archive has no file {name}.");
+        using Stream source = entry.Open();
+        using var content = new MemoryStream();
+        source.CopyTo(content);
+        return content.ToArray();
     }
 
     private static async Task<byte[]> LoadAsync((string Url, string Sha256)[] sources)

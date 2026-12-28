@@ -6,7 +6,7 @@ BLAKE3 Official Specification and Reference Implementation
 - [github.com/BLAKE3-team/BLAKE3](https://github.com/BLAKE3-team/BLAKE3)
 - [github.com/BLAKE3-team/BLAKE3-specs](https://github.com/BLAKE3-team/BLAKE3-specs)
 
-The tests run all cases of `test_vectors/test_vectors.json` from the first repository, for the hash, the keyed hash and key derivation. The file is downloaded on first use.
+The tests run all cases of `test_vectors/test_vectors.json` from the first repository, for the hash, the keyed hash and key derivation. The file is downloaded on first use, from the release `blake-archive-1` of this repository.
 
 ---
 
