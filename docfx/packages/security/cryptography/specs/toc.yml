@@ -78,3 +78,5 @@
       href: ML-DSA-vectors.md
     - name: SLH-DSA (FIPS 205)
       href: SLH-DSA-vectors.md
+    - name: Wycheproof
+      href: Wycheproof-vectors.md
