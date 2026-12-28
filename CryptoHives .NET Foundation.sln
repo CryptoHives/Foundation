@@ -20,18 +20,22 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "github ci", "github ci", "{3486943F-256D-4CB8-9554-2628A14A9181}"
 	ProjectSection(SolutionItems) = preProject
+		.github\workflows\acvp-full-vectors.yml = .github\workflows\acvp-full-vectors.yml
 		.github\workflows\api-compat.yml = .github\workflows\api-compat.yml
 		.github\workflows\buildandtest.yml = .github\workflows\buildandtest.yml
 		.github\workflows\codeql-analysis.yml = .github\workflows\codeql-analysis.yml
 		.github\dependabot.yml = .github\dependabot.yml
 		.github\workflows\dependency-review.yml = .github\workflows\dependency-review.yml
-		.github\workflows\devskim.yml = .github\workflows\devskim.yml
 		.github\workflows\docfx.yml = .github\workflows\docfx.yml
 		.github\workflows\format-check.yml = .github\workflows\format-check.yml
 		.github\in-solidarity.yml = .github\in-solidarity.yml
+		.github\workflows\labeler.yml = .github\workflows\labeler.yml
+		.github\workflows\mono-runtimes.yml = .github\workflows\mono-runtimes.yml
+		.github\workflows\release.yml = .github\workflows\release.yml
 		.github\workflows\sbom.yml = .github\workflows\sbom.yml
 		.github\workflows\stale.yml = .github\workflows\stale.yml
 		.github\workflows\test-published-packages.yml = .github\workflows\test-published-packages.yml
+		.github\workflows\welcome.yml = .github\workflows\welcome.yml
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Memory", "src\Memory\Memory.csproj", "{8F353D5E-D8D8-58B2-82A6-933750A0A2D0}"
@@ -92,15 +96,40 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cryptography", "src\Securit
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{A85A76EB-A8E6-4A3A-94A1-4BF987DD9341}"
 	ProjectSection(SolutionItems) = preProject
+		scripts\backfill-github-releases.ps1 = scripts\backfill-github-releases.ps1
+		scripts\backfill-run-packages.py = scripts\backfill-run-packages.py
+		scripts\build-trends-database.ps1 = scripts\build-trends-database.ps1
 		tests\customtest.bat = tests\customtest.bat
+		scripts\fetch-docfx-vendor.ps1 = scripts\fetch-docfx-vendor.ps1
+		scripts\finalize-docfx-site.ps1 = scripts\finalize-docfx-site.ps1
+		scripts\generate-mgm-vectors.py = scripts\generate-mgm-vectors.py
+		scripts\get-published-version.ps1 = scripts\get-published-version.ps1
+		scripts\get-release-packages.ps1 = scripts\get-release-packages.ps1
+		scripts\publish-ghpages.ps1 = scripts\publish-ghpages.ps1
 		scripts\run-benchmarks.cmd = scripts\run-benchmarks.cmd
 		scripts\run-benchmarks.ps1 = scripts\run-benchmarks.ps1
+		scripts\run-benchmarks.sh = scripts\run-benchmarks.sh
 		scripts\run-codecoverage.cmd = scripts\run-codecoverage.cmd
 		scripts\run-codecoverage.ps1 = scripts\run-codecoverage.ps1
 		scripts\run-docfx.cmd = scripts\run-docfx.cmd
 		scripts\run-docfx.ps1 = scripts\run-docfx.ps1
 		scripts\update-benchmark-docs.cmd = scripts\update-benchmark-docs.cmd
 		scripts\update-benchmark-docs.ps1 = scripts\update-benchmark-docs.ps1
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cryptography-benchmark-trends", "cryptography-benchmark-trends", "{84CBFED6-601D-405C-9CA6-5C4025F2ECF4}"
+	ProjectSection(SolutionItems) = preProject
+		scripts\cryptography-benchmark-trends\import_historical_markdown.py = scripts\cryptography-benchmark-trends\import_historical_markdown.py
+		scripts\cryptography-benchmark-trends\import_run_archive.py = scripts\cryptography-benchmark-trends\import_run_archive.py
+		scripts\cryptography-benchmark-trends\schema.sql = scripts\cryptography-benchmark-trends\schema.sql
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "threading-benchmark-trends", "threading-benchmark-trends", "{E7A9A511-F5E0-41D0-9131-BC0A6B135F3C}"
+	ProjectSection(SolutionItems) = preProject
+		scripts\threading-benchmark-trends\import_historical_markdown.py = scripts\threading-benchmark-trends\import_historical_markdown.py
+		scripts\threading-benchmark-trends\import_run_archive.py = scripts\threading-benchmark-trends\import_run_archive.py
+		scripts\threading-benchmark-trends\markdown_parser.py = scripts\threading-benchmark-trends\markdown_parser.py
+		scripts\threading-benchmark-trends\schema.sql = scripts\threading-benchmark-trends\schema.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "docfx", "docfx", "{B1C2D3E4-F5A6-4B7C-8D9E-0F1A2B3C4D5E}"
@@ -141,7 +170,12 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "releases", "releases", "{99
 		releases\0.6.21.md = releases\0.6.21.md
 		releases\0.6.51.md = releases\0.6.51.md
 		releases\0.6.79.md = releases\0.6.79.md
+		releases\0.7.129.md = releases\0.7.129.md
 		releases\0.7.37.md = releases\0.7.37.md
+		releases\0.7.59.md = releases\0.7.59.md
+		releases\0.7.75.md = releases\0.7.75.md
+		releases\0.7.79.md = releases\0.7.79.md
+		releases\0.7.93.md = releases\0.7.93.md
 		releases\README.md = releases\README.md
 	EndProjectSection
 EndProject
@@ -311,6 +345,8 @@ Global
 		{990CD357-A7BE-4500-BB8B-ACEF726D99A5} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
 		{D2655574-43C6-DA67-4F91-ED320AB34096} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{8027E210-9B94-4FC0-8C0E-F585AA7E1E10} = {69C6A38B-5F20-4894-9543-10EFF1AA4203}
+		{84CBFED6-601D-405C-9CA6-5C4025F2ECF4} = {A85A76EB-A8E6-4A3A-94A1-4BF987DD9341}
+		{E7A9A511-F5E0-41D0-9131-BC0A6B135F3C} = {A85A76EB-A8E6-4A3A-94A1-4BF987DD9341}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {F988604C-4BC8-40BB-856F-A1F90C1FF377}
