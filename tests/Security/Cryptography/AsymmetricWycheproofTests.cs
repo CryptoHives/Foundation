@@ -7,10 +7,11 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
+using System.Formats.Asn1;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using CryptographicException = System.Security.Cryptography.CryptographicException;
+using static Cryptography.Tests.WycheproofFile;
 
 /// <summary>
 /// The asymmetric algorithms with the vectors of Project Wycheproof, which are made to find known implementation mistakes.
@@ -22,15 +23,17 @@ using CryptographicException = System.Security.Cryptography.CryptographicExcepti
 [Parallelizable(ParallelScope.All)]
 public class AsymmetricWycheproofTests
 {
-    private static IEnumerable<TestCaseData> EcdsaP1363Files => WycheproofFile.Cases("ecdsa_").Where(IsP1363);
+    private static IEnumerable<TestCaseData> EcdsaP1363Files => Cases("ecdsa_").Where(IsP1363);
 
-    private static IEnumerable<TestCaseData> RsaPkcs1SignatureFiles => WycheproofFile.Cases("rsa_signature_");
+    private static IEnumerable<TestCaseData> RsaPkcs1SignatureFiles => Cases("rsa_signature_");
 
-    private static IEnumerable<TestCaseData> RsaPssFiles => WycheproofFile.Cases("rsa_pss_");
+    private static IEnumerable<TestCaseData> RsaPssFiles => Cases("rsa_pss_");
 
-    private static IEnumerable<TestCaseData> RsaPkcs1EncryptionFiles => WycheproofFile.Cases("rsa_pkcs1_");
+    private static IEnumerable<TestCaseData> RsaSigningFiles => Cases("rsa_pkcs1_").Where(IsSigning);
 
-    private static IEnumerable<TestCaseData> RsaOaepFiles => WycheproofFile.Cases("rsa_oaep_");
+    private static IEnumerable<TestCaseData> RsaPkcs1EncryptionFiles => Cases("rsa_pkcs1_").Where(data => !IsSigning(data));
+
+    private static IEnumerable<TestCaseData> RsaOaepFiles => Cases("rsa_oaep_");
 
     // RFC 7748 section 6 allows to reject a shared secret of zeros.
     [TestCase("x25519")]
@@ -87,6 +90,13 @@ public class AsymmetricWycheproofTests
         return RSAPkcs1.Verify(CryptoHelper.HashData(sha, Bytes(test, "msg")), Bytes(test, "sig"), sha, key);
     }, rejected: ["MissingNull"]);
 
+    [TestCaseSource(nameof(RsaSigningFiles))]
+    public Task RsaPkcs1Signing(string file) => Check(file, (group, test) => {
+        HashAlgorithmName sha = Hash(group, "sha");
+        using RSAKeyParameters key = Pkcs8PrivateKey(Bytes(group, "privateKeyPkcs8"));
+        return IsExpected(RSAPkcs1.Sign(CryptoHelper.HashData(sha, Bytes(test, "msg")), sha, key), test, "sig");
+    }, applies: (group, _) => Text(group, "sha") != "SHA-224");
+
     [TestCaseSource(nameof(RsaPssFiles))]
     public Task RsaPssVerification(string file) => Check(file, (group, test) => {
         HashAlgorithmName sha = Hash(group, "sha");
@@ -108,12 +118,12 @@ public class AsymmetricWycheproofTests
         Assert.That(Text(group, "mgfSha"), Is.EqualTo(Text(group, "sha")));
         using RSAKeyParameters key = PrivateKey(group);
         return IsExpected(RSAOaep.Decrypt(Bytes(test, "ct"), key, Hash(group, "sha")), test, "msg");
-    }, applies: test => Text(test, "label").Length == 0);
+    }, applies: (_, test) => Text(test, "label").Length == 0);
 
 #if NET8_0_OR_GREATER && !LIB_NETSTANDARD
-    private static IEnumerable<TestCaseData> EcdsaDerFiles => WycheproofFile.Cases("ecdsa_").Where(data => !IsP1363(data));
+    private static IEnumerable<TestCaseData> EcdsaDerFiles => Cases("ecdsa_").Where(data => !IsP1363(data));
 
-    private static IEnumerable<TestCaseData> EcdhFiles => WycheproofFile.Cases("ecdh_");
+    private static IEnumerable<TestCaseData> EcdhFiles => Cases("ecdh_");
 
     // The in-box base class converts the DER signature, and accepts an integer without its leading zero.
     [TestCaseSource(nameof(EcdsaDerFiles))]
@@ -148,56 +158,9 @@ public class AsymmetricWycheproofTests
     });
 #endif
 
+    private static bool IsSigning(TestCaseData data) => ((string)data.Arguments[0]!).EndsWith("_sig_gen", StringComparison.Ordinal);
+
     private static bool IsP1363(TestCaseData data) => ((string)data.Arguments[0]!).EndsWith("_p1363", StringComparison.Ordinal);
-
-    private static async Task Check(
-        string file,
-        Func<JsonElement, JsonElement, bool> isAccepted,
-        string[]? rejected = null,
-        string[]? accepted = null,
-        string[]? undecided = null,
-        Func<JsonElement, bool>? applies = null)
-    {
-        int count = 0;
-        foreach ((JsonElement group, JsonElement test) in await WycheproofFile.Read(file).ConfigureAwait(false))
-        {
-            if (applies?.Invoke(test) == false) continue;
-
-            string[] flags = [.. test.GetProperty("flags").EnumerateArray().Select(flag => flag.GetString()!)];
-            bool expected = Text(test, "result") switch {
-                "valid" => true,
-                "acceptable" => !HasAny(rejected),
-                _ => HasAny(accepted)
-            };
-
-            bool actual;
-            try
-            {
-                actual = isAccepted(group, test);
-            }
-            catch (Exception e) when (e is CryptographicException or ArgumentException)
-            {
-                actual = false;
-            }
-
-            count++;
-            if (HasAny(undecided)) continue;
-
-            Assert.That(actual, Is.EqualTo(expected),
-                $"{file} {test.GetProperty("tcId")}: {Text(test, "comment")} [{string.Join(", ", flags)}]");
-
-            bool HasAny(string[]? names) => names is not null && flags.Intersect(names).Any();
-        }
-
-        Assert.That(count, Is.Positive);
-    }
-
-    // A wrong result must not pass as the expected rejection of an invalid case.
-    private static bool IsExpected(byte[] actual, JsonElement test, string name)
-    {
-        Assert.That(actual, Is.EqualTo(Bytes(test, name)), $"{test.GetProperty("tcId")}: {Text(test, "comment")}");
-        return true;
-    }
 
     private static RSAKeyParameters PublicKey(JsonElement group)
     {
@@ -214,15 +177,24 @@ public class AsymmetricWycheproofTests
             Integer(key, "exponent1"), Integer(key, "exponent2"), Integer(key, "coefficient"));
     }
 
+    // The importer of .NET does not read keys whose primes differ in size, which some groups have.
+    private static RSAKeyParameters Pkcs8PrivateKey(byte[] encoded)
+    {
+        AsnReader info = new AsnReader(encoded, AsnEncodingRules.DER).ReadSequence();
+        info.ReadInteger();
+        info.ReadSequence();
+        AsnReader key = new AsnReader(info.ReadOctetString(), AsnEncodingRules.DER).ReadSequence();
+        key.ReadInteger();
+        return new RSAKeyParameters(Next(), Next(), Next(), Next(), Next(), Next(), Next(), Next());
+
+        byte[] Next() => [.. key.ReadIntegerBytes().ToArray().SkipWhile(value => value == 0)];
+    }
+
     private static HashAlgorithmName Hash(JsonElement element, string name)
     {
         string sha = Text(element, name);
         return new HashAlgorithmName(sha.StartsWith("SHA3-", StringComparison.Ordinal) ? sha : sha.Replace("-", string.Empty));
     }
-
-    private static string Text(JsonElement element, string name) => element.GetProperty(name).GetString()!;
-
-    private static byte[] Bytes(JsonElement element, string name) => TestHelpers.FromHexString(Text(element, name));
 
     // The files write integers with a sign byte.
     private static byte[] Integer(JsonElement element, string name) => [.. Bytes(element, name).SkipWhile(value => value == 0)];

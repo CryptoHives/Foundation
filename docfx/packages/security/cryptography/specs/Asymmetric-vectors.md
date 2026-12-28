@@ -63,9 +63,11 @@ The vectors of RFC 7748 sections 5.2 and 6, with the iterated test for one and 1
 
 ### Wycheproof
 
+The files of the other algorithms are described in [Wycheproof Test Vectors](Wycheproof-vectors.md).
+
 | Algorithm | Files |
 |-----------|-------|
-| RSA | PKCS#1 v1.5 and PSS verification, PKCS#1 v1.5 and OAEP decryption, 2048 to 8192 bits |
+| RSA | PKCS#1 v1.5 signing, 1024 to 4096 bits, also with primes of unequal size; PKCS#1 v1.5 and PSS verification, PKCS#1 v1.5 and OAEP decryption, 2048 to 8192 bits |
 | ECDSA | Verification on all seven curves with SHA-2 and SHA-3, signatures in DER and in the fixed-length format |
 | ECDH | All seven curves, with encoded public keys |
 | Ed25519, Ed448 | Verification |
