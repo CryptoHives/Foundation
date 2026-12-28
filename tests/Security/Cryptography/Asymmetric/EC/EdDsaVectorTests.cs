@@ -21,9 +21,9 @@ using Ed25519 = CryptoHives.Foundation.Security.Cryptography.Asymmetric.Ed25519;
 [Parallelizable(ParallelScope.All)]
 public class EdDsaVectorTests
 {
-    private static readonly TestDownload _edgeCases = new((
-        "https://raw.githubusercontent.com/C2SP/CCTV/b88c4b206254ac543df240097e0f1fcc6a664821/ed25519/ed25519vectors.json",
-        "b38e84caf3e7e89170ff520292dbeae421b0a794c27408ce5ce973018fe3d7f9"));
+    private static readonly TestDownload _cctv = new((
+        "https://github.com/CryptoHives/Foundation/releases/download/cctv-archive-1/cctv-testvectors.zip",
+        "91db8e8964b5b83c3b8533a02db151560c25bf9866637cad808845a47e274af7"));
 
     [TestCase(
         "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
@@ -194,7 +194,7 @@ public class EdDsaVectorTests
     public async Task Cctv_Ed25519EdgeCases()
     {
         string[] rejected = ["low_order_residue", "non_canonical_A", "non_canonical_R"];
-        using JsonDocument document = JsonDocument.Parse(await _edgeCases.Get().ConfigureAwait(false));
+        using JsonDocument document = JsonDocument.Parse(await _cctv.GetZipEntry("ed25519/ed25519vectors.json").ConfigureAwait(false));
         Assert.That(document.RootElement.GetArrayLength(), Is.Positive);
 
         foreach (JsonElement test in document.RootElement.EnumerateArray())

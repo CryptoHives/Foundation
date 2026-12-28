@@ -4,7 +4,7 @@
 
 The [ACVP server](https://github.com/usnistgov/ACVP-Server) of NIST is used to validate cryptographic modules. Its repository has an example file with the results for each algorithm.
 
-The files are not part of the repository. The tests download a file of release v1.1.0.44 on first use, check its pinned SHA-256 and keep it in the local application data of the user. Offline the tests are skipped; on a build server they fail.
+The files are not part of the repository. The tests download a file of release v1.1.0.44 on first use, from the GitHub release `acvp-archive-2` of this repository (a gzipped copy) or else from NIST, check its pinned SHA-256 and keep it in the local application data of the user. Offline the tests are skipped; on a build server they fail.
 
 The library works on bytes. Cases whose lengths are not whole bytes are skipped, which leaves few cases of Ascon, cSHAKE and ParallelHash.
 
