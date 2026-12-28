@@ -19,6 +19,8 @@ using OS = System.Security.Cryptography;
 /// </remarks>
 internal sealed class ChaCha20CipherTransform : ICipherTransform
 {
+    private const int KeystreamExhausted = -1;
+
     private readonly byte[] _key;
     private readonly byte[] _nonce;
     private readonly byte[] _keystreamBuffer;
@@ -83,21 +85,43 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
 
     /// <inheritdoc/>
     /// <exception cref="ObjectDisposedException">Thrown when the instance has been disposed.</exception>
+    /// <exception cref="OS.CryptographicException">The data needs more blocks than the 32-bit block counter allows.</exception>
     public int TransformBlock(ReadOnlySpan<byte> input, Span<byte> output)
     {
         if (_disposed)
             throw new ObjectDisposedException(nameof(ChaCha20CipherTransform));
         if (output.Length < input.Length)
             throw new ArgumentException("Output buffer too small.", nameof(output));
+        if (input.IsEmpty)
+            return 0;
+        if (_keystreamPosition == KeystreamExhausted)
+            throw new OS.CryptographicException("The data exceeds the limit of the 32-bit block counter for one key and nonce.");
+
+        int available = ChaChaCore.BlockSizeBytes - _keystreamPosition;
+        if (input.Length > available)
+        {
+            int length = input.Length - available;
+            uint blocks = (uint)length / ChaChaCore.BlockSizeBytes;
+            if ((length & (ChaChaCore.BlockSizeBytes - 1)) != 0)
+            {
+                blocks++;
+            }
+
+            // With keystream left from a generated block, a zero counter has wrapped around.
+            bool wrapped = _counter == 0 && available > 0;
+            if (wrapped || _counter + (blocks - 1) < _counter)
+            {
+                _keystreamPosition = KeystreamExhausted;
+                throw new OS.CryptographicException("The data exceeds the limit of the 32-bit block counter for one key and nonce.");
+            }
+        }
 
         int processed = 0;
 
         // Drain any leftover keystream from a previous partial block
-        if (_keystreamPosition < ChaChaCore.BlockSizeBytes)
+        if (available > 0)
         {
-            int available = ChaChaCore.BlockSizeBytes - _keystreamPosition;
             int toProcess = Math.Min(available, input.Length);
-
             ref byte inRef = ref MemoryMarshal.GetReference(input);
             ref byte outRef = ref MemoryMarshal.GetReference(output);
             ref byte ksRef = ref _keystreamBuffer[_keystreamPosition];
@@ -140,6 +164,11 @@ internal sealed class ChaCha20CipherTransform : ICipherTransform
 
             _keystreamPosition = remaining;
             processed += remaining;
+        }
+
+        if (_counter == 0 && _keystreamPosition == ChaChaCore.BlockSizeBytes)
+        {
+            _keystreamPosition = KeystreamExhausted;
         }
 
         return processed;

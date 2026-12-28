@@ -95,7 +95,7 @@ public class SymmetricWycheproofTests
         return IsExpected(plaintext, test, "msg") && IsExpected(cipher.Encrypt(plaintext), test, "ct");
     }, accepted: ["NoPadding"]);
 
-    // The library has no XChaCha20 without Poly1305, and continues with counter zero after the last block.
+    // The library has no XChaCha20 without Poly1305.
     [TestCaseSource(nameof(ChaCha20Variants))]
     public Task ChaCha20Counter(string variant) => Check("chacha20_counter", (_, test) => {
         using var cipher = (SymmetricCipher)CipherAlgorithmRegistry.ByFamily("ChaCha20").Single(c => c.Variant == variant).Create();
@@ -104,7 +104,7 @@ public class SymmetricWycheproofTests
         cipher.InitialCounter = BinaryPrimitives.ReadUInt32LittleEndian(Bytes(test, "initialCounter"));
 
         return IsExpected(cipher.Encrypt(Bytes(test, "msg")), test, "ct");
-    }, accepted: ["CounterOverflow"], applies: (group, _) => Text(group, "algorithm") == "ChaCha20-IETF");
+    }, applies: (group, _) => Text(group, "algorithm") == "ChaCha20-IETF");
 
     // RFC 3394 needs at least 16 bytes of key data.
     [Test]
