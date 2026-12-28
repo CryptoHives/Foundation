@@ -631,3 +631,6 @@ the correctness of our implementations against known good values from official s
 
 The test vectors themselves are derived from public standards and specifications.
 See individual specification documents for their respective terms.
+
+The files that the tests download keep their own licenses, as listed in
+[THIRD-PARTY-NOTICES.txt](https://github.com/CryptoHives/Foundation/blob/main/THIRD-PARTY-NOTICES.txt).
