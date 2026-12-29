@@ -228,17 +228,18 @@ bool valid = key.VerifyData(data, signature);
 
 `using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`
 
-RFC 8017 with SHA-1, SHA-256, SHA-384 and SHA-512. **`RSA`** (all targets) derives from the in-box class of the
-same name. Replace `using System.Security.Cryptography;` with the namespace above; the code stays the same.
-`RSAParameters`, `RSASignaturePadding`, `RSAEncryptionPadding` and `HashAlgorithmName` are in the same
-namespace and convert implicitly from and to the in-box types.
+RFC 8017 with SHA-1, SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384 and SHA3-512, and SHA-224 for verification
+only. **`RSA`** (all targets) derives from the in-box class of the same name. Replace
+`using System.Security.Cryptography;` with the namespace above; the code stays the same. `RSAParameters`,
+`RSASignaturePadding`, `RSAEncryptionPadding` and `HashAlgorithmName` are in the same namespace and convert
+implicitly from and to the in-box types.
 
 Where `RSA` differs from the in-box type:
 
 - `Create` accepts 1024 to 16384 bits in steps of 64, and `Create()` gives 2048 bits (the in-box type gives
   1024 on .NET Framework). Imported keys can have any size up to 16384 bits. A new key pair comes from the
   platform, on first use; macOS cannot generate more than 8192 bits.
-- PSS uses a salt of the hash length, and there is no SHA-3.
+- PSS uses a salt of the hash length, and there is no MD5. SHA-3 does not depend on the platform.
 - An import of a private key needs all parameters (`D`, `P`, `Q`, `DP`, `DQ`, `InverseQ`).
 - `CryptographicException` and files that need both namespaces: see ECDSA and ECDH below.
 

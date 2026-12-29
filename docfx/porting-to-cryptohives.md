@@ -529,7 +529,7 @@ and convert implicitly from and to the in-box ones.
   `Create(ECCurve.NamedCurves.nistP521)`.
 - **`RSA.Create()`** gives 2048 bits here and 1024 on .NET Framework. `Create(int)` accepts 1024 to
   16384 bits in steps of 64; leave code that needs other sizes unchanged and report it.
-- **Not supported:** `DeriveKeyTls`, explicit curve parameters, RSA with SHA-3, ECDSA and ECDH on net462,
+- **Not supported:** `DeriveKeyTls`, explicit curve parameters, RSA with MD5, ECDSA and ECDH on net462,
   and ECDH on netstandard2.0.
 
 - **Signatures of `ECDsa`** are deterministic (RFC 6979). Report code or tests that expect two signatures

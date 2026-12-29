@@ -82,7 +82,6 @@ public class AsymmetricAcvpTests
         }
     }
 
-    // The PSS groups all use SHA-3 or SHAKE, which the library does not support for RSA.
     [Test]
     public async Task RsaPkcs1Verification([Values(2048, 3072, 4096)] int bits)
     {
@@ -95,6 +94,23 @@ public class AsymmetricAcvpTests
 
             Assert.That(
                 RSAPkcs1.Verify(digest, Bytes(test, "signature"), HashAlgorithmName.SHA256, key),
+                Is.EqualTo(IsValid(test)), $"{Id(test)}: {Text(test, "reason")}");
+        }
+    }
+
+    // The library supports neither SHAKE as the hash nor as the mask function.
+    [Test]
+    public async Task RsaPssVerification()
+    {
+        foreach ((JsonElement group, JsonElement test) in await RsaSigVer.Read((group, _) =>
+            Text(group, "sigType") == "pss" && Text(group, "hashAlg") == "SHA3-256" && Text(group, "maskFunction") == "mgf1")
+            .ConfigureAwait(false))
+        {
+            using var key = new RSAKeyParameters(Bytes(group, "n"), Bytes(group, "e"));
+            byte[] digest = CryptoHelper.HashData(HashAlgorithmName.SHA3_256, Bytes(test, "message"));
+
+            Assert.That(
+                RSAPss.Verify(digest, Bytes(test, "signature"), HashAlgorithmName.SHA3_256, key, Number(group, "saltLen")),
                 Is.EqualTo(IsValid(test)), $"{Id(test)}: {Text(test, "reason")}");
         }
     }
