@@ -383,14 +383,14 @@ Members, both types (`X` = `MLDsa` or `SlhDsa`):
   **last** parameter, and on the span-writing overload the destination is **second**.
 - `SignPreHash` / `VerifyPreHash(hash, [signature,] string hashAlgorithmOid, context)` —
   HashML-DSA §5.4 / HashSLH-DSA §10.2. The caller supplies PH(M) and the dotted OID.
+- **ML-DSA only:** `SignMu(externalMu[, destination])` and `VerifyMu(externalMu, signature)` take the 64-byte
+  μ of FIPS 204 instead of the message. The signatures are the same kind as those of `SignData`. μ is *not* a
+  hash of the message alone; it includes the hash of the public key and the context.
 - `Dispose()` zeroizes retained key material.
 - `MLDsaAlgorithm`: `MLDsa44`, `MLDsa65`, `MLDsa87`; `Name`, `PublicKeySizeInBytes`,
   `PrivateKeySizeInBytes`, `SignatureSizeInBytes`, `PrivateSeedSizeInBytes`, `MuSizeInBytes`.
 - `SlhDsaAlgorithm`: `SlhDsaSha2_128s|f`, `SlhDsaShake128s|f` and the 192/256 equivalents (twelve
   in all); `Name`, `PublicKeySizeInBytes`, `PrivateKeySizeInBytes`, `SignatureSizeInBytes`.
-
-**Do not invent these — not implemented:** `SignMu` / `VerifyMu` (external-μ signing).
-`MLDsaAlgorithm.MuSizeInBytes` exists, but the operations do not.
 
 **Signature hard rules:** the `'s'` SLH-DSA parameter sets sign slowly *by design* (~10⁶ hash
 invocations) — if a port is choosing a set rather than preserving one, prefer `'f'`. ML-DSA signing

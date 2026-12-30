@@ -67,8 +67,8 @@ All symmetric primitives come from the FIPS 202 Keccak family (implemented in th
 | FIPS 204 | Description | Implementation |
 |----------|-------------|----------------|
 | Alg. 6 KeyGen_internal | ξ → (pk, sk) | `MLDsaCore.KeyGen` |
-| Alg. 7 Sign_internal | Rejection-loop signing, hedged/deterministic | `MLDsaCore.Sign` |
-| Alg. 8 Verify_internal | Hint-based verification | `MLDsaCore.Verify` |
+| Alg. 7 Sign_internal | Rejection-loop signing, hedged/deterministic | `MLDsaCore.Sign`, `SignMu` |
+| Alg. 8 Verify_internal | Hint-based verification | `MLDsaCore.Verify`, `VerifyMu` |
 | Alg. 16–21 bit/hint packing | SimpleBitPack, BitPack, HintBitPack with strict validation | `Encode` |
 | Alg. 22–28 encodings | pkEncode/skEncode/sigEncode/w1Encode + decoders | `Encode` |
 | Alg. 29 SampleInBall | Sparse challenge from c̃ | `Sampling.SampleInBall` |
