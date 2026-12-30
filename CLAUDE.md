@@ -23,7 +23,7 @@ Target frameworks are centrally controlled by `targets.props` and vary by IDE/OS
 - `AllowUnsafeBlocks=false` globally — only `Cryptography.csproj` overrides this to `true`
 - `CheckForOverflowUnderflow=true` globally — `Cryptography.csproj` disables this (intentional bit-manipulation in crypto operations)
 - `IsAotCompatible=true` for .NET 8+ targets
-- Strong-name signing is active when `CryptoHives.Foundation.Key.snk` exists in the repo root (SIGNASSEMBLY compile constant is set when signing). The key pair is public, in `nuget/CryptoHives.Foundation.Key.zip`: it is only an identity, not a secret. The unpacked file stays ignored by git, because its presence switches signing on
+- Strong-name signing is active when `CryptoHives.Foundation.Key.snk` exists in the repo root (SIGNASSEMBLY compile constant is set when signing). The key pair is public, in `nuget/CryptoHives.Foundation.Key.zip`: it is only an identity, not a secret. The unpacked file stays ignored by git, because its presence switches signing on. Default builds are unsigned on purpose, so that the tests can use the third-party libraries that have no strong name
 - Experimental algorithms are compiled in (`#if EXPERIMENTAL`) unless `/p:EnableExperimentalAlgorithms=false` is passed at build time
 
 ## Code Style
@@ -125,4 +125,3 @@ The Roslyn analyzers (`CryptoHives.Foundation.Threading.Analyzers`, added separa
 - CI pipelines: `azure-pipelines.yml` → `.azurepipelines/test.yml` (test matrix across Windows/Linux/macOS), `azure-pipelines-nuget.yml` (NuGet packaging on main). GitHub Actions cover PR validation with Codecov (`buildandtest.yml`), formatting (`format-check.yml`), public API compatibility (`api-compat.yml`) and the docs site (`docfx.yml`); check for overlap with Azure DevOps before adding a pipeline. Weekly/monthly workflows (published packages, Mono runtimes) are described in `.github/CLAUDE.md`
 - Docs build locally with `scripts/run-docfx.ps1`
 - `ContinuousIntegrationBuild=true` is set automatically in CI (enables deterministic builds, source linking); disabled when `CollectCoverage=true`
-- Deterministic builds require `CryptoHives.Foundation.Key.snk` to be present for strong-name signing

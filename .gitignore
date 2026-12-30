@@ -277,7 +277,8 @@ ClientBin/
 orleans.codegen.cs
 
 # The strong name key is public, see nuget/CryptoHives.Foundation.Key.zip. It is ignored here because
-# a build signs the assemblies as soon as the unpacked file is in the repository root.
+# a build signs the assemblies as soon as the unpacked file is in the repository root, and a signed
+# build leaves out the tests against libraries without a strong name.
 *.snk
 
 # Since there are multiple workflows, uncomment next line to ignore bower_components
