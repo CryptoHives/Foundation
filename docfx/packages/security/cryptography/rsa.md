@@ -11,8 +11,9 @@
 | Feature | Supported | Not supported |
 |---------|-----------|---------------|
 | Signatures | PSS, PKCS#1 v1.5 | — |
-| Encryption | OAEP, PKCS#1 v1.5 | OAEP labels, SHA-3 with OAEP |
-| Hash algorithms | SHA-1, SHA-256, SHA-384, SHA-512 | MD5, SHA-3 |
+| Encryption | OAEP, PKCS#1 v1.5 | OAEP labels |
+| Hash algorithms | SHA-1, SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, SHA3-512 | MD5, SHA3-224, SHAKE |
+| Hash algorithms for verification only | SHA-224, as `new HashAlgorithmName("SHA224")` | — |
 | PSS salt | The length of the hash | Other lengths |
 | Size of a new key | 1024 to 16384 bits in steps of 64 (macOS: to 8192) | — |
 | Size of an imported key | Up to 16384 bits | — |
@@ -56,9 +57,9 @@ byte[] decrypted = rsa.Decrypt(ciphertext, RSAEncryptionPadding.OaepSHA256);
 | Padding | Longest data | With a 3072-bit key |
 |---------|--------------|---------------------|
 | `OaepSHA1` | Key size − 42 bytes | 342 bytes |
-| `OaepSHA256` | Key size − 66 bytes | 318 bytes |
-| `OaepSHA384` | Key size − 98 bytes | 286 bytes |
-| `OaepSHA512` | Key size − 130 bytes | 254 bytes |
+| `OaepSHA256`, `OaepSHA3_256` | Key size − 66 bytes | 318 bytes |
+| `OaepSHA384`, `OaepSHA3_384` | Key size − 98 bytes | 286 bytes |
+| `OaepSHA512`, `OaepSHA3_512` | Key size − 130 bytes | 254 bytes |
 | `Pkcs1` | Key size − 11 bytes | 373 bytes |
 
 > [!WARNING]

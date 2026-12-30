@@ -151,6 +151,8 @@ public sealed class RSA : Bcl.RSA
         RSAKeyParameters key = GetKey();
         if (!key.HasPrivateKey)
             throw new Bcl.CryptographicException("Private key required for signing.");
+        if (hashAlgorithm.Name == "SHA224")
+            throw new Bcl.CryptographicException("SHA-224 is supported for verification only.");
 
         if (padding == Bcl.RSASignaturePadding.Pkcs1)
             return RSAPkcs1.Sign(hash, hashAlgorithm, key);
@@ -190,19 +192,7 @@ public sealed class RSA : Bcl.RSA
         if (padding == Bcl.RSAEncryptionPadding.Pkcs1)
             return RSAPkcs1.Encrypt(data, key);
 
-        if (padding == Bcl.RSAEncryptionPadding.OaepSHA1)
-            return RSAOaep.Encrypt(data, key, HashAlgorithmName.SHA1);
-
-        if (padding == Bcl.RSAEncryptionPadding.OaepSHA256)
-            return RSAOaep.Encrypt(data, key, HashAlgorithmName.SHA256);
-
-        if (padding == Bcl.RSAEncryptionPadding.OaepSHA384)
-            return RSAOaep.Encrypt(data, key, HashAlgorithmName.SHA384);
-
-        if (padding == Bcl.RSAEncryptionPadding.OaepSHA512)
-            return RSAOaep.Encrypt(data, key, HashAlgorithmName.SHA512);
-
-        throw new Bcl.CryptographicException($"Unsupported encryption padding: {padding}");
+        return RSAOaep.Encrypt(data, key, GetOaepHash(padding));
     }
 
     /// <inheritdoc />
@@ -218,19 +208,7 @@ public sealed class RSA : Bcl.RSA
         if (padding == Bcl.RSAEncryptionPadding.Pkcs1)
             return RSAPkcs1.Decrypt(data, key);
 
-        if (padding == Bcl.RSAEncryptionPadding.OaepSHA1)
-            return RSAOaep.Decrypt(data, key, HashAlgorithmName.SHA1);
-
-        if (padding == Bcl.RSAEncryptionPadding.OaepSHA256)
-            return RSAOaep.Decrypt(data, key, HashAlgorithmName.SHA256);
-
-        if (padding == Bcl.RSAEncryptionPadding.OaepSHA384)
-            return RSAOaep.Decrypt(data, key, HashAlgorithmName.SHA384);
-
-        if (padding == Bcl.RSAEncryptionPadding.OaepSHA512)
-            return RSAOaep.Decrypt(data, key, HashAlgorithmName.SHA512);
-
-        throw new Bcl.CryptographicException($"Unsupported encryption padding: {padding}");
+        return RSAOaep.Decrypt(data, key, GetOaepHash(padding));
     }
 
     /// <inheritdoc />
@@ -280,6 +258,11 @@ public sealed class RSA : Bcl.RSA
         return Bcl.RSA.Create(keySize);
 #endif
     }
+
+    private static HashAlgorithmName GetOaepHash(Bcl.RSAEncryptionPadding padding) => padding.OaepHashAlgorithm.Name switch {
+        "SHA1" or "SHA256" or "SHA384" or "SHA512" or "SHA3-256" or "SHA3-384" or "SHA3-512" => padding.OaepHashAlgorithm,
+        _ => throw new Bcl.CryptographicException($"Unsupported encryption padding: {padding}")
+    };
 
     private static byte[] Copy(byte[] value) => (byte[])value.Clone();
 }

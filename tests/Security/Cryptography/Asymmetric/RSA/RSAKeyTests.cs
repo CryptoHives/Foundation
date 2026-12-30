@@ -11,6 +11,7 @@ using Org.BouncyCastle.Crypto.Encodings;
 using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Crypto.Signers;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
@@ -22,11 +23,17 @@ public class RSAKeyTests
     // With 2049 bits the PSS encoding is one byte shorter than the modulus, and the primes differ in limb count.
     private static readonly int[] _keySizes = [1024, 2048, 2049, 3072];
 
+    private static readonly string[] _hashNames = ["SHA1", "SHA224", "SHA256", "SHA384", "SHA512", "SHA3-256", "SHA3-384", "SHA3-512"];
+
     private static readonly byte[] _message = [1, 2, 3, 4, 5];
+
+    // PSS and OAEP need room for two hashes and two bytes.
+    private static IEnumerable<(int Bits, string HashName)> PaddedHashes =>
+        from bits in _keySizes from hashName in _hashNames where bits / 8 >= (2 * Hash(hashName).Length) + 2 select (bits, hashName);
 
     [Test]
     public void Pkcs1SignatureMatchesBouncyCastle(
-        [ValueSource(nameof(_keySizes))] int bits, [Values("SHA1", "SHA256", "SHA384", "SHA512")] string hashName)
+        [ValueSource(nameof(_keySizes))] int bits, [ValueSource(nameof(_hashNames))] string hashName)
     {
         using var rsa = new RSAKey(RSATestKey.Create(bits));
         var signer = new RsaDigestSigner(CreateDigest(hashName));
@@ -41,8 +48,9 @@ public class RSAKeyTests
 
     [Test]
     public void PssSignaturesInteroperateWithBouncyCastle(
-        [ValueSource(nameof(_keySizes))] int bits, [Values("SHA1", "SHA256", "SHA384")] string hashName, [Values(-1, 0, 11)] int saltLength)
+        [ValueSource(nameof(PaddedHashes))] (int Bits, string HashName) key, [Values(-1, 0, 11)] int saltLength)
     {
+        (int bits, string hashName) = key;
         using var rsa = new RSAKey(RSATestKey.Create(bits));
         byte[] hash = Hash(hashName);
         IDigest digest = CreateDigest(hashName);
@@ -61,8 +69,9 @@ public class RSAKeyTests
 
     [Test]
     public void OaepInteroperatesWithBouncyCastle(
-        [ValueSource(nameof(_keySizes))] int bits, [Values("SHA1", "SHA256", "SHA384")] string hashName, [Values] bool longest)
+        [ValueSource(nameof(PaddedHashes))] (int Bits, string HashName) key, [Values] bool longest)
     {
+        (int bits, string hashName) = key;
         using var rsa = new RSAKey(RSATestKey.Create(bits));
         var engine = new OaepEncoding(new RsaBlindedEngine(), CreateDigest(hashName));
         byte[] plaintext = longest ? CreatePlaintext(((bits + 7) / 8) - (2 * Hash(hashName).Length) - 2) : [];
@@ -244,9 +253,11 @@ public class RSAKeyTests
 
     private static IDigest CreateDigest(string hashName) => hashName switch {
         "SHA1" => new Sha1Digest(),
+        "SHA224" => new Sha224Digest(),
         "SHA256" => new Sha256Digest(),
         "SHA384" => new Sha384Digest(),
         "SHA512" => new Sha512Digest(),
+        "SHA3-256" or "SHA3-384" or "SHA3-512" => new Sha3Digest(Hash(hashName).Length * 8),
         _ => throw new ArgumentException("Unknown hash.", nameof(hashName))
     };
 }

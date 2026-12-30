@@ -11,7 +11,7 @@
 | Feature | Supported | Not supported |
 |---------|-----------|---------------|
 | Curves | NIST P-256, P-384 and P-521; brainpoolP256r1, brainpoolP384r1 and brainpoolP512r1; secp256k1 | P-192, P-224, other Brainpool curves, binary curves, curves with explicit parameters |
-| Hash algorithms | SHA-1, SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, SHA3-512, MD5 | Others; pass their hash to `SignHash` |
+| Hash algorithms | SHA-1, SHA-224, SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, SHA3-512, MD5 | Others; pass their hash to `SignHash` |
 | Signature formats | `r \|\| s` (IEEE P1363); DER (RFC 3279) on .NET 8 and later | DER before .NET 8 |
 | Nonces | Deterministic (RFC 6979) | Random |
 | Key derivation | Hash, HMAC, raw shared secret | `DeriveKeyTls` |
