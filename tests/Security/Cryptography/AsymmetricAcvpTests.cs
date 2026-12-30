@@ -12,7 +12,7 @@ using static Cryptography.Tests.AcvpFile;
 using CryptographicException = System.Security.Cryptography.CryptographicException;
 
 /// <summary>
-/// Deterministic ECDSA, X25519, X448 and RSA with the vectors of the NIST ACVP server.
+/// Deterministic ECDSA, X25519, X448, finite-field Diffie-Hellman and RSA with the vectors of the NIST ACVP server.
 /// </summary>
 /// <remarks>The tests of Ed25519 and Ed448 are in <see cref="Asymmetric.EC.EdDsaVectorTests"/>.</remarks>
 [TestFixture]
@@ -79,6 +79,38 @@ public class AsymmetricAcvpTests
             Assert.That(PublicKey(curveName, Bytes(test, "privateIut")), Is.EqualTo(Bytes(test, "publicIut")), Id(test));
             Assert.That(Secret(curveName, Bytes(test, "privateIut"), Bytes(test, "publicServer")), Is.EqualTo(expected), Id(test));
             Assert.That(Secret(curveName, Bytes(test, "privateServer"), Bytes(test, "publicIut")), Is.EqualTo(expected), Id(test));
+        }
+    }
+
+    // Only the 2048-bit groups are in the files. Their primes are used with the code of the public groups.
+    [Test]
+    public async Task FiniteFieldKeyPairs([Values("ffdhe2048", "MODP-2048")] string groupName)
+    {
+        foreach ((JsonElement group, JsonElement test) in await SafePrimesKeyVer
+            .Read((group, _) => Text(group, "safePrimeGroup") == groupName).ConfigureAwait(false))
+        {
+            var parameters = new FiniteFieldGroup(groupName, Bytes(group.GetProperty("domainParameters"), "p"), 2047);
+            using var key = FiniteFieldDiffieHellman.ImportPrivateKey(parameters, Bytes(test, "x"));
+
+            Assert.That(key.ExportPublicKey().AsSpan().SequenceEqual(Bytes(test, "y")), Is.EqualTo(IsValid(test)), Id(test));
+        }
+    }
+
+    // The scheme mqv1 is another key agreement. In the group FB the generator is not 2, so only the secret can be checked.
+    [Test]
+    public async Task FiniteFieldSecret([Values("ffdhe2048", "FB")] string groupName)
+    {
+        foreach ((JsonElement group, JsonElement test) in await FfcSharedSecret.Read((group, _) =>
+            Text(group, "domainParameterGenerationMode") == groupName && Text(group, "scheme") == "dhEphem").ConfigureAwait(false))
+        {
+            var parameters = new FiniteFieldGroup(groupName, Bytes(group, "p"), groupName == "FB" ? Number(group, "domainParameterN") : 2047);
+            using var own = FiniteFieldDiffieHellman.ImportPrivateKey(parameters, Bytes(test, "ephemeralPrivateIut"));
+            using var server = FiniteFieldDiffieHellman.ImportPrivateKey(parameters, Bytes(test, "ephemeralPrivateServer"));
+            byte[] secret = own.DeriveRawSecretAgreement(Bytes(test, "ephemeralPublicServer"));
+
+            Assert.That(server.DeriveRawSecretAgreement(Bytes(test, "ephemeralPublicIut")), Is.EqualTo(secret), Id(test));
+            Assert.That(secret, IsValid(test) ? Is.EqualTo(Bytes(test, "z")) : Is.Not.EqualTo(Bytes(test, "z")), Id(test));
+            if (groupName != "FB") Assert.That(own.ExportPublicKey(), Is.EqualTo(Bytes(test, "ephemeralPublicIut")), Id(test));
         }
     }
 

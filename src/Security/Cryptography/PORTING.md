@@ -198,6 +198,22 @@ Members (`X` = `X25519DiffieHellman` or `X448DiffieHellman`):
 `CryptographicOperations.ZeroMemory`. An invalid public key that gives an all-zero secret throws
 `CryptographicException`.
 
+### Finite-field Diffie-Hellman
+
+`FiniteFieldDiffieHellman` (RFC 7919) has no counterpart in .NET. Use it only where a protocol requires it,
+such as the `RSA_DH` policies of OPC UA; otherwise use X25519.
+
+```csharp
+using var key = FiniteFieldDiffieHellman.GenerateKey(FiniteFieldGroup.Ffdhe3072);
+byte[] secret = key.DeriveRawSecretAgreement(otherPartyPublicKey);
+```
+
+- The members are those of `X25519DiffieHellman`, without `IsSupported` and the key formats. `GenerateKey`,
+  `ImportPrivateKey` and `ImportPublicKey` take the `FiniteFieldGroup` first, which also has the sizes.
+- The only group is `Ffdhe3072`: 35 bytes for the private key (275 bits), 384 bytes for the public key and
+  the secret, all big-endian and padded with zeros. A library that returns a `BigInteger` drops the zeros.
+- A public key outside `1 < y < p - 1` throws `CryptographicException`, on import too.
+
 ---
 
 ## EdDSA — `…Asymmetric`

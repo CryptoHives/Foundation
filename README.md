@@ -194,7 +194,7 @@ No OS crypto dependency means deterministic results on every platform. Where the
 | Cipher (regional) | SM4, ARIA (128/192/256), Camellia (128/192/256), Kuznyechik, Magma, Kalyna (128/256/512), SEED |
 | KDF | HKDF, KBKDF, ConcatKDF, PBKDF2, BLAKE3 DeriveKey |
 | Key wrap | AES-KW (RFC 3394), AES-KWP (RFC 5649), with the key wrap API of the in-box `Aes` type |
-| Key agreement | X25519, X448 (RFC 7748); ECDH over the NIST and Brainpool curves and secp256k1 |
+| Key agreement | X25519, X448 (RFC 7748); ECDH over the NIST and Brainpool curves and secp256k1; finite-field Diffie-Hellman with ffdhe3072 (RFC 7919) |
 | RSA | PKCS#1 v1.5 and PSS signatures, PKCS#1 v1.5 and OAEP encryption (RFC 8017) |
 | ECDSA | NIST P-256/384/521, brainpoolP256r1/P384r1/P512r1 and secp256k1 (FIPS 186-5), with RFC 6979 deterministic nonces |
 | EdDSA | Ed25519, Ed448 (RFC 8032) |

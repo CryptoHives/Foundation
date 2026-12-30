@@ -17,7 +17,7 @@ Fully managed, OS-independent implementations of hash, MAC, KDF, cipher, RSA, EC
 - **Broad coverage** — SHA-1/2/3, BLAKE2/3, KMAC, AES-GCM/CCM, ChaCha20-Poly1305, Ascon-AEAD128, and more
 - **AEAD support** — AES-GCM, AES-CCM, AES-GCM-SIV, ChaCha20-Poly1305, XChaCha20-Poly1305, Ascon-AEAD128, GCM/CCM over the regional block ciphers (SM4, ARIA, Camellia, SEED, Kuznyechik), and Kuznyechik-MGM and Magma-MGM
 - **Key management** — AES Key Wrap (RFC 3394) and AES Key Wrap with Padding (RFC 5649), with the key wrap API of the in-box `Aes` type
-- **Key agreement** — X25519 and X448 (RFC 7748) on every target framework, mirroring the .NET 11 `X25519DiffieHellman` API
+- **Key agreement** — X25519 and X448 (RFC 7748) on every target framework, mirroring the .NET 11 `X25519DiffieHellman` API, and finite-field Diffie-Hellman with ffdhe3072 (RFC 7919) for OPC UA
 - **EdDSA** — Ed25519 and Ed448 signatures (RFC 8032) on every target framework; .NET has no in-box type
 - **RSA** — PKCS#1 v1.5 and PSS signatures, PKCS#1 v1.5 and OAEP encryption (RFC 8017) on every target framework, as a drop-in replacement of the in-box `RSA`; new key pairs come from the platform
 - **ECDSA and ECDH** — NIST P-256/384/521, Brainpool and secp256k1 curves with managed key generation, as drop-in replacements of the in-box `ECDsa` (not on net462) and `ECDiffieHellman` (not on net462 and netstandard2.0)
@@ -168,6 +168,7 @@ using CryptoHives.Foundation.Security.Cryptography.Rng;
 | ECDH | NIST SP 800-56A | [Details](ecdsa-ecdh.md#ecdh) |
 | Ed25519, Ed448 | RFC 8032 | [Details](eddsa.md) |
 | X25519, X448 | RFC 7748 | [Details](x25519-x448.md) |
+| Finite-field Diffie-Hellman (ffdhe3072) | RFC 7919 | [Details](finite-field-dh.md) |
 
 ### Key Encapsulation Mechanisms (KEM)
 
@@ -502,6 +503,7 @@ Every implementation is verified against test vectors:
 - **NIST SP 800-232**: Ascon-Hash256, Ascon-XOF128, Ascon-AEAD128
 - **RFC 2104**: HMAC
 - **RFC 7748**: X25519, X448 (BouncyCastle interop)
+- **RFC 7919**: Finite-field Diffie-Hellman with ffdhe3072 (BouncyCastle interop)
 - **RFC 8032**: Ed25519, Ed448 (RFC and NIST ACVP vectors, BouncyCastle interop)
 - **RFC 8017**: RSA PKCS#1 v1.5, PSS and OAEP (NIST CAVP vectors for the signatures and the private-key operation, BouncyCastle interop)
 - **FIPS 186-5 / RFC 6979**: ECDSA (RFC and NIST CAVP vectors, platform and BouncyCastle interop)
@@ -572,6 +574,7 @@ Every implementation uses fixed-size internal buffers sized to its block size �
 | HKDF | Yes (all TFMs, pluggable HMAC) | .NET 5+ only |
 | X25519 (RFC 7748) | Yes (all TFMs, fully managed) | .NET 11+ only (OS-dependent) |
 | X448 (RFC 7748) | Yes (all TFMs, fully managed) | No |
+| Finite-field Diffie-Hellman (RFC 7919) | Yes (all TFMs, fully managed) | No |
 | Ed25519, Ed448 (RFC 8032) | Yes (all TFMs, fully managed) | No |
 | RSA (RFC 8017) | Yes (all TFMs, managed; new keys from the platform) | Yes (OS-dependent) |
 | ECDSA, ECDH | Yes (fully managed; not on net462, ECDH not on netstandard2.0) | Yes (OS-dependent, also for the curves) |

@@ -31,7 +31,7 @@ generated from the XML documentation comments in `src/` when the site is built.
 | [CryptoHives.Foundation.Security.Cryptography.Cipher](xref:CryptoHives.Foundation.Security.Cryptography.Cipher) | AES and the AEAD modes, ChaCha20 family, Ascon-AEAD128, and the regional block ciphers |
 | [CryptoHives.Foundation.Security.Cryptography.Mac](xref:CryptoHives.Foundation.Security.Cryptography.Mac) | HMAC, KMAC, AES-CMAC, AES-GMAC, Poly1305 |
 | [CryptoHives.Foundation.Security.Cryptography.Kdf](xref:CryptoHives.Foundation.Security.Cryptography.Kdf) | HKDF, KBKDF, Concat KDF, PBKDF2 |
-| [CryptoHives.Foundation.Security.Cryptography.Asymmetric](xref:CryptoHives.Foundation.Security.Cryptography.Asymmetric) | `RSA`, `ECDsa`, `ECDiffieHellman`, `Ed25519`, `Ed448`, `X25519DiffieHellman`, `X448DiffieHellman` and their parameter types |
+| [CryptoHives.Foundation.Security.Cryptography.Asymmetric](xref:CryptoHives.Foundation.Security.Cryptography.Asymmetric) | `RSA`, `ECDsa`, `ECDiffieHellman`, `Ed25519`, `Ed448`, `X25519DiffieHellman`, `X448DiffieHellman`, `FiniteFieldDiffieHellman` and their parameter types |
 | [CryptoHives.Foundation.Security.Cryptography.Kem](xref:CryptoHives.Foundation.Security.Cryptography.Kem) | `MLKem`, and the low-level `IKem` with `MLKem512/768/1024` |
 | [CryptoHives.Foundation.Security.Cryptography.Dsa](xref:CryptoHives.Foundation.Security.Cryptography.Dsa) | `MLDsa` and `SlhDsa`, and the low-level `IDsa` with `MLDsa44/65/87` |
 | [CryptoHives.Foundation.Security.Cryptography.Rng](xref:CryptoHives.Foundation.Security.Cryptography.Rng) | Random number generation over OS entropy |

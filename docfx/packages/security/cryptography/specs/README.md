@@ -352,6 +352,7 @@ This folder describes the test vectors for the algorithms in this package, and w
 | Ed25519, Ed448 | RFC 8032 | ✅ | `Ed25519`, `Ed448` |
 | Ed25519ctx, Ed25519ph, Ed448ph | RFC 8032 | ⬜ | - |
 | X25519, X448 | RFC 7748 | ✅ | `X25519DiffieHellman`, `X448DiffieHellman` |
+| Finite-field Diffie-Hellman (ffdhe3072) | RFC 7919 | ✅ | `FiniteFieldDiffieHellman` |
 
 > Test vectors: [Asymmetric-vectors.md](Asymmetric-vectors.md).
 

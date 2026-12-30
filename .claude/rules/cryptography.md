@@ -37,6 +37,7 @@ paths:
 - Algorithms go in subfolders (`EC/`), but the namespace stays `.Asymmetric`, as with `Cipher/Aes` in `.Cipher`; only the internal `Arithmetic/` has its own
 - `X25519DiffieHellman` (shape of the .NET 11 type) and `X448DiffieHellman` (same members) hold keys; `X25519`/`X448` are the internal RFC 7748 functions. Keep the two types identical except for sizes, names and OIDs
 - `Arithmetic/`: `BigUInt` (little-endian `ulong` limbs) and `MontgomeryContext`, internal and shared by all classical algorithms. Take buffers for secrets from `SecretBuffer` (`shared/`), which erases them on dispose. Describe the code as avoiding secret-dependent branches and memory accesses, never as constant time
+- `FiniteFieldDiffieHellman` (`FiniteField/`) has the members of `X25519DiffieHellman` plus a `FiniteFieldGroup`. Offer only named groups with a safe prime, never parameters from the caller. NIST has vectors only for 2048 bits, so the tests build those groups with the internal constructor
 - The key formats use `KeyFormat` like the PQC types; the RFC 8410 private key is written by `CurvePrivateKey`
 
 **RSA (`src/Security/Cryptography/Asymmetric/RSA/`):**

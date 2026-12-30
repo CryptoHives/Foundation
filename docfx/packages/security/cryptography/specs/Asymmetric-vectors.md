@@ -9,8 +9,9 @@
 | ECDH | [NIST SP 800-56A](https://csrc.nist.gov/pubs/sp/800/56/a/r3/final) | NIST CAVP: `ecccdhtestvectors` |
 | Ed25519, Ed448 | [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) | RFC 8032; NIST ACVP: EDDSA-keyGen, keyVer, sigGen, sigVer; CCTV: ed25519 |
 | X25519, X448 | [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748) | RFC 7748; NIST ACVP: XECDH-keyGen, keyVer, SSC |
+| Finite-field Diffie-Hellman | [RFC 7919](https://www.rfc-editor.org/rfc/rfc7919) | NIST ACVP: safePrimes-keyVer, KAS-FFC-SSC |
 
-All of them are also tested with the vectors of [Project Wycheproof](https://github.com/C2SP/wycheproof), which are made to find known implementation mistakes. CCTV are the [Community Cryptography Test Vectors](https://github.com/C2SP/CCTV).
+All of them except finite-field Diffie-Hellman are also tested with the vectors of [Project Wycheproof](https://github.com/C2SP/wycheproof), which are made to find known implementation mistakes. CCTV are the [Community Cryptography Test Vectors](https://github.com/C2SP/CCTV).
 
 The curves are specified in [NIST SP 800-186](https://csrc.nist.gov/pubs/sp/800/186/final), [RFC 5639](https://www.rfc-editor.org/rfc/rfc5639) (Brainpool) and [SEC 2](https://www.secg.org/sec2-v2.pdf) (secp256k1).
 
@@ -65,6 +66,10 @@ The groups for Ed25519ph and Ed448ph are skipped, because the library does not h
 ### X25519 and X448
 
 The vectors of RFC 7748 sections 5.2 and 6, with the iterated test for one and 1,000 iterations, and the ACVP vectors for key generation, the length of public keys and the shared secret. BouncyCastle is the independent implementation to compare with, and for X25519 also .NET 11.
+
+### Finite-field Diffie-Hellman
+
+The ACVP files have no vectors for ffdhe3072. The tests run those for ffdhe2048, MODP-2048 and a 2048-bit group with a 224-bit subgroup through the same code, for key pairs and the shared secret. The library does not offer these groups. For ffdhe3072, BouncyCastle is the independent implementation to compare with, also for the prime.
 
 ### Wycheproof
 
