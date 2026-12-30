@@ -160,9 +160,10 @@ Implements `IResettable` to allow returning this instance to a `DefaultObjectPoo
 **Example**:
 
 ```csharp
-// Using AsyncLock with an object pool
-var pool = new DefaultObjectPool<AsyncLock>(
-    new DefaultPooledObjectPolicy<AsyncLock>());
+// Using AsyncLock with an object pool; PoolFactory is in the CryptoHives.Foundation.Memory package
+ObjectPool<AsyncLock> pool = PoolFactory.CreatePool(
+    create: () => new AsyncLock(),
+    reset: x => x.TryReset());
 
 var lk = pool.Get();
 try

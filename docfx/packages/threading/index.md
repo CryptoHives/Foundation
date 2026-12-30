@@ -490,18 +490,25 @@ public bool TryHandle(Request request)
 
 ```csharp
 private readonly AsyncAutoResetEvent _itemAvailable = new AsyncAutoResetEvent(false);
-private readonly Queue<Item> _queue = new();
+private readonly ConcurrentQueue<Item> _queue = new();
 
-public async Task ProducerAsync(Item item)
+public void Enqueue(Item item)
 {
     _queue.Enqueue(item);
     _itemAvailable.Set();
 }
 
-public async Task<Item> ConsumerAsync(CancellationToken ct)
+// A single consumer. Signals are not counted, so it empties the queue after each one.
+public async Task ConsumeAsync(CancellationToken ct)
 {
-    await _itemAvailable.WaitAsync(ct);
-    return _queue.Dequeue();
+    while (true)
+    {
+        await _itemAvailable.WaitAsync(ct);
+        while (_queue.TryDequeue(out Item? item))
+        {
+            await ProcessAsync(item, ct);
+        }
+    }
 }
 ```
 

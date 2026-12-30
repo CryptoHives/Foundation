@@ -196,9 +196,10 @@ Implements `IResettable` to allow returning this instance to a `DefaultObjectPoo
 **Example**:
 
 ```csharp
-// Using AsyncManualResetEvent with an object pool
-var pool = new DefaultObjectPool<AsyncManualResetEvent>(
-    new DefaultPooledObjectPolicy<AsyncManualResetEvent>());
+// Using AsyncManualResetEvent with an object pool; PoolFactory is in the CryptoHives.Foundation.Memory package
+ObjectPool<AsyncManualResetEvent> pool = PoolFactory.CreatePool(
+    create: () => new AsyncManualResetEvent(),
+    reset: x => x.TryReset());
 
 var ev = pool.Get();
 try

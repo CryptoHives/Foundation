@@ -71,8 +71,11 @@ json.WriteString("key", "value");
 json.WriteEndObject();
 json.Flush();
 
-ReadOnlySequence<byte> result = writer.GetReadOnlySequence();
-await socket.SendAsync(result.First, WebSocketMessageType.Text, true, ct).ConfigureAwait(false);
+// The sequence can have several segments
+foreach (ReadOnlyMemory<byte> segment in writer.GetReadOnlySequence())
+{
+    await stream.WriteAsync(segment, ct).ConfigureAwait(false);
+}
 
 // Pooled chunks returned on dispose
 ```
