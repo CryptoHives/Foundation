@@ -50,6 +50,7 @@ internal static class RSAPss
     /// <param name="key">The RSA public key.</param>
     /// <param name="saltLength">The expected salt length in bytes. Use -1 for hash length (default).</param>
     /// <returns><c>true</c> if the signature is valid; otherwise, <c>false</c>.</returns>
+    /// <exception cref="CryptographicException">Thrown if the hash algorithm is not supported.</exception>
     public static bool Verify(
         ReadOnlySpan<byte> hash,
         ReadOnlySpan<byte> signature,
@@ -57,12 +58,13 @@ internal static class RSAPss
         RSAKeyParameters key,
         int saltLength = -1)
     {
+        int hLen = GetHashLength(hashAlgorithm);
+        if (hash.Length != hLen) return false;
+
         int k = key.Modulus.Length;
         if (signature.Length != k) return false;
 
         int emBits = GetBitLength(key.Modulus) - 1;
-        int hLen = GetHashLength(hashAlgorithm);
-        if (hash.Length != hLen) return false;
         if (saltLength < 0) saltLength = hLen;
 
         Span<byte> em = k <= CryptoHelper.MaxStackBytes ? stackalloc byte[k] : new byte[k];
