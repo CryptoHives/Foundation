@@ -38,7 +38,7 @@ These files or groups need a feature that the library does not have:
 | ParallelHash groups with `xof` | ParallelHashXOF |
 | PBKDF-1.0 | HMAC with SHA-224 |
 | DetECDSA groups with SHA-3 | Nonces are derived with SHA-2 only |
-| RSA PSS groups of FIPS 186-5 | RSA with SHA-3 or SHAKE |
+| RSA PSS groups with SHAKE | RSA with SHAKE as the hash or the mask function |
 
 ---
 

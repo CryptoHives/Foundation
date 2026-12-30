@@ -42,6 +42,7 @@ paths:
 
 **RSA (`src/Security/Cryptography/Asymmetric/RSA/`):**
 - `RSA` derives from the in-box class of the same name on every TFM; the internal `RSAKey` has no base class. Both only call `RSAPkcs1`, `RSAPss` and `RSAOaep`, which build on `RSACore`. Key generation is deliberately left to the platform (`RSA` only)
+- SHA-224 is for verification only: `RSA.SignHash` rejects it. The internal code can sign with it, so that the vectors run
 - `RSACore.PrivateOp` uses CRT with blinding and checks the result with the public exponent before returning it; a faulty CRT result reveals the primes. `ModInverse` is variable-time, so it only gets the blinding factor multiplied by a second random value
 - `RSAKeyParameters` limits the modulus to 16384 bits, because the arithmetic takes its buffers from the stack
 - User documentation in `docfx/packages/security/cryptography/`: `asymmetric-algorithms.md` (overview, porting; keep its table of differences in step with `PORTING.md`), `rsa.md`, `ecdsa-ecdh.md`, `eddsa.md`, `x25519-x448.md` and `key-formats.md` (also for the PQC types). Update the tables of what is supported there with the code

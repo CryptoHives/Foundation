@@ -258,6 +258,54 @@ public class RSATests
     }
 
     [Test]
+    public void Sha224IsForVerificationOnly([Values("Pkcs1", "Pss")] string paddingName)
+    {
+        var sha224 = new HashAlgorithmName("SHA224");
+        RSASignaturePadding padding = paddingName == "Pss" ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1;
+        var oaep = RSAEncryptionPadding.CreateOaep(sha224);
+        byte[] data = [1, 2, 3];
+        using var key = new Managed.RSAKey(RSATestKey.Create());
+        using Managed.RSAKeyParameters publicKey = key.ExportKey(includePrivateParameters: false);
+        byte[] hash = Managed.CryptoHelper.HashData(sha224, data);
+        byte[] signature = paddingName == "Pss" ? key.SignPss(hash, "SHA224") : key.SignPkcs1(hash, "SHA224");
+
+        using var managed = Managed.RSA.Create();
+        Assert.Throws<CryptographicException>(() => managed.SignData(data, sha224, padding));
+        Assert.Throws<CryptographicException>(() => managed.SignHash(hash, sha224, padding));
+        Assert.Throws<CryptographicException>(() => managed.Encrypt(data, oaep));
+        Assert.Throws<CryptographicException>(() => managed.Decrypt(new byte[256], oaep));
+
+        managed.ImportParameters(new RSAParameters { Modulus = publicKey.Modulus, Exponent = publicKey.PublicExponent });
+        Assert.That(managed.VerifyData(data, signature, sha224, padding), Is.True);
+        data[0] ^= 1;
+        Assert.That(managed.VerifyData(data, signature, sha224, padding), Is.False);
+    }
+
+#if NET8_0_OR_GREATER
+    [Test]
+    public void Sha3InteroperatesWithThePlatform([Values("SHA3-256", "SHA3-384", "SHA3-512")] string hashName)
+    {
+        if (!SHA3_256.IsSupported) Assert.Ignore("The platform has no SHA-3.");
+
+        var hashAlgorithm = new HashAlgorithmName(hashName);
+        var oaep = RSAEncryptionPadding.CreateOaep(hashAlgorithm);
+        byte[] data = [1, 2, 3];
+        using var platform = RSA.Create(2048);
+        using var managed = Managed.RSA.Create();
+        managed.ImportParameters(platform.ExportParameters(true));
+
+        foreach (RSASignaturePadding padding in new[] { RSASignaturePadding.Pkcs1, RSASignaturePadding.Pss })
+        {
+            Assert.That(platform.VerifyData(data, managed.SignData(data, hashAlgorithm, padding), hashAlgorithm, padding), Is.True);
+            Assert.That(managed.VerifyData(data, platform.SignData(data, hashAlgorithm, padding), hashAlgorithm, padding), Is.True);
+        }
+
+        Assert.That(platform.Decrypt(managed.Encrypt(data, oaep), oaep), Is.EqualTo(data));
+        Assert.That(managed.Decrypt(platform.Encrypt(data, oaep), oaep), Is.EqualTo(data));
+    }
+#endif
+
+    [Test]
     public void ExportImportRoundTrip()
     {
         using var bclRsa = RSA.Create(2048);

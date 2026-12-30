@@ -25,10 +25,11 @@ The files are not part of the repository. The tests download a file on first use
 
 | Operation | Key sizes | Hash algorithms | What is verified |
 |-----------|-----------|-----------------|------------------|
-| PKCS#1 v1.5 signing | 2048, 3072 | SHA-256, SHA-384, SHA-512 | The exact signature |
-| PSS signing | 2048, 3072 | SHA-256, SHA-384, SHA-512 | Verification, and the private-key operation; `Sign` draws its own salt |
-| PKCS#1 v1.5 and PSS verification | 1024, 2048, 3072 | SHA-1, SHA-256, SHA-384, SHA-512 | Valid and invalid signatures |
+| PKCS#1 v1.5 signing | 2048, 3072 | SHA-224, SHA-256, SHA-384, SHA-512 | The exact signature |
+| PSS signing | 2048, 3072 | SHA-224, SHA-256, SHA-384, SHA-512 | Verification, and the private-key operation; `Sign` draws its own salt |
+| PKCS#1 v1.5 and PSS verification | 1024, 2048, 3072 | SHA-1, SHA-224, SHA-256, SHA-384, SHA-512 | Valid and invalid signatures |
 | PKCS#1 v1.5 verification, ACVP | 2048, 3072, 4096 | SHA-256 | Valid and invalid signatures, with large public exponents |
+| PSS verification, ACVP | 2048 | SHA3-256 | Valid and invalid signatures, with large public exponents |
 | Decryption primitive | 1024, 2048 | — | The exact result, and the rejection of values out of range |
 
 OAEP and PKCS#1 v1.5 encryption have no CAVP vectors. They are compared with the platform and BouncyCastle in both directions, and decryption is tested with Wycheproof.
@@ -77,7 +78,7 @@ The files of the other algorithms are described in [Wycheproof Test Vectors](Wyc
 
 | Algorithm | Files |
 |-----------|-------|
-| RSA | PKCS#1 v1.5 signing, 1024 to 4096 bits, also with primes of unequal size; PKCS#1 v1.5 and PSS verification, PKCS#1 v1.5 and OAEP decryption, 2048 to 8192 bits |
+| RSA | PKCS#1 v1.5 signing, 1024 to 4096 bits, also with primes of unequal size; PKCS#1 v1.5 verification with SHA-2 and SHA-3, PSS verification, PKCS#1 v1.5 and OAEP decryption, 2048 to 8192 bits |
 | ECDSA | Verification on all seven curves with SHA-2 and SHA-3, signatures in DER and in the fixed-length format |
 | ECDH | All seven curves, with encoded public keys |
 | Ed25519, Ed448 | Verification |

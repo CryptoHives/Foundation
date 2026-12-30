@@ -48,6 +48,7 @@ public class NamespaceSwapTests
         Assert.That(oaep == RSAEncryptionPadding.OaepSHA384, Is.True);
         Assert.That(oaep.OaepHashAlgorithm == HashAlgorithmName.SHA384, Is.True);
         Assert.That(oaep != RSAEncryptionPadding.OaepSHA256, Is.True);
+        Assert.That(RSAEncryptionPadding.OaepSHA3_256 == RSAEncryptionPadding.CreateOaep(HashAlgorithmName.SHA3_256), Is.True);
     }
 
 #if !NET462
