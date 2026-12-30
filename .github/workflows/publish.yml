@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Starts the docs workflow on main, which rebuilds the trends databases from this branch.
+name: Publish benchmarks
+
+on:
+  push:
+    branches: [ benchmarks ]
+
+permissions:
+  actions: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+    - run: gh workflow run docfx.yml --repo "$GITHUB_REPOSITORY" --ref main
+      env:
+        GH_TOKEN: ${{ github.token }}
