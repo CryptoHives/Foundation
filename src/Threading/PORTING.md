@@ -82,8 +82,9 @@ new AsyncAutoResetEvent(initialState: false);    // Set() releases ONE waiter, a
 //   AsyncManualResetEvent only: .Reset();   AsyncAutoResetEvent only: .PulseAll() (releases every current waiter)
 //   bool TryWait();    // AsyncManualResetEvent/AsyncCountdownEvent: non-consuming alias of IsSet
 //                      // AsyncAutoResetEvent: CONSUMES the signal, like a completed WaitAsync()
-//   bool TryReset();   // every primitive: IResettable, for returning an idle instance to a pool —
-//                      // declines (false) while waiters are queued. Not a "reset if set".
+//   bool TryReset();   // IResettable, for returning an idle instance to a pool — declines (false)
+//                      // while waiters are queued. Not a "reset if set". Also on AsyncLock,
+//                      // AsyncReaderWriterLock, AsyncConditionVariable and AsyncExchange<T>.
 
 // AsyncCountdownEvent
 sealed class AsyncCountdownEvent {
@@ -100,7 +101,23 @@ sealed class AsyncCountdownEvent {
     int CurrentCount { get; }
 }
 
+// AsyncBarrier
+sealed class AsyncBarrier {
+    AsyncBarrier(int participantCount, bool runContinuationAsynchronously = true, …);
+    AsyncBarrier(int participantCount, Action<AsyncBarrier>? postPhaseAction, …);
+    ValueTask SignalAndWaitAsync(CancellationToken cancellationToken = default);
+    ValueTask SignalAndWaitAsync(TimeSpan timeout, CancellationToken cancellationToken = default);
+    long AddParticipant(); long AddParticipants(int participantCount);
+    void RemoveParticipant(); void RemoveParticipants(int participantCount);
+    int ParticipantCount { get; }
+    int ParticipantsRemaining { get; }
+    long CurrentPhase { get; }
+}
+
 // AsyncReaderWriterLock — using (await rw.ReaderLockAsync(ct)) / (await rw.WriterLockAsync(ct))
+//   ReaderLockAsync, UpgradeableReaderLockAsync, WriterLockAsync, and on the upgradeable-reader
+//   Releaser UpgradeToWriterLockAsync: each (CancellationToken) and (TimeSpan, CancellationToken),
+//   returning ValueTask<Releaser>.
 //   bool TryReaderLock(out Releaser releaser);
 //   bool TryUpgradeableReaderLock(out Releaser releaser);
 //   bool TryWriterLock(out Releaser releaser);
@@ -125,6 +142,14 @@ sealed class AsyncExchange<T> {
     ValueTask<T> ExchangeAsync(T value, TimeSpan timeout, CancellationToken cancellationToken = default);
     bool TryExchange(T value, out T result);   // never waits, never allocates
     bool HasWaiter { get; }
+}
+
+// AsyncReentrantLock — experimental (CHTEXP001). Allocates per acquisition; has no Try* method.
+sealed class AsyncReentrantLock {
+    ValueTask<Releaser> LockAsync(CancellationToken cancellationToken = default);
+    ValueTask<Releaser> LockAsync(TimeSpan timeout, CancellationToken cancellationToken = default);
+    ValueTask<Releaser> LockLeafAsync(CancellationToken cancellationToken = default);   // see the docs
+    ValueTask<Releaser> LockLeafAsync(TimeSpan timeout, CancellationToken cancellationToken = default);
 }
 ```
 
@@ -167,8 +192,9 @@ public async Task FetchAsync(CancellationToken ct)
 3. **Never block on it**: no `.Result` (CHT005), no `.GetAwaiter().GetResult()` (CHT002).
 4. **Never pass it to `Task.WhenAll`/`WhenAny`** — call `.AsTask()` once first, or restructure.
    The compiler enforces this on its own, since those methods take `Task`.
-5. **Always await or discard** every returned `ValueTask`/`Releaser` (CHT008), otherwise the
-   pooled source never returns to the pool.
+5. **Always await** every returned `ValueTask` (CHT008), otherwise the pooled source never returns
+   to the pool, and **dispose** every `Releaser`, otherwise the lock stays held. `_ = …` only
+   silences the diagnostic.
 6. **`AsyncLock` is not reentrant** — re-acquiring on the same call stack deadlocks. If the
    source lock was reentrant, first try narrowing the locked region so nothing nested re-enters it.
    If that is not possible, use `AsyncReentrantLock` (experimental, `CHTEXP001`) and flag it for human review.

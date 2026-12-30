@@ -8,7 +8,7 @@ NIST Special Publication 800-38B specifies the CMAC (Cipher-based Message Authen
 
 - **Document:** NIST SP 800-38B
 - **Title:** Recommendation for Block Cipher Modes of Operation: The CMAC Mode for Authentication
-- **URL:** [csrc.nist.gov/pubs/sp/800-38b/upd1/final](https://csrc.nist.gov/pubs/sp/800-38b/upd1/final)
+- **URL:** [csrc.nist.gov/pubs/sp/800/38/b/upd1/final](https://csrc.nist.gov/pubs/sp/800/38/b/upd1/final)
 - **PDF:** [nvlpubs.nist.gov/…/NIST.SP.800-38B.pdf](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-38B.pdf)
 
 ### Related Standards
@@ -103,7 +103,7 @@ GMAC(K, IV, AAD) = AES-GCM(K, IV, plaintext = ∅, AAD).Tag
 
 - **Document:** NIST SP 800-38D
 - **Title:** Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM) and GMAC
-- **URL:** [csrc.nist.gov/pubs/sp/800-38d/final](https://csrc.nist.gov/pubs/sp/800-38d/final)
+- **URL:** [csrc.nist.gov/pubs/sp/800/38/d/final](https://csrc.nist.gov/pubs/sp/800/38/d/final)
 
 ---
 

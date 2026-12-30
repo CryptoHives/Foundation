@@ -37,8 +37,8 @@ All primitives are backed by `ObjectPool<T>` and return `ValueTask<T>`, which ke
 
 Namespace: `CryptoHives.Foundation.Threading.Pools`
 
-| Class | Description | Namespace |
-|-------|-------------|-----------|
+| Class | Description |
+|-------|-------------|
 | `IGetPooledManualResetValueTaskSource<T>` | Interface for obtaining pooled `IValueTaskSource<T>` implementations (providers return `PooledManualResetValueTaskSource<T>` instances)
 | `ManualResetValueTaskSource<T>` | Abstract base for pooled `IValueTaskSource<T>` implementations 
 | `PooledManualResetValueTaskSource<T>` | Pooled `IValueTaskSource<T>` implementation with automatic pool return 
@@ -47,7 +47,7 @@ Namespace: `CryptoHives.Foundation.Threading.Pools`
 | `ValueTaskSourceObjectPool<T>` | Specialized provider that implements `IGetPooledManualResetValueTaskSource<T>` and returns pooled task sources
 | `ValueTaskSourceObjectPools` | Static helper with shared pool instances and constants
 
-> **Note:** This package no longer bundles [CryptoHives.Foundation.Threading.Analyzers](https://www.nuget.org/packages/CryptoHives.Foundation.Threading.Analyzers) automatically. Install it separately if you want the Roslyn analyzers alongside the Threading library.
+> **Note:** This package does not include [CryptoHives.Foundation.Threading.Analyzers](https://www.nuget.org/packages/CryptoHives.Foundation.Threading.Analyzers). Install it separately if you want the Roslyn analyzers alongside the Threading library.
 
 ---
 
@@ -61,7 +61,7 @@ Namespace: `CryptoHives.Foundation.Threading.Pools`
 - **Non-blocking attempts** — `AsyncLock.TryLock`, `AsyncKeyedLock.TryLock`, `AsyncSemaphore.TryWait`, `AsyncAutoResetEvent.TryWait`, `AsyncManualResetEvent.TryWait`, `AsyncCountdownEvent.TryWait`, `AsyncReaderWriterLock.TryReaderLock` / `TryUpgradeableReaderLock` / `TryWriterLock` / `Releaser.TryUpgradeToWriterLock`, and `AsyncExchange<T>.TryExchange` all probe synchronously without allocating an exception or a `ValueTask`
 - **Configurable continuations** — control whether continuations run synchronously or asynchronously
 - **Custom pools** — supply your own `IGetPooledManualResetValueTaskSource<T>` (or `ObjectPool<T>`) for fine-grained control
-- **Drop-in replacement** — swap the namespace, keep the same `using`-based patterns
+- **Familiar patterns** — locks are released with `using`, as in other async lock libraries
 - **Optional analyzers** — ValueTask misuse caught at compile time via the separate `Threading.Analyzers` package
 
 ---
@@ -141,20 +141,26 @@ private readonly AsyncKeyedLock<string> _locksByTenant =
 
 ```csharp
 private readonly AsyncAutoResetEvent _itemReady = new(initialState: false);
-private readonly Queue<Item> _queue = new();
+private readonly ConcurrentQueue<Item> _queue = new();
 
-// Producer
+// Producers
 public void Enqueue(Item item)
 {
     _queue.Enqueue(item);
-    _itemReady.Set(); // Releases exactly one waiter
+    _itemReady.Set();
 }
 
-// Consumer
-public async Task<Item> DequeueAsync(CancellationToken ct)
+// A single consumer. Signals are not counted, so it empties the queue after each one.
+public async Task ConsumeAsync(CancellationToken ct)
 {
-    await _itemReady.WaitAsync(ct).ConfigureAwait(false);
-    return _queue.Dequeue();
+    while (true)
+    {
+        await _itemReady.WaitAsync(ct).ConfigureAwait(false);
+        while (_queue.TryDequeue(out Item? item))
+        {
+            await ProcessAsync(item, ct).ConfigureAwait(false);
+        }
+    }
 }
 ```
 
@@ -325,7 +331,7 @@ _ = Task.Run(() => RunPeerAsync(ct));
 
 ### Non-Blocking Attempts — `Try*`
 
-Every acquiring primitive exposes a synchronous `Try*` probe that returns `false` instead of throwing
+Every acquiring primitive except `AsyncReentrantLock` exposes a synchronous `Try*` probe that returns `false` instead of throwing
 `TimeoutException` on a miss — no exception, no faulted `ValueTask`, nothing to await. Use them on paths
 that shed work rather than queue it.
 
@@ -375,9 +381,9 @@ var evt = new AsyncAutoResetEvent(
 
 1. **Await a `ValueTask` exactly once.** A second `await` or `AsTask()` call may throw `InvalidOperationException`.
 2. **Avoid calling `AsTask()` before the primitive signals.** With `RunContinuationsAsynchronously=true` (the default), storing the result of `AsTask()` too early causes a severe performance hit. Await the `ValueTask` directly wherever you can.
-3. **Always await or discard a waiter.** If it's left unconsumed, the underlying `IValueTaskSource` never makes it back to the pool.
+3. **Always await a waiter.** If it's left unconsumed, the underlying `IValueTaskSource` never makes it back to the pool. That includes an explicit discard (`_ = …`), which only silences the analyzer.
 
-The separate **Threading.Analyzers** package enforces these rules at compile time.
+The separate **Threading.Analyzers** package reports violations at compile time.
 
 ---
 

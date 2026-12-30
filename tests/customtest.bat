@@ -44,6 +44,6 @@ for /d /r "%root%" %%d in (*obj *bin) do (
 echo Clean up complete.
 
 echo restore %1
-dotnet restore -f "..\CryptoHives .NET Foundation.sln"
-dotnet build --no-restore "..\CryptoHives .NET Foundation.sln"
-dotnet test "..\CryptoHives .NET Foundation.sln"
+dotnet restore -f "%root%..\CryptoHives .NET Foundation.sln"
+dotnet build --no-restore "%root%..\CryptoHives .NET Foundation.sln"
+dotnet test "%root%..\CryptoHives .NET Foundation.sln"

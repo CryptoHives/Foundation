@@ -188,13 +188,19 @@ Releases one or more permits back to the semaphore.
 ## Benchmark Results
 
 The following benchmarks compare `AsyncSemaphore` against `SemaphoreSlim`, `Nito.AsyncEx.AsyncSemaphore`, `Proto.Promises.Threading.AsyncSemaphore` and a Task based reference implementation.
-TODO: Currently benchmarks are only available on uncontended scenarios to measure the overhead of a semaphore acquisition and release.
+One benchmark measures an uncontended acquisition and release, the other one waiters that queue behind the permits.
 
 ### Single Wait/Release Benchmark
 
 Measures the performance of acquiring and releasing a single permit. In the current published results, ProtoPromise is slightly faster than the pooled implementation on raw uncontended throughput, while the pooled implementation preserves the same `ValueTask`-first design and behavior used across this library.
 
 [View live Single Wait/Release benchmark results and trend history →](benchmark-trends/index.html#platform=windows-x64-amd-ryzen-5-7600x&family=AsyncSemaphore&method=WaitRelease&mode=trend)
+
+### Multiple Waiters Benchmark
+
+Takes all permits, queues further waiters behind them, then releases the permits until every waiter has completed. It runs with one and with several permits, and with a varying number of queued waiters.
+
+[View live Multiple Waiters benchmark results and trend history →](benchmark-trends/index.html#platform=windows-x64-amd-ryzen-5-7600x&family=AsyncSemaphore&method=Multiple&mode=trend)
 
 ### Benchmark Analysis
 

@@ -61,13 +61,13 @@ jobs:
         id: threading-compat
         run: |
           echo "## Threading API Compatibility" >> $GITHUB_STEP_SUMMARY
-          if microsoft.dotnet.apicompat.tool \
+          if apicompat \
             --left-assembly main/src/Threading/bin/Release/net10.0/CryptoHives.Foundation.Threading.dll \
             --right-assembly pr/src/Threading/bin/Release/net10.0/CryptoHives.Foundation.Threading.dll \
             --enable-rule-cannot-change-parameter-name false; then
-            echo "? No breaking changes detected" >> $GITHUB_STEP_SUMMARY
+            echo "✅ No breaking changes detected" >> $GITHUB_STEP_SUMMARY
           else
-            echo "?? Potential breaking changes detected" >> $GITHUB_STEP_SUMMARY
+            echo "⚠️ Potential breaking changes detected" >> $GITHUB_STEP_SUMMARY
           fi
 
       - name: Check API compatibility - Memory
@@ -75,13 +75,13 @@ jobs:
         id: memory-compat
         run: |
           echo "## Memory API Compatibility" >> $GITHUB_STEP_SUMMARY
-          if microsoft.dotnet.apicompat.tool \
+          if apicompat \
             --left-assembly main/src/Memory/bin/Release/net10.0/CryptoHives.Foundation.Memory.dll \
             --right-assembly pr/src/Memory/bin/Release/net10.0/CryptoHives.Foundation.Memory.dll \
             --enable-rule-cannot-change-parameter-name false; then
-            echo "? No breaking changes detected" >> $GITHUB_STEP_SUMMARY
+            echo "✅ No breaking changes detected" >> $GITHUB_STEP_SUMMARY
           else
-            echo "?? Potential breaking changes detected" >> $GITHUB_STEP_SUMMARY
+            echo "⚠️ Potential breaking changes detected" >> $GITHUB_STEP_SUMMARY
           fi
 
       - name: Summary

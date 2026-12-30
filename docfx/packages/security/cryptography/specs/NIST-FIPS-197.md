@@ -135,9 +135,9 @@ Ciphertext: 8ea2b7ca 516745bf eafc4990 4b496089
 
 | Specification | Title | Modes |
 |---------------|-------|-------|
-| [SP 800-38A](https://csrc.nist.gov/pubs/sp/800-38a/final) | Recommendation for Block Cipher Modes of Operation | ECB, CBC, CFB, OFB, CTR |
-| [SP 800-38C](https://csrc.nist.gov/pubs/sp/800-38c/upd1/final) | Recommendation for Block Cipher Modes of Operation: CCM | CCM |
-| [SP 800-38D](https://csrc.nist.gov/pubs/sp/800-38d/final) | Recommendation for Block Cipher Modes of Operation: GCM | GCM |
+| [SP 800-38A](https://csrc.nist.gov/pubs/sp/800/38/a/final) | Recommendation for Block Cipher Modes of Operation | ECB, CBC, CFB, OFB, CTR |
+| [SP 800-38C](https://csrc.nist.gov/pubs/sp/800/38/c/upd1/final) | Recommendation for Block Cipher Modes of Operation: CCM | CCM |
+| [SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final) | Recommendation for Block Cipher Modes of Operation: GCM | GCM |
 | [RFC 3610](https://www.rfc-editor.org/rfc/rfc3610) | Counter with CBC-MAC (CCM) | CCM |
 
 ---
@@ -158,7 +158,7 @@ Ciphertext: 8ea2b7ca 516745bf eafc4990 4b496089
 ## References
 
 1. [NIST FIPS 197](https://doi.org/10.6028/NIST.FIPS.197-upd1)
-2. [NIST SP 800-38A](https://csrc.nist.gov/pubs/sp/800-38a/final)
-3. [NIST SP 800-38C](https://csrc.nist.gov/pubs/sp/800-38c/upd1/final)
-4. [NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800-38d/final)
+2. [NIST SP 800-38A](https://csrc.nist.gov/pubs/sp/800/38/a/final)
+3. [NIST SP 800-38C](https://csrc.nist.gov/pubs/sp/800/38/c/upd1/final)
+4. [NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final)
 5. [RFC 3610](https://www.rfc-editor.org/rfc/rfc3610)

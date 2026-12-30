@@ -11,6 +11,9 @@
         }
       ],
       "dest": "api",
+      "properties": {
+        "CustomTestTarget": "net10.0"
+      },
       "includePrivateMembers": false,
       "disableGitFeatures": false,
       "disableDefaultFilter": false
@@ -77,9 +80,6 @@
       "_appLogoPath": {
         "**/*": "images/logo.png"
       }
-    },
-    "xref": [
-      "https://xref.docs.microsoft.com/query?uid={uid}"
-    ]
+    }
   }
 }

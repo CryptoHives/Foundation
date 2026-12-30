@@ -561,14 +561,14 @@ Every implementation uses fixed-size internal buffers sized to its block size â€
 | Keccak-256 (Ethereum) | Yes | No |
 | KMAC support | Yes | .NET 9+ only |
 | HMAC (SHA-2/SHA-3) | Yes (all TFMs, cross-platform) | Yes (OS-dependent) |
-| AES-CMAC | Yes (managed + AES-NI) | No |
+| AES-CMAC | Yes (managed + AES-NI/ARM AES) | No |
 | Poly1305 (standalone) | Yes | No |
-| AES-GCM/CCM | Yes (managed + AES-NI) | Yes (OS-dependent) |
-| ChaCha20-Poly1305 | Yes (managed + SSSE3/AVX2) | .NET 5+ only (OS-dependent) |
+| AES-GCM/CCM | Yes (managed + AES-NI/ARM AES) | Yes (OS-dependent) |
+| ChaCha20-Poly1305 | Yes (managed + SSSE3/AVX2/NEON) | .NET 5+ only (OS-dependent) |
 | XChaCha20-Poly1305 | Yes | No |
-| AES block modes (ECB/CBC/CTR/OFB/CFB/CTS) | Yes (managed + AES-NI) | Yes (OS-dependent) |
-| AES Key Wrap (KW/KWP) | Yes (all TFMs, managed + AES-NI) | KWP .NET 10+, KW .NET 11+ (OS-dependent) |
-| ChaCha20 stream cipher | Yes (managed + SSSE3/AVX2) | No |
+| AES block modes (ECB/CBC/CTR/OFB/CFB/CTS) | Yes (managed + AES-NI/ARM AES) | Yes (OS-dependent) |
+| AES Key Wrap (KW/KWP) | Yes (all TFMs, managed + AES-NI/ARM AES) | KWP .NET 10+, KW .NET 11+ (OS-dependent) |
+| ChaCha20 stream cipher | Yes (managed + SSSE3/AVX2/NEON) | No |
 | HKDF | Yes (all TFMs, pluggable HMAC) | .NET 5+ only |
 | X25519 (RFC 7748) | Yes (all TFMs, fully managed) | .NET 11+ only (OS-dependent) |
 | X448 (RFC 7748) | Yes (all TFMs, fully managed) | No |

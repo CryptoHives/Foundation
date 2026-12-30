@@ -208,9 +208,10 @@ Implements `IResettable` to allow returning this instance to a `DefaultObjectPoo
 **Example**:
 
 ```csharp
-// Using AsyncAutoResetEvent with an object pool
-var pool = new DefaultObjectPool<AsyncAutoResetEvent>(
-    new DefaultPooledObjectPolicy<AsyncAutoResetEvent>());
+// Using AsyncAutoResetEvent with an object pool; PoolFactory is in the CryptoHives.Foundation.Memory package
+ObjectPool<AsyncAutoResetEvent> pool = PoolFactory.CreatePool(
+    create: () => new AsyncAutoResetEvent(),
+    reset: x => x.TryReset());
 
 var ev = pool.Get();
 try
@@ -325,14 +326,20 @@ public class WorkQueue<T>
     public void Enqueue(T item)
     {
         _items.Enqueue(item);
-        _itemReady.Set(); // Signal one consumer
+        _itemReady.Set();
     }
 
-    public async Task<T> DequeueAsync(CancellationToken ct = default)
+    // For a single consumer. Signals are not counted, so it empties the queue after each one.
+    public async Task ConsumeAsync(Func<T, Task> process, CancellationToken ct = default)
     {
-        await _itemReady.WaitAsync(ct);
-        _items.TryDequeue(out var item);
-        return item;
+        while (true)
+        {
+            await _itemReady.WaitAsync(ct);
+            while (_items.TryDequeue(out T? item))
+            {
+                await process(item);
+            }
+        }
     }
 }
 ```

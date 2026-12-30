@@ -22,14 +22,14 @@ mapping below, leave it unchanged and record it in the "Unmapped" report at the 
    CryptoHives type has a *different* semantic (e.g. `AsyncLock` is **not reentrant**),
    stop and flag it rather than silently swapping.
 2. **One concern per commit.** Do the packages/`csproj` wiring first, then async, then
-   memory, then hashing. Build and run tests between each phase.
+   memory, then hashing, then the other phases of §5. Build and run tests between each phase.
 3. **`ValueTask` is single-consumption.** Every CryptoHives async primitive returns
    `ValueTask`/`ValueTask<T>`. It may be awaited **exactly once** and must never be stored
    in a field, awaited twice, `.Result`-ed, or passed to `Task.WhenAll`/`WhenAny`. The
    `CryptoHives.Foundation.Threading.Analyzers` package enforces this — **add it and treat
    its diagnostics as the source of truth** (see §2.5).
-4. Match surrounding code style: nullable is enabled, warnings are errors in this repo;
-   any code you add must compile clean under `TreatWarningsAsErrors=true`.
+4. Match the surrounding code style and the nullable setting of the project. Code you add must
+   not introduce new warnings.
 
 ---
 
@@ -113,11 +113,12 @@ Signatures actually present:
 - `bool IsTaken { get; }`
 - `bool TryLock(out Releaser releaser)` — acquires only if the lock is free right now; never
   waits, never allocates, never throws. Replaces `Monitor.TryEnter` / `SemaphoreSlim.Wait(0)`.
-  On `false` the `out` releaser is `default` — **do not dispose it** (throws in `DEBUG`).
+  On `false` the `out` releaser is `default` — **do not dispose it**.
 
 Rules:
 - **`AsyncLock` is NOT recursive.** If the original lock was taken re-entrantly (same call
-  stack re-acquires), do not port it — flag it. Re-entrant acquisition will deadlock.
+  stack re-acquires), do not port it to `AsyncLock` — re-entrant acquisition will deadlock. Flag it;
+  `AsyncReentrantLock` (§2.1) is the experimental alternative.
 - The `Releaser` is a `readonly struct` implementing `IDisposable`/`IAsyncDisposable`.
   Release **only** by disposing it via `using`. Do not store it in a field.
 - Do not `.GetAwaiter().GetResult()` the `ValueTask<Releaser>` (blocking) — that is CHT002.
@@ -232,7 +233,7 @@ ReadOnlySequence<byte> result = writer.GetReadOnlySequence();
 
 Critical rules:
 - It is `IDisposable` and rents from `ArrayPool<T>.Shared`. **Always `using`** it so pooled
-  arrays are returned. Never let one escape its scope.
+  arrays are returned. Never let one escape its scope, except through `LeaseSequence()` below.
 - The `ReadOnlySequence<T>` from `GetReadOnlySequence()` is **only valid until the next
   write or `Dispose()`**. Fully consume/copy it before disposing. When the payload has to
   outlive the `using`, do not copy it — return `writer.LeaseSequence()` instead. The lease
@@ -394,7 +395,8 @@ target frameworks (including legacy TFMs where the BCL lacks e.g. SHA-3).
 
 ### 4.1 One-shot hashing (preferred — pooled, allocation-light)
 
-Concrete classes expose static `HashData` / `TryHashData` that pool their instance:
+Concrete classes, except `CShake128` and `CShake256`, expose static `HashData` / `TryHashData` that pool
+their instance:
 
 ```csharp
 byte[] digest = SHA256.HashData(data);                        // ReadOnlySpan<byte> or ReadOnlySequence<byte>
@@ -531,7 +533,6 @@ and convert implicitly from and to the in-box ones.
   16384 bits in steps of 64; leave code that needs other sizes unchanged and report it.
 - **Not supported:** `DeriveKeyTls`, explicit curve parameters, RSA with MD5, ECDSA and ECDH on net462,
   and ECDH on netstandard2.0.
-
 - **Signatures of `ECDsa`** are deterministic (RFC 6979). Report code or tests that expect two signatures
   of the same data to differ.
 
@@ -583,13 +584,14 @@ Work phase by phase; build + test after each:
    PEM export to its `TryExport` form.
 
 Verification checklist:
-- [ ] Solution builds clean under `TreatWarningsAsErrors=true`.
+- [ ] Solution builds without new warnings.
 - [ ] Zero unresolved `CHT001`–`CHT013` diagnostics.
 - [ ] All existing tests pass. For hashing, add/keep a test asserting the new digest equals
       a known-answer vector or the pre-port output for representative inputs.
 - [ ] No `ValueTask` stored in a field, awaited twice, `.Result`-ed, or `WhenAll`-ed.
 - [ ] Every `ArrayPoolBufferWriter<T>`, `ArrayPoolMemoryStream`, `PooledSegment<T>`, and
-      `ObjectOwner<T>` is in a `using` scope; no pooled buffer or `ReadOnlySequence` escapes it.
+      `ObjectOwner<T>` is in a `using` scope; no pooled buffer or `ReadOnlySequence` escapes it,
+      except through `LeaseSequence()`.
 - [ ] No `AsyncLock` used re-entrantly.
 - [ ] No code uses a `PooledSegment<T>` segment or its backing array after `Dispose`.
 - [ ] `TrySetSegment` return value is checked; it is not used as a resize/grow operation.
