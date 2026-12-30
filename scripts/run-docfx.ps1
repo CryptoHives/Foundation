@@ -3,7 +3,8 @@
 
 # run-docfx.ps1
 # Compiles DocFX documentation and optionally serves the content
-# Usage: .\scripts\run-docfx.ps1 [-Serve] [-Port 8080] [-NoBuild]
+# Usage: .\scripts\run-docfx.ps1 [-Serve] [-Port 8080] [-NoBrowser] [-NoBuild] [-Clean]
+#            [-SkipTrends] [-BenchmarkArchive <path>] [-DryRun]
 
 [CmdletBinding()]
 param(
@@ -199,9 +200,7 @@ if ($Serve) {
         exit 1
     }
 
-    # `docfx <config> --serve` builds *and* serves, so using it here rebuilt everything a second
-    # time after the build above - and ignored -NoBuild entirely. `docfx serve <folder>` only
-    # serves, which is what this step is for.
+    # `docfx <config> --serve` would build again; `docfx serve <folder>` only serves.
     $serveArgs = @("serve", $siteOutput, "--port", $Port)
     if (-not $NoBrowser) { $serveArgs += "--open-browser" }
 
@@ -232,9 +231,7 @@ else {
     Write-Host "To view the documentation, run:"
     Write-Host "  .\scripts\run-docfx.ps1 -Serve"
     Write-Host ""
-    # Opening the files directly used to be suggested here. It does not work for the benchmark
-    # trends pages: they fetch a SQLite database over XHR, which browsers block under file://
-    # regardless of what is on disk. Serving over HTTP is the only way those pages have data.
+    # The trends pages fetch a SQLite database over XHR, which browsers block under file://.
     Write-Host "Note: the benchmark trends pages need to be served over HTTP - opening" -ForegroundColor DarkGray
     Write-Host "      $siteOutput\index.html directly leaves their charts empty." -ForegroundColor DarkGray
     Write-Host ""

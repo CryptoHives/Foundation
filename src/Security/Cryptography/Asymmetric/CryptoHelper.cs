@@ -37,6 +37,10 @@ internal static class CryptoHelper
         if (hashAlgorithm == HashAlgorithmName.SHA256) return 32;
         if (hashAlgorithm == HashAlgorithmName.SHA384) return 48;
         if (hashAlgorithm == HashAlgorithmName.SHA512) return 64;
+        if (hashAlgorithm == HashAlgorithmName.SHA3_256) return 32;
+        if (hashAlgorithm == HashAlgorithmName.SHA3_384) return 48;
+        if (hashAlgorithm == HashAlgorithmName.SHA3_512) return 64;
+        if (hashAlgorithm.Name == "SHA224") return 28;
         throw new CryptographicException($"Unsupported hash algorithm: {hashAlgorithm.Name}");
     }
 
@@ -129,6 +133,7 @@ internal static class CryptoHelper
         if (hashAlgorithm.Name == "SHA3-256") return CH.Hash.SHA3_256.Create();
         if (hashAlgorithm.Name == "SHA3-384") return CH.Hash.SHA3_384.Create();
         if (hashAlgorithm.Name == "SHA3-512") return CH.Hash.SHA3_512.Create();
+        if (hashAlgorithm.Name == "SHA224") return CH.Hash.SHA224.Create();
         throw new CryptographicException($"Unsupported hash algorithm: {hashAlgorithm.Name}");
     }
 

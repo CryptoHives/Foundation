@@ -95,7 +95,7 @@ public class AsymmetricWycheproofTests
         HashAlgorithmName sha = Hash(group, "sha");
         using RSAKeyParameters key = Pkcs8PrivateKey(Bytes(group, "privateKeyPkcs8"));
         return IsExpected(RSAPkcs1.Sign(CryptoHelper.HashData(sha, Bytes(test, "msg")), sha, key), test, "sig");
-    }, applies: (group, _) => Text(group, "sha") != "SHA-224");
+    });
 
     [TestCaseSource(nameof(RsaPssFiles))]
     public Task RsaPssVerification(string file) => Check(file, (group, test) => {

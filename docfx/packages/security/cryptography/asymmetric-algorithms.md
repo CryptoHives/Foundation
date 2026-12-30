@@ -35,7 +35,6 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 
 - DSA, ElGamal and finite-field Diffie-Hellman
 - Curves other than the seven of `ECDsa` and `ECDiffieHellman`, and curves with explicit parameters
-- RSA with SHA-3
 - Ed25519ctx, Ed25519ph and Ed448ph
 - Schnorr signatures (BIP 340), which Bitcoin uses for Taproot
 - HPKE (RFC 9180) and hybrid schemes such as X-Wing
@@ -86,7 +85,9 @@ using CryptographicException = System.Security.Cryptography.CryptographicExcepti
 |------|--------|-------------|
 | `RSA.Create()` | 2048 bits, 1024 on .NET Framework | 2048 bits |
 | `RSA.Create(int)` | From 512 bits (macOS: 1024) to 16384 bits (macOS: 8192) | 1024 to 16384 bits in steps of 64 (macOS: to 8192) |
-| `RSA` with SHA-3 | Depends on the platform | Not supported |
+| `RSA` with SHA-3 | Depends on the platform | Supported |
+| `RSA` with MD5 | Supported | Not supported |
+| `RSA` with SHA-224 | Not supported | Verification only |
 | `ECDsa.Create()`, `ECDiffieHellman.Create()` | P-521 | P-256 |
 | Curves with explicit parameters | Depends on the platform | Not supported |
 | `ECDsa` nonces | Random | Deterministic (RFC 6979) |

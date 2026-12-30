@@ -10,8 +10,8 @@ against the shipped source. Do not invent members. Human-oriented docs live in `
   `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) and the `PbeOptions` family;
   `.Rng` holds `RandomNumberGenerator` (see *Random numbers* below)
 - **What it is:** fully managed, deterministic, cross-platform implementations of hashes,
-  MACs, KDFs, ciphers, X25519/X448 key agreement, RSA, ECDSA/ECDH, Ed25519/Ed448, and post-quantum KEMs and signatures. Hash and cipher types **extend the
-  `System.Security.Cryptography` base types**, and `.Kem` / `.Dsa` **mirror their names and
+  MACs, KDFs, ciphers, X25519/X448 key agreement, RSA, ECDSA/ECDH, Ed25519/Ed448, and post-quantum
+  KEMs and signatures. Hash and cipher types **extend the `System.Security.Cryptography` base types**, and `.Kem` / `.Dsa` **mirror their names and
   signatures**, so they are drop-in where those are expected — with the deliberate exceptions
   listed under *Key formats*, which are compile errors rather than silent behaviour changes.
   Hardware intrinsics (AES-NI, ARM Crypto, AVX2, NEON, SSE/SSSE3) are used for performance
@@ -48,6 +48,7 @@ sha.TryGetHashAndReset(dest, out int n);
 
 Prefer the static `HashData`/`TryHashData` for one-shot cases (allocation-light, accept
 `ReadOnlySequence<byte>` — pairs with `ArrayPoolBufferWriter.GetReadOnlySequence()`).
+`CShake128` and `CShake256` do not have them; use `Create`.
 
 **Available types (use the exact class name):**
 - SHA-2: `SHA224` `SHA256` `SHA384` `SHA512` `SHA512_224` `SHA512_256`
@@ -100,7 +101,8 @@ KMAC: `KMac128` / `KMac256`:
 ```csharp
 static KMac128 Create(byte[] key, int outputBytes = 32, string? customization = null);
 ```
-Also available: `AesCmac`, `AesGmac`, `Poly1305Mac`.
+Also available: `AesCmac`, `AesGmac`, `Poly1305Mac`. Keyed BLAKE is in `.Hash`:
+`Blake2b.CreateKeyed(key)`, `Blake2s.CreateKeyed(key)` and `Blake3.CreateKeyed(key)`.
 
 ---
 
@@ -121,7 +123,8 @@ byte[] okm = Hkdf.DeriveKey(
 byte[] dk = Pbkdf2.DeriveKey(
     key => HmacSha256.Create(key), password, salt, iterations, outputLength /* or Span dest */);
 ```
-Also available: `Kbkdf`, `ConcatKdf`.
+Also available: `Kbkdf`, `ConcatKdf`, and in `.Hash` the key derivation of BLAKE3,
+`Blake3.CreateDeriveKey(context)`.
 
 ---
 
@@ -228,17 +231,18 @@ bool valid = key.VerifyData(data, signature);
 
 `using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`
 
-RFC 8017 with SHA-1, SHA-256, SHA-384 and SHA-512. **`RSA`** (all targets) derives from the in-box class of the
-same name. Replace `using System.Security.Cryptography;` with the namespace above; the code stays the same.
-`RSAParameters`, `RSASignaturePadding`, `RSAEncryptionPadding` and `HashAlgorithmName` are in the same
-namespace and convert implicitly from and to the in-box types.
+RFC 8017 with SHA-1, SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384 and SHA3-512, and SHA-224 for verification
+only. **`RSA`** (all targets) derives from the in-box class of the same name. Replace
+`using System.Security.Cryptography;` with the namespace above; the code stays the same. `RSAParameters`,
+`RSASignaturePadding`, `RSAEncryptionPadding` and `HashAlgorithmName` are in the same namespace and convert
+implicitly from and to the in-box types.
 
 Where `RSA` differs from the in-box type:
 
 - `Create` accepts 1024 to 16384 bits in steps of 64, and `Create()` gives 2048 bits (the in-box type gives
   1024 on .NET Framework). Imported keys can have any size up to 16384 bits. A new key pair comes from the
   platform, on first use; macOS cannot generate more than 8192 bits.
-- PSS uses a salt of the hash length, and there is no SHA-3.
+- PSS uses a salt of the hash length, and there is no MD5. SHA-3 does not depend on the platform.
 - An import of a private key needs all parameters (`D`, `P`, `Q`, `DP`, `DQ`, `InverseQ`).
 - `CryptographicException` and files that need both namespaces: see ECDSA and ECDH below.
 

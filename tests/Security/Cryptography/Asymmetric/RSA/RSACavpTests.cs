@@ -24,7 +24,7 @@ public class RSACavpTests
     private static readonly ConcurrentDictionary<string, byte[][]> _keys = new();
 
     [Test]
-    public async Task Pkcs1SignatureGeneration([Values(2048, 3072)] int bits, [Values("SHA256", "SHA384", "SHA512")] string hashName)
+    public async Task Pkcs1SignatureGeneration([Values(2048, 3072)] int bits, [Values("SHA224", "SHA256", "SHA384", "SHA512")] string hashName)
     {
         foreach (CavpVector vector in await SignatureVectors("SigGen15_186-3.txt", bits, hashName).ConfigureAwait(false))
         {
@@ -39,7 +39,7 @@ public class RSACavpTests
     }
 
     [Test]
-    public async Task PssSignatureGeneration([Values(2048, 3072)] int bits, [Values("SHA256", "SHA384", "SHA512")] string hashName)
+    public async Task PssSignatureGeneration([Values(2048, 3072)] int bits, [Values("SHA224", "SHA256", "SHA384", "SHA512")] string hashName)
     {
         foreach (CavpVector vector in await SignatureVectors("SigGenPSS_186-3.txt", bits, hashName).ConfigureAwait(false))
         {
@@ -57,7 +57,7 @@ public class RSACavpTests
 
     [Test]
     public async Task Pkcs1SignatureVerification(
-        [Values(1024, 2048, 3072)] int bits, [Values("SHA1", "SHA256", "SHA384", "SHA512")] string hashName)
+        [Values(1024, 2048, 3072)] int bits, [Values("SHA1", "SHA224", "SHA256", "SHA384", "SHA512")] string hashName)
     {
         foreach (CavpVector vector in await SignatureVectors("SigVer15_186-3.rsp", bits, hashName).ConfigureAwait(false))
         {
@@ -71,7 +71,7 @@ public class RSACavpTests
 
     [Test]
     public async Task PssSignatureVerification(
-        [Values(1024, 2048, 3072)] int bits, [Values("SHA1", "SHA256", "SHA384", "SHA512")] string hashName)
+        [Values(1024, 2048, 3072)] int bits, [Values("SHA1", "SHA224", "SHA256", "SHA384", "SHA512")] string hashName)
     {
         foreach (CavpVector vector in await SignatureVectors("SigVerPSS_186-3.rsp", bits, hashName).ConfigureAwait(false))
         {

@@ -113,7 +113,7 @@ public sealed class ChaCha20Poly1305 : IAeadCipher
 - Key Size: 256 bits (32 bytes)
 - Nonce Size: 12 bytes (96 bits)
 - Tag Size: 16 bytes (128 bits)
-- Performance: Fast on all platforms; SSSE3/AVX2 accelerated, no AES-NI dependency
+- Performance: Fast on all platforms; SSSE3/AVX2/NEON accelerated, no AES-NI dependency
 
 **Security:**
 - IETF standard (RFC 8439)
@@ -151,7 +151,7 @@ public sealed class XChaCha20Poly1305 : IAeadCipher
 - Key Size: 256 bits (32 bytes)
 - Nonce Size: 24 bytes (192 bits) - larger than ChaCha20
 - Tag Size: 16 bytes (128 bits)
-- Performance: Same as ChaCha20-Poly1305; SSSE3/AVX2 accelerated
+- Performance: Same as ChaCha20-Poly1305; SSSE3/AVX2/NEON accelerated
 
 **Security:**
 - Extended nonce version of ChaCha20-Poly1305
@@ -497,7 +497,7 @@ public sealed class ChaCha20 : SymmetricCipher
 - Block Size: 1 byte (stream cipher, processes any length)
 - Counter: 32-bit initial block counter (configurable via `InitialCounter`)
 - Data limit: 256 GiB for one key and nonce, less with a higher `InitialCounter`; more data throws a `CryptographicException`
-- Performance: SSSE3/AVX2 hardware accelerated
+- Performance: SSSE3/AVX2/NEON hardware accelerated
 
 **Security:**
 - IETF standard (RFC 8439)
@@ -563,7 +563,7 @@ chacha.IV = nonce;
 | **AES-128** | Block | 128 bits | 16B / 16B | ECB, CBC, CTR, OFB, CFB, CTS | AES-NI, ARM AES | General purpose, compliance |
 | **AES-192** | Block | 192 bits | 16B / 16B | ECB, CBC, CTR, OFB, CFB, CTS | AES-NI, ARM AES | Higher security margin |
 | **AES-256** | Block | 256 bits | 16B / 16B | ECB, CBC, CTR, OFB, CFB, CTS | AES-NI, ARM AES | Maximum AES security |
-| **ChaCha20** | Stream | 256 bits | — / 12B | Stream | SSSE3/AVX2 | Software-only, mobile |
+| **ChaCha20** | Stream | 256 bits | — / 12B | Stream | SSSE3/AVX2/NEON | Software-only, mobile |
 
 ---
 
@@ -590,8 +590,8 @@ XTS is not supported, so there is no mode for the encryption of disks or sectors
 | **AES-GCM** | 128/192/256 | 12 bytes | 16 bytes | Very fast* | AES-NI + PCLMULQDQ/VPCLMULQDQ | General purpose, high throughput |
 | **AES-CCM** | 128/192/256 | 7-13 bytes | 4-16 bytes | Moderate* | AES-NI | IoT, small messages |
 | **AES-GCM-SIV** | 128/256 | 12 bytes | 16 bytes | Fast* | AES-NI + PCLMULQDQ | Nonces that may repeat |
-| **ChaCha20-Poly1305** | 256 | 12 bytes | 16 bytes | Fast | SSSE3/AVX2 | Software-only, mobile |
-| **XChaCha20-Poly1305** | 256 | 24 bytes | 16 bytes | Fast | SSSE3/AVX2 | Random nonces safe |
+| **ChaCha20-Poly1305** | 256 | 12 bytes | 16 bytes | Fast | SSSE3/AVX2/NEON | Software-only, mobile |
+| **XChaCha20-Poly1305** | 256 | 24 bytes | 16 bytes | Fast | SSSE3/AVX2/NEON | Random nonces safe |
 | **Ascon-AEAD128** | 128 | 16 bytes | 16 bytes | Fast | - | Lightweight, embedded |
 
 *With AES-NI hardware acceleration. Without hardware: ChaCha20 is typically faster.

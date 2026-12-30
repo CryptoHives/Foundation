@@ -23,7 +23,7 @@ Target frameworks are centrally controlled by `targets.props` and vary by IDE/OS
 - `AllowUnsafeBlocks=false` globally — only `Cryptography.csproj` overrides this to `true`
 - `CheckForOverflowUnderflow=true` globally — `Cryptography.csproj` disables this (intentional bit-manipulation in crypto operations)
 - `IsAotCompatible=true` for .NET 8+ targets
-- Strong-name signing is active when `CryptoHives.Foundation.Key.snk` exists in the repo root (not checked in by default; SIGNASSEMBLY compile constant is set when signing)
+- Strong-name signing is active when `CryptoHives.Foundation.Key.snk` exists in the repo root (SIGNASSEMBLY compile constant is set when signing). The key pair is public, in `nuget/CryptoHives.Foundation.Key.zip`: it is only an identity, not a secret. The unpacked file stays ignored by git, because its presence switches signing on. Default builds are unsigned on purpose, so that the tests can use the third-party libraries that have no strong name
 - Experimental algorithms are compiled in (`#if EXPERIMENTAL`) unless `/p:EnableExperimentalAlgorithms=false` is passed at build time
 
 ## Code Style
@@ -114,7 +114,7 @@ The Roslyn analyzers (`CryptoHives.Foundation.Threading.Analyzers`, added separa
 - Add to an existing test file where one fits; no Arrange/Act/Assert comments
 - A test that takes many seconds gets `[Explicit]` and `[Category("Slow")]` (for a case: `Explicit = true`, `Category = "Slow"`), so pull requests and Test Explorer skip it; the weekly `acvp-full-vectors.yml` runs them with `--filter "TestCategory=Slow"`. Every slow test is explicit: NUnit drops explicit tests from a filter that also selects others or negates anything
 - Cryptography tests use **BouncyCastle**, **NaCl.Core**, **HashifyNET**, and other reference implementations for cross-validation
-- Threading tests benchmark against **AsyncKeyedLock**, **Nito.AsyncEx**, **NeoSmart.AsyncLock**, **ProtoPromise**, **KeyedSemaphores**, **Dao.IndividualLock**, **AsyncUtilities**, **Microsoft.VisualStudio.Threading**, and (net10.0 only) **DotNext.Threading**
+- Threading tests benchmark against **AsyncKeyedLock**, **Nito.AsyncEx**, **NeoSmart.AsyncLock**, **ProtoPromise**, **KeyedSemaphores**, **Dao.IndividualLock**, **AsyncUtilities**, **Microsoft.VisualStudio.Threading**, and (net10.0 and later) **DotNext.Threading**
 - Benchmark runs are recorded on the orphan `benchmarks` branch as `<package>/<code-commit>/<platform>/<framework>[-<run-config>]/`, keyed by the commit measured rather than the commit recording it; the trends database under `docfx/**/benchmark-trends/` is generated from it at build time and is not committed. Each run's `run.json` also records the resolved version of every third-party library it measured against, and the settings `run-benchmarks.ps1` wrote to `run-config.json` (runtime-async off, masked ISA, in-process) that name the `-<run-config>` suffix. Record with `update-benchmark-docs.ps1 -DestDir <archive worktree>`, rebuild locally with `build-trends-database.ps1`
 - `tests/Directory.Build.props` imports the root props and adds shared `GlobalSuppressions.cs`
 - Some test-only packages (e.g., `Konscious.Security.Cryptography.Blake2`, `Blake3`) are excluded when strong-name signing is active because they are not signed
@@ -125,4 +125,3 @@ The Roslyn analyzers (`CryptoHives.Foundation.Threading.Analyzers`, added separa
 - CI pipelines: `azure-pipelines.yml` → `.azurepipelines/test.yml` (test matrix across Windows/Linux/macOS), `azure-pipelines-nuget.yml` (NuGet packaging on main). GitHub Actions cover PR validation with Codecov (`buildandtest.yml`), formatting (`format-check.yml`), public API compatibility (`api-compat.yml`) and the docs site (`docfx.yml`); check for overlap with Azure DevOps before adding a pipeline. Weekly/monthly workflows (published packages, Mono runtimes) are described in `.github/CLAUDE.md`
 - Docs build locally with `scripts/run-docfx.ps1`
 - `ContinuousIntegrationBuild=true` is set automatically in CI (enables deterministic builds, source linking); disabled when `CollectCoverage=true`
-- Deterministic builds require `CryptoHives.Foundation.Key.snk` to be present for strong-name signing

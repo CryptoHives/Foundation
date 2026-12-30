@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       run_macos:
-        description: 'Force macOS tests to run (arm64/Apple Silicon) on this run, even for a branch push.'
+        description: 'Include the macOS (arm64/Apple Silicon) tests, which otherwise run only on main.'
         type: boolean
         default: false
       customtesttarget:
@@ -52,10 +52,9 @@ jobs:
       fail-fast: false
       matrix:
         # Define the matrix of OS and projects, these values can be permutated.
-        # macOS (arm64/Apple Silicon) runners are costly, so only include macOS on main,
-        # on pull requests, or when manually dispatched with run_macos=true. Other pushes
-        # (e.g. feature branches) run ubuntu + windows only.
-        os: ${{ startsWith(inputs.customtesttarget, 'net4') && fromJSON('["windows-latest"]') || (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event.inputs.run_macos == 'true') && fromJSON('["ubuntu-latest", "windows-latest", "macOS-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
+        # macOS (arm64/Apple Silicon) runners are scarce, so only include macOS on main or when
+        # manually dispatched with run_macos=true.
+        os: ${{ startsWith(inputs.customtesttarget, 'net4') && fromJSON('["windows-latest"]') || (github.ref == 'refs/heads/main' || github.event.inputs.run_macos == 'true') && fromJSON('["ubuntu-latest", "windows-latest", "macOS-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
         csproj:
           - name: Threading
             folder: './tests'
@@ -153,4 +152,4 @@ jobs:
       with:
         dotnet-version: 10.x
     - run: dotnet tool update -g docfx
-    - run: docfx docfx/docfx.json
+    - run: docfx docfx/docfx.json --warningsAsErrors

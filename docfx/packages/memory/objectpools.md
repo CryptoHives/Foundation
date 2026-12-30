@@ -104,7 +104,7 @@ The shared `StringBuilder` pool uses the following default settings:
 
 ## Thread Safety
 
-? **Thread-safe**. The underlying pool is thread-safe, and `ObjectOwner<StringBuilder>` can be used concurrently across threads (each thread gets its own owner instance).
+**Thread-safe**. The underlying pool is thread-safe, and `ObjectOwner<StringBuilder>` can be used concurrently across threads (each thread gets its own owner instance).
 
 ## Best Practices
 
