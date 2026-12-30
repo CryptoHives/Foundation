@@ -27,7 +27,7 @@ A `valid` case must give the exact result, and an `invalid` one must be rejected
 | ML-KEM | Key generation, encapsulation, and decapsulation with a seed and with an expanded key |
 | ML-DSA | Signing with a seed and with an expanded key, and verification |
 
-For ML-DSA the cases with an external μ are skipped, because the library does not sign it. For PBKDF2 the RFC 6070 case with 16,777,216 iterations is skipped, because it takes too long.
+For ML-DSA the cases with an external μ are skipped, because the library does not sign it. For PBKDF2 the RFC 6070 case with 16,777,216 iterations runs only in the weekly test run.
 
 ## Results that differ or are a choice
 
