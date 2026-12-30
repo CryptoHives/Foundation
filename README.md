@@ -6,7 +6,7 @@ recorded benchmark runs, so that recording a run does not add to the tree everyo
 ## Layout
 
 ```
-<package>/<code-commit>/<platform>/<framework>/
+<package>/<code-commit>/<platform>/<framework>[-<run-config>]/
     run.json          what the numbers measure, and which library versions they measure against
     machine-spec.md   the machine and runtime they were measured on
     <scenario>.md     one BenchmarkDotNet report per benchmark class
@@ -22,6 +22,9 @@ recording overwrote the first file by file, since every report has the same name
 covering several runtimes in one BenchmarkDotNet invocation instead lands in one directory and
 splits per row, because BenchmarkDotNet moves the runtime into a table column as soon as it varies.
 
+A run with other settings than the default, such as a masked instruction set, gets a directory of its
+own with the name of its run configuration as a suffix, for example `net11.0-isa-avx2`.
+
 Nothing here is ever overwritten: a new run is a new directory. That is what lets the trends
 database be rebuilt from a plain directory listing rather than by replaying git history, and it
 means a run can be corrected or withdrawn by editing one directory.
@@ -34,13 +37,10 @@ From a checkout of the code branch, with results in `tests/<Package>/BenchmarkDo
 git worktree add ../foundation-bench benchmarks
 ./scripts/update-benchmark-docs.ps1 -Project Threading -DestDir ../foundation-bench/threading
 cd ../foundation-bench && git add . && git commit && git push
-gh workflow run docfx.yml     # publish it: pushing this branch does not
 ```
 
-That last step is not optional. The trends database is generated when the docs workflow runs, and a
-push to this branch cannot start it — GitHub only runs workflows that exist in the pushed ref, and
-this branch carries no `.github/` directory. Without the dispatch the run sits here unpublished
-until something else pushes to `main`.
+The push publishes the run: `.github/workflows/publish.yml` starts the docs workflow on `main`, which
+rebuilds the trends databases from this branch.
 
 `update-benchmark-docs.ps1` writes `run.json`, defaulting the code commit to `HEAD`. Pass
 `-CodeCommit` when recording a run after the fact, or when HEAD has moved on since the run.
@@ -50,7 +50,7 @@ until something else pushes to `main`.
 `run.json` also carries a `packages` block: the version of every library the run measured
 against, read from the benchmark project's resolved NuGet graph
 (`obj/project.assets.json`). Pass `-TargetFramework` if the benchmarks did not run on the
-default `net10.0`, since the resolved graph is per framework.
+default `net11.0`, since the resolved graph is per framework.
 
 This exists because a competitor's trend line steps when that competitor ships a release just as
 readily as when our own code changes, and nothing else in a recorded run distinguishes the two —
