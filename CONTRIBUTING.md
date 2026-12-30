@@ -42,7 +42,7 @@ ones; the DCO check accepts that too.
 Then push to your fork and open the pull request. CI builds and tests every target framework — if
 something fails and it isn't obvious why, just ask in the PR and we'll help. We may suggest a few
 changes before merging; that's a normal part of the conversation, not a rejection.
-There is also a `scripts/customtest.bat` helper that runs tests against a specified target framework.
+There is also a `tests/customtest.bat` helper that runs tests against a specified target framework.
 
 ## Using AI tools
 

@@ -11,8 +11,8 @@ param(
     [ValidateSet("net11.0", "net10.0", "net8.0", "net48")]
     [string]$Framework = "net10.0",
 
-    [Parameter(HelpMessage = "Specific test project to run (e.g., Threading, Memory, or empty for all)")]
-    [ValidateSet("", "Threading", "Memory", "Threading.Analyzers")]
+    [Parameter(HelpMessage = "Specific test project to run (e.g., Threading, Cryptography, or empty for all)")]
+    [ValidateSet("", "Threading", "Memory", "Cryptography", "Threading.Analyzers")]
     [string]$Project = "",
 
     [Parameter(HelpMessage = "Build configuration")]
@@ -28,9 +28,6 @@ param(
 
     [Parameter(HelpMessage = "Skip report generation (only run tests with coverage)")]
     [switch]$SkipReport,
-
-    [Parameter(HelpMessage = "Clean previous results before running")]
-    [switch]$Clean,
 
     [Parameter(HelpMessage = "Dry run - show commands without executing")]
     [switch]$DryRun
@@ -71,34 +68,33 @@ if (-not (Test-Path $coverletSettings)) {
     exit 1
 }
 
-# Clean previous results if requested or by default
-if ($Clean -or -not $DryRun) {
-    Write-Host "Cleaning previous results..." -ForegroundColor Yellow
+# Clean previous results
+Write-Host "Cleaning previous results..." -ForegroundColor Yellow
 
-    if (Test-Path $codeCoverageDir) {
-        if ($DryRun) {
-            Write-Host "  [DRY RUN] Would remove: $codeCoverageDir" -ForegroundColor Yellow
-        } else {
-            Remove-Item -Path $codeCoverageDir -Recurse -Force -ErrorAction SilentlyContinue
-            Write-Host "  Removed: $codeCoverageDir" -ForegroundColor Gray
-        }
+if (Test-Path $codeCoverageDir) {
+    if ($DryRun) {
+        Write-Host "  [DRY RUN] Would remove: $codeCoverageDir" -ForegroundColor Yellow
+    } else {
+        Remove-Item -Path $codeCoverageDir -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host "  Removed: $codeCoverageDir" -ForegroundColor Gray
     }
-
-    if (Test-Path $testResultsDir) {
-        if ($DryRun) {
-            Write-Host "  [DRY RUN] Would remove: $testResultsDir" -ForegroundColor Yellow
-        } else {
-            Remove-Item -Path $testResultsDir -Recurse -Force -ErrorAction SilentlyContinue
-            Write-Host "  Removed: $testResultsDir" -ForegroundColor Gray
-        }
-    }
-    Write-Host ""
 }
+
+if (Test-Path $testResultsDir) {
+    if ($DryRun) {
+        Write-Host "  [DRY RUN] Would remove: $testResultsDir" -ForegroundColor Yellow
+    } else {
+        Remove-Item -Path $testResultsDir -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host "  Removed: $testResultsDir" -ForegroundColor Gray
+    }
+}
+Write-Host ""
 
 # Determine test target
 $testTarget = $solutionFile
 if ($Project) {
-    $testTarget = Join-Path $repoRoot "tests\$Project\$Project.Tests.csproj"
+    $testFolder = if ($Project -eq "Cryptography") { "Security\Cryptography" } else { $Project }
+    $testTarget = Join-Path $repoRoot "tests\$testFolder\$Project.Tests.csproj"
     if (-not (Test-Path $testTarget)) {
         Write-Host "ERROR: Test project not found at $testTarget" -ForegroundColor Red
         exit 1

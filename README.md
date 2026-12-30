@@ -163,7 +163,7 @@ Pooled async synchronization primitives for .NET, built on `ObjectPool<T>` and `
 - `AsyncReentrantLock` — exclusive lock that a nested call on the same flow can re-acquire (experimental, opt in with `CHTEXP001`; allocates per acquisition)
 
 All primitives support `CancellationToken` and `ConfigureAwait(false)` without extra allocations, timeout support via `TimeProvider` (an `ITimer` is only allocated once there's actual contention). 
-New in 0.7: synchronous non-blocking attempts — `TryLock` / `TryWait` / `TryReaderLock` / `TryUpgradeableReaderLock` / `TryWriterLock` / `Releaser.TryUpgradeToWriterLock` — that return `false` on a miss instead of throwing.
+Synchronous non-blocking attempts — `TryLock` / `TryWait` / `TryReaderLock` / `TryUpgradeableReaderLock` / `TryWriterLock` / `Releaser.TryUpgradeToWriterLock` — return `false` on a miss instead of throwing.
 
 A Roslyn analyzer that catches common `ValueTask` usage mistakes ships as a standalone package.
 
@@ -333,6 +333,10 @@ Security comes first here. If you find a vulnerability, please don't open a publ
 
 Packages aren't code-signed yet. The Keepers plan to add signing once there's enough demand (and funding) to justify it.
 
+The assemblies do have a **strong name**, with the public key token `2a57b03f5f294841`. The key pair is public on purpose, in [nuget/CryptoHives.Foundation.Key.zip](nuget/CryptoHives.Foundation.Key.zip), so that anyone can build assemblies with the same identity. A strong name only identifies an assembly for .NET. It doesn't prove who built it, so don't use it to decide whether to trust a file.
+
+The published packages are built with the key, but a build from source isn't signed by default. Some of the third-party libraries that the tests and benchmarks compare against have no strong name, so a signed build has to leave them out. Without signing, the full tests run against all of them. To sign your own build, unpack `CryptoHives.Foundation.Key.snk` into the repository root.
+
 ---
 
 ## 📝 No-Nonsense License Matters
@@ -387,7 +391,7 @@ The CryptoHives Open Source Initiative is maintained by **The Keepers of the Cry
 
 ## 🤝 Contributing
 
-Issues, questions and pull requests are all welcome — small ones just as much as big ones. Issues labelled [`good first issue`](https://github.com/CryptoHives/Foundation/labels/good%20first%20issue) or [`help wanted`](https://github.com/CryptoHives/Foundation/labels/help%20wanted) are a good place to start. Have a look at the [Contributing Guide](https://github.com/CryptoHives/.github/blob/main/CONTRIBUTING.md) and our short [Code of Conduct](https://github.com/CryptoHives/.github/blob/main/CODE_OF_CONDUCT.md).
+Issues, questions and pull requests are all welcome — small ones just as much as big ones. Issues labelled [`good first issue`](https://github.com/CryptoHives/Foundation/labels/good%20first%20issue) or [`help wanted`](https://github.com/CryptoHives/Foundation/labels/help%20wanted) are a good place to start. Have a look at the [Contributing Guide](CONTRIBUTING.md) and our short [Code of Conduct](https://github.com/CryptoHives/.github/blob/main/CODE_OF_CONDUCT.md).
 
 ---
 

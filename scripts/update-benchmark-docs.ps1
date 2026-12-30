@@ -22,7 +22,7 @@ param(
     [Parameter(HelpMessage = "Source directory containing BenchmarkDotNet results")]
     [string]$SourceDir,
 
-    [Parameter(HelpMessage = "Destination directory for docfx benchmark documentation")]
+    [Parameter(HelpMessage = "Package directory in a worktree of the benchmarks branch (default: ../foundation-bench/<package>)")]
     [string]$DestDir,
 
     [Parameter(HelpMessage = "Optional platform identifier override (for example: macos-arm64-apple-m4)")]
@@ -554,13 +554,11 @@ function Get-PlatformIdFromMachineSpec {
 # Reads the versions of the third-party libraries the benchmarks measured against.
 #
 # The machine spec already pins the hardware and the runtime, but a competitor's line can also
-# step because that competitor shipped a new version - BouncyCastle went 2.6.2 -> 2.7.0 in #210,
-# and nothing in a recorded run said so. Without this, such a step is indistinguishable from a
+# step because that competitor shipped a new version. Without this, such a step is indistinguishable from a
 # regression in our own code, which is the one thing the trend charts exist to detect.
 #
 # Read from NuGet's restore output rather than Directory.Packages.props, because that is the
-# resolved graph - what was actually loaded - and central pinning declares a *minimum*. The two
-# agree today; they stop agreeing the moment a version is unavailable or floats.
+# resolved graph - what was actually loaded - and central pinning declares a *minimum*.
 #
 # Restricted to the benchmark project's own direct references: transitive closure would add
 # hundreds of framework packages that say nothing about a measurement. autoReferenced entries

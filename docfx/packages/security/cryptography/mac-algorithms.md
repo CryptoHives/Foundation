@@ -297,7 +297,7 @@ public sealed class AesCmac : IMac
 | MAC Size | 128 bits (16 bytes) |
 | Key Sizes | 128, 192, or 256 bits |
 | Block Size | 128 bits (AES) |
-| Hardware Accel. | AES-NI when available |
+| Hardware Accel. | AES-NI or ARM AES when available |
 
 ### Constructor
 
@@ -374,7 +374,7 @@ public sealed class AesGmac : IDisposable
 | MAC Size | 128 bits (16 bytes) |
 | Key Sizes | 128, 192, or 256 bits |
 | Nonce Size | 96 bits (12 bytes) |
-| Hardware Accel. | AES-NI + PCLMULQDQ |
+| Hardware Accel. | AES-NI + PCLMULQDQ, ARM AES + PMULL |
 
 ### Constructor
 
@@ -425,7 +425,7 @@ RandomNumberGenerator.Fill(nonce);
 
 ## Poly1305
 
-Poly1305 is a high-speed one-time authenticator designed by Daniel J. Bernstein, defined in [RFC 8439](https://tools.ietf.org/html/rfc8439). It is the MAC component of ChaCha20-Poly1305 and XChaCha20-Poly1305 AEAD constructions.
+Poly1305 is a high-speed one-time authenticator designed by Daniel J. Bernstein, defined in [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439). It is the MAC component of ChaCha20-Poly1305 and XChaCha20-Poly1305 AEAD constructions.
 
 > **Note:** .NET does not provide a standalone Poly1305 class. This is a CryptoHives differentiator.
 

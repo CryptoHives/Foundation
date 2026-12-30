@@ -5,7 +5,7 @@
 # CI (push) trigger: full pipeline only for main/release branches. Feature-branch pushes are
 # still fully validated via the pr: trigger below when a PR is open; restricting this trigger
 # avoids running the whole multi-stage pipeline a second time on every push to an open PR's
-# source branch (previously: push trigger + pr trigger both fired for the same commit).
+# source branch.
 trigger:
   batch: 'true'
   branches:

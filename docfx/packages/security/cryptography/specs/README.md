@@ -96,8 +96,8 @@ This folder describes the test vectors for the algorithms in this package, and w
 | Parallel variants | ❌ | ❌ | BLAKE2bp/BLAKE2sp (not implemented) |
 
 > **Hardware acceleration:** BLAKE2b uses an AVX2 kernel and BLAKE2s an SSSE3 one with an SSE2
-> fallback, both on .NET 8+, and both take AVX-512 VL rotates where the CPU offers them. A
-> portable scalar kernel is always available.
+> fallback, and both take AVX-512 VL rotates where the CPU offers them. Both have a NEON kernel
+> for Arm64. The kernels need .NET 8+; a portable scalar kernel is always available.
 
 ### BLAKE3
 
@@ -210,7 +210,7 @@ This folder describes the test vectors for the algorithms in this package, and w
 | AES-192-CMAC | 192 bits | 128 bits | ✅ | `AesCmac` |
 | AES-256-CMAC | 256 bits | 128 bits | ✅ | `AesCmac` |
 
-> **Hardware acceleration:** AES-NI on .NET 8+.
+> **Hardware acceleration:** AES-NI or ARM AES on .NET 8+.
 > **Note:** .NET does not provide a portable CMAC implementation.
 
 ### SP 800-38D (AES-GMAC)
@@ -221,7 +221,7 @@ This folder describes the test vectors for the algorithms in this package, and w
 | AES-192-GMAC | 192 bits | 128 bits | ✅ | `AesGmac` |
 | AES-256-GMAC | 256 bits | 128 bits | ✅ | `AesGmac` |
 
-> **Hardware acceleration:** AES-NI + PCLMULQDQ on .NET 8+, VPCLMULQDQ on .NET 10+.
+> **Hardware acceleration:** AES-NI + PCLMULQDQ or ARM AES + PMULL on .NET 8+, VPCLMULQDQ on .NET 10+.
 > **Note:** GMAC requires a unique nonce per invocation. .NET does not provide a standalone GMAC class.
 
 ---
@@ -236,7 +236,7 @@ This folder describes the test vectors for the algorithms in this package, and w
 | AES-192 | 192 bits | ECB/CBC/CTR/OFB/CFB/CTS | ✅ | `Aes192` |
 | AES-256 | 256 bits | ECB/CBC/CTR/OFB/CFB/CTS | ✅ | `Aes256` |
 
-> **Hardware acceleration:** AES-NI (`AESENC`/`AESDEC`) on .NET 8+. CBC decrypt uses 8-block interleaving.
+> **Hardware acceleration:** AES-NI (`AESENC`/`AESDEC`) or ARM AES on .NET 8+. CBC decrypt uses 8-block interleaving.
 > OFB, CFB and CTS are implemented for interoperability; new designs should use an AEAD mode (GCM, CCM) or CTR.
 
 ### SP 800-38D (AES-GCM)
@@ -247,7 +247,7 @@ This folder describes the test vectors for the algorithms in this package, and w
 | AES-192-GCM | 192 bits | ✅ | `AesGcm192` |
 | AES-256-GCM | 256 bits | ✅ | `AesGcm256` |
 
-> **Hardware acceleration:** AES-NI + PCLMULQDQ (.NET 8+), VPCLMULQDQ (.NET 10+).
+> **Hardware acceleration:** AES-NI + PCLMULQDQ or ARM AES + PMULL (.NET 8+), VPCLMULQDQ (.NET 10+).
 > Uses 8-block stitched AES+GHASH pipeline with lagged carry-less multiplication and
 > SymCrypt-style 2-CLMUL modular reduction.
 
@@ -259,7 +259,7 @@ This folder describes the test vectors for the algorithms in this package, and w
 | AES-192-CCM | 192 bits | ✅ | `AesCcm192` |
 | AES-256-CCM | 256 bits | ✅ | `AesCcm256` |
 
-> **Hardware acceleration:** AES-NI on .NET 8+ for CTR and CBC-MAC block operations.
+> **Hardware acceleration:** AES-NI or ARM AES on .NET 8+ for CTR and CBC-MAC block operations.
 
 ### RFC 8452 (AES-GCM-SIV)
 
@@ -282,7 +282,7 @@ This folder describes the test vectors for the algorithms in this package, and w
 | Poly1305 | 256 bits | ✅ | `Poly1305Mac` |
 | ChaCha20-Poly1305 | 256 bits | ✅ | `ChaCha20Poly1305` |
 
-> **Hardware acceleration:** SSSE3 (single-block) and AVX2 (dual-block) on .NET 8+.
+> **Hardware acceleration:** SSSE3 (single-block), AVX2 (dual-block) and NEON on .NET 8+.
 > Poly1305 uses donna-64 (3×44-bit limbs) on .NET 8+, donna-32 (5×26-bit limbs) on older targets.
 
 ### draft-irtf-cfrg-xchacha (XChaCha20-Poly1305)
@@ -474,7 +474,7 @@ Reference documentation for cSHAKE, KMAC, TupleHash, and ParallelHash:
 #### AES-CMAC (SP 800-38B / RFC 4493)
 
 - **[NIST-SP-800-38B.md](NIST-SP-800-38B.md)** - Local reference with algorithm details and GMAC
-- [NIST SP 800-38B](https://csrc.nist.gov/pubs/sp/800-38b/upd1/final) - CMAC Mode for Authentication
+- [NIST SP 800-38B](https://csrc.nist.gov/pubs/sp/800/38/b/upd1/final) - CMAC Mode for Authentication
 - [RFC 4493](https://www.rfc-editor.org/rfc/rfc4493) - The AES-CMAC Algorithm
 
 ### BLAKE2 (RFC 7693)
@@ -506,7 +506,6 @@ BLAKE3 test vectors are from the official BLAKE3 specification:
 
 - **[Whirlpool-vectors.md](Whirlpool-vectors.md)** - Test vectors
 - ISO/IEC 10118-3:2004
-- [www.larc.usp.br/~pbarreto/WhirlpoolPage.html](https://www.larc.usp.br/~pbarreto/WhirlpoolPage.html)
 
 ### Streebog (GOST R 34.11-2012)
 
@@ -537,7 +536,7 @@ The official FIPS 197 specification is available from NIST:
 
 ### AES-GCM (SP 800-38D)
 
-- [NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800-38d/final) - Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM)
+- [NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final) - Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM)
 
 ### AES-CCM (RFC 3610)
 
@@ -585,6 +584,8 @@ The official FIPS 205 specification and ACVP test vectors are available from NIS
 specs/
 ├── README.md              # This file
 ├── toc.yml                # DocFX table of contents
+├── ACVP-vectors.md        # NIST ACVP example vectors, by algorithm
+├── Wycheproof-vectors.md  # Wycheproof vectors, by algorithm
 ├── NIST-FIPS-180-4.md     # NIST FIPS 180-4 - SHA-1, SHA-2 reference
 ├── NIST-FIPS-197.md       # NIST FIPS 197 - AES reference
 ├── NIST-FIPS-202.md       # NIST FIPS 202 - SHA-3, SHAKE reference

@@ -245,7 +245,7 @@ T obj = owner.PooledObject;
 ## See Also
 
 - [ObjectPools](objectpools.md)
-- [ObjectPool&lt;T&gt; Documentation](https://docs.microsoft.com/en-us/dotnet/api/microsoft.extensions.objectpool.objectpool-1)
+- [ObjectPool&lt;T&gt; Documentation](https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.objectpool.objectpool-1)
 - [Memory Package Overview](index.md)
 
 ---

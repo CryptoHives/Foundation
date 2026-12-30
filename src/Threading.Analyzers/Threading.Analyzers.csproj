@@ -46,11 +46,6 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" VersionOverride="4.8.0" PrivateAssets="all" />
   </ItemGroup>
 
-  <ItemGroup>
-    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
-    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
-  </ItemGroup>
-
   <!-- DocFX Documentation -->
   <ItemGroup>
     <None Include="../../docfx/packages/threading.analyzers/*.md" Link="docfx/%(Filename)%(Extension)" />

@@ -105,7 +105,7 @@ param(
     [Parameter(HelpMessage = "Show available benchmarks without running")]
     [switch]$List,
 
-    [Parameter(HelpMessage = "Dry run - show command without executing")]
+    [Parameter(HelpMessage = "Run each selected benchmark once, without a meaningful measurement (BenchmarkDotNet Job.Dry)")]
     [switch]$DryRun,
 
     [Parameter(HelpMessage = "Additional arguments to pass to BenchmarkDotNet")]
@@ -173,7 +173,7 @@ if (-not $Project -or $PSBoundParameters.Count -eq 0) {
     Write-Host "   - Configuration — Release | Debug — Release  "
     Write-Host "   - Verbosity — q | m | n | d | diag — n  "
     Write-Host "   - List — switch (show benchmarks) — off  "
-    Write-Host "   - DryRun — switch (show command / minimal iterations) — off  "
+    Write-Host "   - DryRun — switch (run each benchmark once, Job.Dry) — off  "
     Write-Host "   - ExtraArgs — string[] forwarded to BenchmarkDotNet — none  "
     Write-Host "   - TimeoutMinutes — int (0..1440), process timeout in minutes — 0 (disabled)  "
     Write-Host "   - ShutdownBuildServers — switch (runs 'dotnet build-server shutdown' after completion) — off  "
@@ -390,8 +390,7 @@ $GroupAliases = @{
     "HMAC"           = @("HmacMd5", "HmacSha1", "HmacSha256", "HmacSha384", "HmacSha512", "HmacSha3_256", "HmacSha3_384", "HmacSha3_512")
     "MLKem"          = @("MLKemKeyGen", "MLKemOps")
     "KEM"            = @("MLKemKeyGen", "MLKemOps", "MLKemInternals")
-    # 'MLDsa' and 'SlhDsa' are the algorithms, 'DSA' the category that runs both. Keeping them
-    # separate is what let SLH-DSA join 'DSA' without changing what '-Family MLDsa' runs.
+    # 'MLDsa' and 'SlhDsa' are the algorithms, 'DSA' the category that runs both.
     "MLDsa"          = @("MLDsaKeyGen", "MLDsaOps")
     "SlhDsa"         = @("SlhDsaKeyGen", "SlhDsaOps")
     "DSA"            = @("MLDsaKeyGen", "MLDsaOps", "SlhDsaKeyGen", "SlhDsaOps")
@@ -422,8 +421,7 @@ switch ($Project) {
     }
 }
 
-# If no Family specified for Cryptography and no explicit filter, default
-# to running all cryptography hash benchmarks for convenience.
+# Without a family or a filter, run all Cryptography benchmarks.
 if ($Project -eq "Cryptography" -and -not $Family -and $defaultFilterRequested) {
     Write-Host "No family specified; running all Cryptography benchmarks by default." -ForegroundColor Yellow
     $Family = "All"
