@@ -47,7 +47,7 @@ Namespace: `CryptoHives.Foundation.Threading.Pools`
 | `ValueTaskSourceObjectPool<T>` | Specialized provider that implements `IGetPooledManualResetValueTaskSource<T>` and returns pooled task sources
 | `ValueTaskSourceObjectPools` | Static helper with shared pool instances and constants
 
-> **Note:** This package no longer bundles [CryptoHives.Foundation.Threading.Analyzers](https://www.nuget.org/packages/CryptoHives.Foundation.Threading.Analyzers) automatically. Install it separately if you want the Roslyn analyzers alongside the Threading library.
+> **Note:** This package does not include [CryptoHives.Foundation.Threading.Analyzers](https://www.nuget.org/packages/CryptoHives.Foundation.Threading.Analyzers). Install it separately if you want the Roslyn analyzers alongside the Threading library.
 
 ---
 

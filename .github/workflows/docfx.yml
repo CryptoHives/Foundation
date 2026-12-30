@@ -13,10 +13,8 @@ name: DocFX Deployment
 #
 # Recording a benchmark run does NOT publish it. The trends databases are generated at build
 # time from the orphan `benchmarks` branch, so a new run only becomes visible once this
-# workflow runs again - but a push to that branch cannot start it. For push events GitHub only
-# runs workflows that exist in the pushed ref, and `benchmarks` carries nothing but README.md
-# and the two run directories; it has no .github/ at all. Listing it here looked right and
-# never once fired.
+# workflow runs again - but a push to that branch cannot start it: GitHub only runs workflows that
+# exist in the pushed ref, and `benchmarks` has no .github/.
 #
 # So after pushing a recorded run, publish it deliberately:
 #
@@ -29,7 +27,6 @@ on:
   push:
     branches:
       - main
-      - benchmarks
     paths:
       - 'docfx/**'
       - 'src/**'
@@ -56,9 +53,8 @@ jobs:
       cancel-in-progress: true
     steps:
     # For a pull request, build the PR's merge ref so the check actually validates the
-    # proposed change. Otherwise build main explicitly - never the triggering ref, since a
-    # push to `benchmarks` would otherwise check out the orphan data branch, which has no
-    # docfx/, src/ or scripts/, and the build would fail before it started.
+    # proposed change. Otherwise build main, also when workflow_dispatch names another branch:
+    # the result is deployed.
     - name: Checkout
       uses: actions/checkout@v7
       with:
@@ -75,20 +71,14 @@ jobs:
     - name: Dotnet Setup
       uses: actions/setup-dotnet@v6
       with:
-        # 10.x for docfx itself, which ships net10.0 and net11.0 tools; 11.x so the API metadata step
-        # can load the projects, whose target frameworks include net11.0.
-        dotnet-version: |
-          10.x
-          11.x
+        dotnet-version: 10.x
 
     - name: Python Setup
       uses: actions/setup-python@v7
       with:
         python-version: '3.12'
 
-    # The trends database is a derived artifact, rebuilt here rather than committed: it is a
-    # multi-megabyte binary that sqlite rewrites wholesale on every change, so committing it added
-    # a fresh incompressible blob to history for data that is fully reproducible from the archive.
+    # The trends database is a derived artifact, rebuilt here from the archive rather than committed.
     - name: Build benchmark trends databases
       run: |
         python scripts/threading-benchmark-trends/import_run_archive.py \

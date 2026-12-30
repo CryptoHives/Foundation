@@ -210,9 +210,7 @@ the 4n-byte private key and the 2n-byte public key, both zeroed on `Dispose`.
 | SLH-DSA-{SHA2,SHAKE}-256f | 192 B | 64 B | 128 B | 49,856 B | 3.6 KB (SHAKE only) |
 
 > **The signature is the memory story here.** Nothing else about SLH-DSA is large — the keys are
-> two and four n-byte seeds — but a single signature runs from 7.8 KB to 48.7 KB, and every
-> parameter set past 128s exceeds the 85 KB large-object threshold once a caller holds a couple
-> of them.
+> two and four n-byte seeds — but a single signature runs from 7.7 KB to 48.7 KB.
 >
 > Signing and verifying allocate on top of that. SLH-DSA is pure hash plumbing, but the plumbing
 > allocates per node: `Adrs.Clone()` inside the WOTS/XMSS/FORS loops, `new byte[len·n]` per WOTS
@@ -317,9 +315,8 @@ the 4n-byte private key and the 2n-byte public key, both zeroed on `Dispose`.
    tooltip, and marks any compared row whose library differs between the two runs — a series can step
    because the library it measures shipped a release, independently of any change here. Pass
    `-TargetFramework` if the benchmarks did not run on the default `net11.0`.
-3. The dashboard database is a derived artifact, not a tracked file — SQLite rewrites pages throughout on
-   every change, so committing it added a fresh multi-megabyte blob per rebuild for data that is fully
-   reproducible from the archive. The docs workflow builds it, and so can you:
+3. The dashboard database is a derived artifact, not a tracked file: it can be reproduced from the archive
+   at any time. The docs workflow builds it, and so can you:
    ```powershell
    .\scripts\build-trends-database.ps1 -Project Cryptography
    ```

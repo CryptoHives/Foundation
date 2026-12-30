@@ -4,8 +4,7 @@
 # finalize-docfx-site.ps1
 #
 # Post-processing for the built docfx site. Run after `docfx build`, before the
-# output is served locally or published to GitHub Pages. Runs under pwsh on the
-# CI runner and Windows PowerShell locally.
+# output is served locally or published to GitHub Pages. Needs PowerShell 7.
 #
 #   1. Strip the UTF-8 BOM from sitemap.xml. docfx writes one, and Google Search
 #      Console rejects a sitemap that has any bytes before `<?xml` with the generic

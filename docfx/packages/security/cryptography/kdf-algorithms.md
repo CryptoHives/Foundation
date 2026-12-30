@@ -38,7 +38,7 @@ Key Derivation Functions extract cryptographic keys from input keying material (
 
 ## HKDF (HMAC-Based Extract-and-Expand KDF)
 
-HKDF is the HMAC-based Extract-and-Expand Key Derivation Function defined in [RFC 5869](https://tools.ietf.org/html/rfc5869). It is the most widely used KDF in modern cryptographic protocols.
+HKDF is the HMAC-based Extract-and-Expand Key Derivation Function defined in [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869). It is the most widely used KDF in modern cryptographic protocols.
 
 ### Design
 
@@ -409,7 +409,7 @@ byte[] cek = ConcatKdf.DeriveKey(sha256, ecdhSharedSecret, 32, otherInfo);
 
 ## PBKDF2 (Password-Based KDF)
 
-**Standard:** [RFC 8018 §5.2](https://tools.ietf.org/html/rfc8018#section-5.2) (formerly RFC 2898)
+**Standard:** [RFC 8018 §5.2](https://www.rfc-editor.org/rfc/rfc8018#section-5.2) (formerly RFC 2898)
 
 PBKDF2 derives keying material from a password by applying a pseudorandom function (PRF) — typically HMAC — iteratively. The iteration count slows down brute-force attacks, making it suitable for password hashing and password-based encryption.
 

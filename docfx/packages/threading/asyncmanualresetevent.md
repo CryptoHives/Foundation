@@ -229,7 +229,7 @@ finally
 
 ## Benchmark Results
 
-The following benchmarks compare `AsyncManualResetEvent` against popular alternatives including `Nito.AsyncEx.AsyncManualResetEvent`, `DotNext.Threading.AsyncManualResetEvent` (net10.0 only), and reference `TaskCompletionSource`-based implementations.
+The following benchmarks compare `AsyncManualResetEvent` against popular alternatives including `Nito.AsyncEx.AsyncManualResetEvent`, `DotNext.Threading.AsyncManualResetEvent` (net10.0 and later), and reference `TaskCompletionSource`-based implementations.
 
 ### Set/Reset Cycle Benchmark
 

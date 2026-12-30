@@ -251,7 +251,7 @@ var stream = new ReadOnlySequenceMemoryStream(sequence);
 
 - [ArrayPoolMemoryStream](arraypoolmemorystream.md)
 - [ArrayPoolBufferWriter](arraypoolbufferwriter.md)
-- [ReadOnlySequence&lt;T&gt; Documentation](https://docs.microsoft.com/en-us/dotnet/api/system.buffers.readonlysequence-1)
+- [ReadOnlySequence&lt;T&gt; Documentation](https://learn.microsoft.com/en-us/dotnet/api/system.buffers.readonlysequence-1)
 - [Memory Package Overview](index.md)
 
 ---

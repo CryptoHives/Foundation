@@ -4,6 +4,9 @@ Generated reference documentation for every public type in the CryptoHives .NET 
 packages. The namespaces below mirror the package layout — pick one to browse its types, or use the
 search box for a specific type or member.
 
+The pages show the .NET 10 build. Some members differ on other target frameworks, and `ECDsa` and
+`ECDiffieHellman` are not available on all of them.
+
 This page is hand-written and lives at `docfx/api/index.md`; everything else under `api/` is
 generated from the XML documentation comments in `src/` when the site is built.
 
@@ -12,7 +15,7 @@ generated from the XML documentation comments in `src/` when the site is built.
 | Namespace | Contents |
 |-----------|----------|
 | [CryptoHives.Foundation.Memory.Buffers](xref:CryptoHives.Foundation.Memory.Buffers) | `ArrayPoolMemoryStream`, `ArrayPoolBufferWriter<T>`, `ReadOnlySequenceMemoryStream`, and the `ISegmentOwner<T>` strategies |
-| [CryptoHives.Foundation.Memory.Pools](xref:CryptoHives.Foundation.Memory.Pools) | `ObjectOwner<T>`, `ObjectPools`, `PoolFactory` |
+| [CryptoHives.Foundation.Memory.Pools](xref:CryptoHives.Foundation.Memory.Pools) | `ObjectOwner<T>`, `ObjectPools`, `PoolFactory`, `ArrayPoolBufferWriterProvider<T>` |
 
 ## CryptoHives.Foundation.Threading
 

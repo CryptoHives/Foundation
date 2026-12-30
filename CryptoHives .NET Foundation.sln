@@ -106,7 +106,6 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{A85A
 		scripts\generate-mgm-vectors.py = scripts\generate-mgm-vectors.py
 		scripts\get-published-version.ps1 = scripts\get-published-version.ps1
 		scripts\get-release-packages.ps1 = scripts\get-release-packages.ps1
-		scripts\publish-ghpages.ps1 = scripts\publish-ghpages.ps1
 		scripts\run-benchmarks.cmd = scripts\run-benchmarks.cmd
 		scripts\run-benchmarks.ps1 = scripts\run-benchmarks.ps1
 		scripts\run-benchmarks.sh = scripts\run-benchmarks.sh
