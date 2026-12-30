@@ -11,17 +11,9 @@ name: DocFX Deployment
 # (docfx/**), the API-doc sources (src/**, since the API reference is generated from them),
 # the build/import scripts (scripts/**) and this workflow file itself.
 #
-# Recording a benchmark run does NOT publish it. The trends databases are generated at build
-# time from the orphan `benchmarks` branch, so a new run only becomes visible once this
-# workflow runs again - but a push to that branch cannot start it: GitHub only runs workflows that
-# exist in the pushed ref, and `benchmarks` has no .github/.
-#
-# So after pushing a recorded run, publish it deliberately:
-#
-#     gh workflow run docfx.yml
-#
-# which is what workflow_dispatch below is for. Any later push to main republishes it too,
-# since the build always reads the archive branch fresh.
+# The trends databases are generated at build time from the orphan `benchmarks` branch. A push to
+# that branch cannot trigger this workflow, because GitHub only runs workflows that exist in the
+# pushed ref. publish.yml on that branch starts it through workflow_dispatch instead.
 on:
   workflow_dispatch:
   push:

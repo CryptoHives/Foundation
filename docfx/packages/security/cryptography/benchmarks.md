@@ -305,10 +305,8 @@ the 4n-byte private key and the 2n-byte public key, both zeroed on `Dispose`.
    importer does not recognize falls back to `Hash`, which is the one failure here that produces no
    warning at all: the rows arrive, just filed under the wrong category. Adding a category means adding
    the prefix to `classify_category()` in `scripts/cryptography-benchmark-trends/import_historical_markdown.py`.
-   Pushing the branch does not republish the site on
-   its own — GitHub only runs workflows that exist in the pushed branch, and the orphan archive branch
-   carries no `.github/`. Publish a new run deliberately with `gh workflow run docfx.yml`, or let the
-   next push to `main` pick it up.
+   Pushing the branch republishes the site: its `publish.yml` workflow starts the docs workflow on
+   `main`, which rebuilds the database.
 
    It also records the version of every reference implementation the run measured against, read from
    the benchmark project's resolved NuGet graph. The dashboard shows that version in each point's

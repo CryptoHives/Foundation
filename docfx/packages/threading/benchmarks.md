@@ -61,7 +61,7 @@ git worktree add ../foundation-bench benchmarks
 
 It also records the version of every third-party library the run measured against, read from the benchmark project's resolved NuGet graph. The dashboard shows that version in each point's tooltip, and marks any compared row whose library differs between the two runs — a series can step because the library it measures shipped a release, independently of any change here. Pass `-TargetFramework` if the benchmarks did not run on the default `net11.0`.
 
-Pushing the branch does not republish the site on its own. The dashboard database is generated at build time rather than committed, so a new run becomes visible only when the docs workflow runs again — and a push to `benchmarks` cannot start it, because GitHub only runs workflows that exist in the pushed branch and that orphan branch carries no `.github/`. Publish it deliberately with `gh workflow run docfx.yml`, or let the next push to `main` pick it up.
+Pushing the branch republishes the site: its `publish.yml` workflow starts the docs workflow on `main`, which rebuilds the dashboard database.
 
 ### Rebuilding the dashboard database
 
