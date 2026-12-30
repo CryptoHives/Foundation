@@ -178,9 +178,13 @@ internal sealed class RSAKey : IDisposable
 
     private static HashAlgorithmName ToHashAlgorithmName(string name) => name.ToUpperInvariant() switch {
         "SHA1" => HashAlgorithmName.SHA1,
+        "SHA224" => new HashAlgorithmName("SHA224"),
         "SHA256" => HashAlgorithmName.SHA256,
         "SHA384" => HashAlgorithmName.SHA384,
         "SHA512" => HashAlgorithmName.SHA512,
+        "SHA3-256" => HashAlgorithmName.SHA3_256,
+        "SHA3-384" => HashAlgorithmName.SHA3_384,
+        "SHA3-512" => HashAlgorithmName.SHA3_512,
         _ => throw new ArgumentException($"Unsupported hash algorithm: {name}", nameof(name))
     };
 }

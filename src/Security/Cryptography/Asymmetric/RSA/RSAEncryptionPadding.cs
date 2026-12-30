@@ -41,6 +41,21 @@ public sealed class RSAEncryptionPadding : IEquatable<RSAEncryptionPadding>
     public static RSAEncryptionPadding OaepSHA512 { get; } = new(Bcl.RSAEncryptionPadding.OaepSHA512);
 
     /// <summary>
+    /// Gets the OAEP padding with SHA3-256.
+    /// </summary>
+    public static RSAEncryptionPadding OaepSHA3_256 { get; } = CreateOaep(HashAlgorithmName.SHA3_256);
+
+    /// <summary>
+    /// Gets the OAEP padding with SHA3-384.
+    /// </summary>
+    public static RSAEncryptionPadding OaepSHA3_384 { get; } = CreateOaep(HashAlgorithmName.SHA3_384);
+
+    /// <summary>
+    /// Gets the OAEP padding with SHA3-512.
+    /// </summary>
+    public static RSAEncryptionPadding OaepSHA3_512 { get; } = CreateOaep(HashAlgorithmName.SHA3_512);
+
+    /// <summary>
     /// Gets the hash algorithm of the OAEP padding.
     /// </summary>
     public HashAlgorithmName OaepHashAlgorithm => _padding.OaepHashAlgorithm;
