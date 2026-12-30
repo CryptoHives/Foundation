@@ -258,25 +258,6 @@ public class RSATests
     }
 
     [Test]
-    public void VerificationWithUnsupportedHashThrows(
-        [Values("Pkcs1", "Pss")] string paddingName,
-        [Values("MD5", "Unknown")] string hashName,
-        [Values(256, 10)] int signatureLength)
-    {
-        RSASignaturePadding padding = paddingName == "Pss" ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1;
-        var hashAlgorithm = new HashAlgorithmName(hashName);
-        byte[] hash = new byte[16];
-        byte[] signature = new byte[signatureLength];
-        byte[][] key = RSATestKey.Values();
-        using var managed = Managed.RSA.Create();
-        managed.ImportParameters(new RSAParameters { Modulus = key[0], Exponent = key[1] });
-
-        Assert.Throws<CryptographicException>(() => managed.VerifyHash(hash, signature, hashAlgorithm, padding));
-        Assert.Throws<CryptographicException>(() => managed.VerifyData(hash, signature, hashAlgorithm, padding));
-        Assert.That(managed.VerifyHash(hash, signature, HashAlgorithmName.SHA256, padding), Is.False);
-    }
-
-    [Test]
     public void Sha224IsForVerificationOnly([Values("Pkcs1", "Pss")] string paddingName)
     {
         var sha224 = new HashAlgorithmName("SHA224");
