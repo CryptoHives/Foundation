@@ -10,7 +10,7 @@ An open, community-driven collection of cryptography and performance libraries f
 
 Roslyn analyzers and code fixes that catch common `ValueTask` misuse at compile time. They target the subtle bugs, undefined behavior and performance pitfalls that tend to show up when working with `ValueTask` and pooled async primitives.
 
-> **Note:** These analyzers are no longer bundled automatically with the [CryptoHives.Foundation.Threading](https://www.nuget.org/packages/CryptoHives.Foundation.Threading) package. Install this package separately if you want the analyzers alongside the Threading library.
+> **Note:** These analyzers are not part of the [CryptoHives.Foundation.Threading](https://www.nuget.org/packages/CryptoHives.Foundation.Threading) package. Install this package separately if you want the analyzers alongside the Threading library.
 
 ---
 

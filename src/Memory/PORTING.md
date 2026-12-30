@@ -112,7 +112,7 @@ interface ISequenceOwner<T> : IDisposable {
 readonly struct SequenceLease<T> : ISequenceOwner<T> {
     // What LeaseSequence() on ArrayPoolBufferWriter<T>/ArrayPoolMemoryStream hands out.
     // Holds no buffers itself - it holds the producer, and disposing it disposes the
-    // producer. A struct: using it through ISequenceOwner<T> boxes it (measured 48 bytes),
+    // producer. A struct: using it through ISequenceOwner<T> boxes it,
     // so take it by its own type unless several owner kinds must be treated uniformly.
     SequenceLease(ReadOnlySequence<T> sequence, IDisposable? owner);   // for your own producers
 }
@@ -211,7 +211,8 @@ StringBuilder sb = owner.PooledObject;
 
 1. **Everything here is scope-bound. Always `using`.** `ArrayPoolBufferWriter<T>`,
    `ArrayPoolMemoryStream`, `PooledSegment<T>`, and `ObjectOwner<T>` all return pooled
-   memory on `Dispose`. Never let one escape its scope.
+   memory on `Dispose`. Never let one escape its scope. The exception is a payload that must
+   outlive it: return `LeaseSequence()` (rule 2), and do not dispose the producer yourself.
 2. **The `ReadOnlySequence<T>` from `GetReadOnlySequence()` is only valid until the next
    write or `Dispose()`.** Fully consume or copy it before disposing. When the payload must
    outlive the scope, do not copy it — hand back `LeaseSequence()`, a `readonly struct`
@@ -243,7 +244,7 @@ StringBuilder sb = owner.PooledObject;
 
 1. Add `CryptoHives.Foundation.Memory`.
 2. Swap buffer/stream/pool patterns per the table; ensure every new type is `using`-scoped
-   and no pooled buffer or `ReadOnlySequence` escapes its scope.
+   and no pooled buffer or `ReadOnlySequence` escapes its scope, except through `LeaseSequence()`.
 3. Build clean; run existing tests.
 4. Report: `file:line` → old type → new type.
 

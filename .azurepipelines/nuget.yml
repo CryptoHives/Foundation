@@ -63,7 +63,7 @@ jobs:
     displayName: Install NuGetKeyVaultSignTool
   - task: NuGetToolInstaller@1
     inputs:
-      # Pinned exact version: an open-ended range (was '>=5.8.x') resolves to whatever the
+      # Pinned exact version: an open-ended range resolves to whatever the
       # newest matching NuGet.exe is on dist.nuget.org at run time, since Microsoft-hosted
       # agents start with an empty tool cache - i.e. an unpinned supply-chain dependency.
       versionSpec: '7.6.0'
