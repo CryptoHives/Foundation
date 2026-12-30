@@ -61,11 +61,11 @@ git worktree add ../foundation-bench benchmarks
 
 It also records the version of every third-party library the run measured against, read from the benchmark project's resolved NuGet graph. The dashboard shows that version in each point's tooltip, and marks any compared row whose library differs between the two runs — a series can step because the library it measures shipped a release, independently of any change here. Pass `-TargetFramework` if the benchmarks did not run on the default `net11.0`.
 
-Pushing the branch does not republish the site on its own. The dashboard database is generated at build time rather than committed, so a new run becomes visible only when the docs workflow runs again — and a push to `benchmarks` cannot start it, because GitHub only runs workflows that exist in the pushed branch and that orphan branch carries no `.github/`. Publish it deliberately with `gh workflow run docfx.yml`, or let the next push to `main` pick it up.
+Pushing the branch republishes the site: its `publish.yml` workflow starts the docs workflow on `main`, which rebuilds the dashboard database.
 
 ### Rebuilding the dashboard database
 
-`benchmark-history.sqlite` is a derived artifact, not a tracked file: SQLite rewrites pages throughout on every change, so committing it added a fresh multi-megabyte blob per rebuild for data that is fully reproducible from the archive. The docs workflow builds it, and so can you:
+`benchmark-history.sqlite` is a derived artifact, not a tracked file: it can be reproduced from the archive at any time. The docs workflow builds it, and so can you:
 
 ```powershell
 .\scripts\build-trends-database.ps1          # from the committed branch, via a throwaway worktree
@@ -98,28 +98,28 @@ From repository root:
 
   ```powershell
   # Run all benchmarks
-  .\scripts\run-benchmarks.ps1
+  .\scripts\run-benchmarks.ps1 -Project Threading
 
   # Filter to specific benchmarks
-  .\scripts\run-benchmarks.ps1 -Filter "*AsyncLock*"
+  .\scripts\run-benchmarks.ps1 -Project Threading -Filter "*AsyncLock*"
 
   # Run on another framework and runtime (the default is net11.0)
-  .\scripts\run-benchmarks.ps1 -Framework net10.0 -Runtimes net10.0
+  .\scripts\run-benchmarks.ps1 -Project Threading -Framework net10.0 -Runtimes net10.0
 
   # Build net11.0 with compiler-generated state machines instead of runtime async
-  .\scripts\run-benchmarks.ps1 -NoRuntimeAsync
+  .\scripts\run-benchmarks.ps1 -Project Threading -NoRuntimeAsync
 
   # Run each case in three processes, to average out per-process effects
-  .\scripts\run-benchmarks.ps1 -LaunchCount 3
+  .\scripts\run-benchmarks.ps1 -Project Threading -LaunchCount 3
 
   # List available benchmarks
-  .\scripts\run-benchmarks.ps1 -List
+  .\scripts\run-benchmarks.ps1 -Project Threading -List
   ```
 
   Or using the cmd wrapper:
 
   ```cmd
-  scripts\run-benchmarks.cmd -Filter "*AsyncLock*"
+  scripts\run-benchmarks.cmd -Project Threading -Filter "*AsyncLock*"
   ```
 
 - Or run BenchmarkSwitcher directly:
@@ -159,6 +159,7 @@ After running benchmarks, see "Recording a benchmark run" above for how to recor
 - [AsyncReaderWriterLock](asyncreaderwriterlock.md) - Async reader-writer lock
 - [AsyncLock](asynclock.md) - Async mutual exclusion lock
 - [AsyncKeyedLock](asynckeyedlock.md) - Async per-key exclusive lock
+- [AsyncReentrantLock](asyncreentrantlock.md) - Async exclusive lock with reentrancy (experimental)
 - [AsyncCountdownEvent](asynccountdownevent.md) - Async countdown event
 - [AsyncBarrier](asyncbarrier.md) - Async barrier synchronization primitive
 - [AsyncSemaphore](asyncsemaphore.md) - Async semaphore primitive

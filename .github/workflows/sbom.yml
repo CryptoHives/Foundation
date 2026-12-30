@@ -7,11 +7,14 @@
 name: Generate SBOM
 
 # The SBOM is only attached to releases, so regenerate it on release (and on demand).
-# Building it on every push to main produced an SBOM that was never uploaded.
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag of the release that gets the SBOM, empty for a test run'
+        type: string
   workflow_call:
     inputs:
       tag:
@@ -27,6 +30,8 @@ jobs:
     # Releases tagged <name>-archive-<number> hold test data, not packages.
     if: ${{ !contains(github.event.release.tag_name, '-archive-') }}
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -40,23 +45,32 @@ jobs:
             10.x
             11.x
 
+      # Nerdbank.GitVersioning is not part of CI builds. NuGet drops the fourth part of the tag.
+      - name: Get the version
+        run: |
+          version=$(echo "${TAG:-0.0.0}" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+/\1/')
+          echo "PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
+
       - name: Restore dependencies
-        run: dotnet restore "CryptoHives .NET Foundation.sln"
+        run: dotnet restore "CryptoHives .NET Foundation.sln" -p:Version=$PACKAGE_VERSION
 
       - name: Build
-        run: dotnet build "CryptoHives .NET Foundation.sln" --configuration Release --no-restore
+        run: dotnet build "CryptoHives .NET Foundation.sln" --configuration Release --no-restore -p:Version=$PACKAGE_VERSION
 
       - name: Generate SBOM
         uses: anchore/sbom-action@v0
+        env:
+          SYFT_SOURCE_NAME: CryptoHives.Foundation
+          SYFT_SOURCE_VERSION: ${{ env.PACKAGE_VERSION }}
         with:
-          path: .
+          path: src
           artifact-name: sbom-cryptohives-foundation.spdx.json
           output-file: sbom.spdx.json
           format: spdx-json
 
       - name: Upload SBOM to Release
-        if: inputs.tag || github.event_name == 'release'
+        if: env.TAG
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ inputs.tag || github.event.release.tag_name }}
+          tag_name: ${{ env.TAG }}
           files: sbom.spdx.json

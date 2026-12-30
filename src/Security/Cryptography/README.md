@@ -215,8 +215,8 @@ The signature is `r || s` with values of fixed size (IEEE P1363), as with the in
 
 `MLKem` and `MLKemAlgorithm` carry the same names and the same member signatures as
 `System.Security.Cryptography.MLKem` from .NET 10, so switching to the managed
-implementation is a one-line change — swap the `using`, and everything downstream compiles
-unchanged:
+implementation is a one-line change — swap the `using`. Only the key formats differ, as described
+below:
 
 ```diff
 -using System.Security.Cryptography;   // .NET 10 only, and only where the OS provides ML-KEM
@@ -243,8 +243,8 @@ Both the allocating overloads above and the allocation-free span overloads
 (`Encapsulate(Span<byte>, Span<byte>)`, `Decapsulate(ReadOnlySpan<byte>, Span<byte>)`) are
 available, matching the in-box type.
 
-Keys are validated on import per FIPS 203 §7.2/§7.3, decapsulation uses constant-time
-implicit rejection, and all three parameter sets are verified against the official
+Keys are validated on import per FIPS 203 §7.2/§7.3, implicit rejection in decapsulation
+has no secret-dependent branches, and all three parameter sets are verified against the official
 NIST ACVP test vectors plus BouncyCastle and .NET 10 `MLKem` interop tests.
 
 PKCS#8, SubjectPublicKeyInfo and PEM import/export are available on every target framework,

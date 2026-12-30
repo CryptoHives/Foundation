@@ -120,7 +120,6 @@ The full list, with the test vectors behind each entry, is on the [Cryptography 
 - [Full Documentation](https://cryptohives.github.io/Foundation/)
 - [Cryptographic Specifications](cryptography/specs/README.md)
 - [Report Issues](https://github.com/CryptoHives/Foundation/issues)
-- [Discussions](https://github.com/CryptoHives/Foundation/discussions)
 
 ## See Also
 

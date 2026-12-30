@@ -65,6 +65,7 @@ using CryptoHives.Foundation.Threading.Pools;
 | [AsyncConditionVariable](asyncconditionvariable.md) | Pooled async condition variable (wait until a condition guarded by an `AsyncLock` holds) | [Details](asyncconditionvariable.md) |
 | [AsyncExchange&lt;T&gt;](asyncexchange.md) | Pooled two-party rendezvous that swaps a value between two tasks | [Details](asyncexchange.md) |
 | [AsyncReaderWriterLock](asyncreaderwriterlock.md) | Pooled async reader-writer lock (multiple readers or single writer) | [Details](asyncreaderwriterlock.md) |
+| [AsyncReentrantLock](asyncreentrantlock.md) | Async exclusive lock that a nested call on the same flow can re-acquire (experimental, opt in with `CHTEXP001`) | [Details](asyncreentrantlock.md) |
 
 ### Pooling Support Classes
 
@@ -96,7 +97,7 @@ Not every primitive here beats its popular-library equivalent in every scenario 
 
 [`AsyncReentrantLock`](asyncreentrantlock.md) is the one primitive that is not allocation-free by design: tracking reentrancy through an `AsyncLocal` allocates on every acquisition. Its [Performance and memory](asyncreentrantlock.md#performance-and-memory) section has the details.
 
-The benchmarks measure each primitive against the BCL and the async libraries people actually use — Nito.AsyncEx, ProtoPromise, Microsoft.VisualStudio.Threading, NeoSmart.AsyncLock, DotNext.Threading (net10.0 only), and the keyed-lock libraries `AsyncKeyedLock`, `KeyedSemaphores`, `Dao.IndividualLock` and `AsyncUtilities` — wherever a comparable primitive exists.
+The benchmarks measure each primitive against the BCL and the async libraries people actually use — Nito.AsyncEx, ProtoPromise, Microsoft.VisualStudio.Threading, NeoSmart.AsyncLock, DotNext.Threading (net10.0 and later), and the keyed-lock libraries `AsyncKeyedLock`, `KeyedSemaphores`, `Dao.IndividualLock` and `AsyncUtilities` — wherever a comparable primitive exists.
 
 See the [Benchmarks overview](benchmarks.md) for numbers. A local run writes its reports to `tests/Threading/BenchmarkDotNet.Artifacts/results/`; recorded runs are archived on the `benchmarks` branch, which is what the published dashboard is built from.
 
@@ -329,6 +330,7 @@ Every wait and every acquisition takes an optional timeout, as an overload that 
 | `AsyncBarrier` | `SignalAndWaitAsync(TimeSpan, CancellationToken)` |
 | `AsyncConditionVariable` | `WaitAsync(AsyncLock, TimeSpan, CancellationToken)` |
 | `AsyncExchange<T>` | `ExchangeAsync(T, TimeSpan, CancellationToken)` |
+| `AsyncReentrantLock` | `LockAsync(TimeSpan, CancellationToken)`, `LockLeafAsync(TimeSpan, CancellationToken)` |
 | `AsyncReaderWriterLock` | `ReaderLockAsync` / `UpgradeableReaderLockAsync` / `WriterLockAsync(TimeSpan, CancellationToken)`, and `UpgradeToWriterLockAsync(TimeSpan, CancellationToken)` on an upgradeable releaser |
 
 The semantics are the same across every primitive:
@@ -488,18 +490,25 @@ public bool TryHandle(Request request)
 
 ```csharp
 private readonly AsyncAutoResetEvent _itemAvailable = new AsyncAutoResetEvent(false);
-private readonly Queue<Item> _queue = new();
+private readonly ConcurrentQueue<Item> _queue = new();
 
-public async Task ProducerAsync(Item item)
+public void Enqueue(Item item)
 {
     _queue.Enqueue(item);
     _itemAvailable.Set();
 }
 
-public async Task<Item> ConsumerAsync(CancellationToken ct)
+// A single consumer. Signals are not counted, so it empties the queue after each one.
+public async Task ConsumeAsync(CancellationToken ct)
 {
-    await _itemAvailable.WaitAsync(ct);
-    return _queue.Dequeue();
+    while (true)
+    {
+        await _itemAvailable.WaitAsync(ct);
+        while (_queue.TryDequeue(out Item? item))
+        {
+            await ProcessAsync(item, ct);
+        }
+    }
 }
 ```
 

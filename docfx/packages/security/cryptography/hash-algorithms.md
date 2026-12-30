@@ -642,7 +642,7 @@ blake2bMac.TryComputeHash(data, mac, out _);
 ```
 
 > **Hardware acceleration:** AVX2 on .NET 8+, using AVX-512 VL rotates where the CPU
-> offers them. Falls back to a portable scalar kernel on other targets and CPUs.
+> offers them, and NEON on Arm64. Falls back to a portable scalar kernel on other targets and CPUs.
 
 ### Blake2s
 
@@ -676,8 +676,8 @@ blake2sMac.TryComputeHash(data, mac, out _);
 ```
 
 > **Hardware acceleration:** SSSE3, with an SSE2 fallback, on .NET 8+, using AVX-512 VL
-> rotates where the CPU offers them. Falls back to a portable scalar kernel on other
-> targets and CPUs.
+> rotates where the CPU offers them, and NEON on Arm64. Falls back to a portable scalar
+> kernel on other targets and CPUs.
 
 ---
 
