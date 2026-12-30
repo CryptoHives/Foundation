@@ -116,7 +116,7 @@ jobs:
       run: ./scripts/fetch-docfx-vendor.ps1
 
     - run: dotnet tool update -g docfx
-    - run: docfx docfx/docfx.json
+    - run: docfx docfx/docfx.json --warningsAsErrors
 
     # Post-process the built site before it is published:
     #  - strip the UTF-8 BOM docfx writes on sitemap.xml (Search Console rejects it);

@@ -145,4 +145,4 @@ jobs:
       with:
         dotnet-version: 10.x
     - run: dotnet tool update -g docfx
-    - run: docfx docfx/docfx.json
+    - run: docfx docfx/docfx.json --warningsAsErrors
