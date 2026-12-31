@@ -34,7 +34,7 @@ A broad set of cryptographic algorithms, all fully managed and OS-independent.
 - AEAD: AES-GCM, AES-CCM, AES-GCM-SIV, ChaCha20-Poly1305, XChaCha20-Poly1305, Ascon-AEAD128, and GCM, CCM or MGM over the regional ciphers
 - Block and stream ciphers: AES (ECB/CBC/CTR/OFB/CFB/CTS), ChaCha20, and the regional ciphers SM4, ARIA, Camellia, Kuznyechik, Magma, Kalyna, SEED
 - Key derivation: HKDF, KBKDF, Concat KDF, PBKDF2; AES Key Wrap (RFC 3394/5649)
-- [Asymmetric algorithms](cryptography/asymmetric-algorithms.md): RSA, ECDSA and ECDH as drop-in replacements of the .NET classes, Ed25519, Ed448, X25519 and X448
+- [Asymmetric algorithms](cryptography/asymmetric-algorithms.md): RSA, ECDSA and ECDH as drop-in replacements of the .NET classes, Ed25519, Ed448, X25519, X448 and finite-field Diffie-Hellman (ffdhe3072)
 - Post-quantum: ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), mirroring the .NET 10 in-box APIs on every target framework
 - PKCS#8, SubjectPublicKeyInfo and PEM import/export for the post-quantum, Ed25519, Ed448, X25519 and X448 keys ([Key Formats](cryptography/key-formats.md)), with PBES2-encrypted private keys and an [erasable-memory](cryptography/erasable-memory.md) API that never takes a secret as a `string`
 - Regional hash standards (SM3, Streebog, Kupyna, LSH, Whirlpool) and legacy algorithms (MD5, RIPEMD-160)
@@ -100,7 +100,7 @@ Unlike `System.Security.Cryptography`, these implementations:
 
 - NIST FIPS 180-4, FIPS 186-5, FIPS 197, FIPS 202, FIPS 203, FIPS 204, FIPS 205
 - NIST SP 800-38A/B/C/D/F, SP 800-108r1, SP 800-56A/C, SP 800-185, SP 800-232
-- RFCs (2104 HMAC, 5869 HKDF, 7693 BLAKE2, 8018 PBKDF2, 8439 ChaCha20-Poly1305, 6986 Streebog, 6979 deterministic ECDSA, 7748 X25519/X448, 8017 RSA, 8032 Ed25519/Ed448, 8410 key formats, 8452 AES-GCM-SIV)
+- RFCs (2104 HMAC, 5869 HKDF, 7693 BLAKE2, 8018 PBKDF2, 8439 ChaCha20-Poly1305, 6986 Streebog, 6979 deterministic ECDSA, 7748 X25519/X448, 7919 ffdhe3072, 8017 RSA, 8032 Ed25519/Ed448, 8410 key formats, 8452 AES-GCM-SIV)
 - ISO/IEC standards where applicable
 
 The full list, with the test vectors behind each entry, is on the [Cryptography package page](cryptography/index.md#standards-compliance).

@@ -188,7 +188,7 @@ internal sealed class WeierstrassCurve
         n: HexToBytes("AADD9DB8DBE9C48B3FD4E6AE33C9FC07CB308DB3B3C9D20ED6639CCA70330870553E5C414CA92619418661197FAC10471DB1D381085DDADDB58796829CA90069"),
         h: 1);
 
-    private static byte[] HexToBytes(string hex)
+    internal static byte[] HexToBytes(string hex)
     {
         byte[] bytes = new byte[hex.Length / 2];
         for (int i = 0; i < bytes.Length; i++)

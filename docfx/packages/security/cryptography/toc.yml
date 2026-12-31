@@ -21,6 +21,8 @@
       href: eddsa.md
     - name: X25519 and X448
       href: x25519-x448.md
+    - name: Finite-Field Diffie-Hellman
+      href: finite-field-dh.md
 - name: KEM Algorithms
   href: kem-algorithms.md
 - name: Signature Algorithms

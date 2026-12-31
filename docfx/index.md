@@ -1,7 +1,7 @@
 ---
 _layout: landing
 title: Foundation — Cryptography, Threading & Memory Libraries for .NET
-_description: CryptoHives .NET Foundation is a suite of independent NuGet libraries for .NET — OS-independent System.Security.Cryptography implementations including RSA, ECDSA, ECDH, Ed25519, X25519 and the NIST post-quantum ML-KEM, ML-DSA and SLH-DSA, allocation-free ValueTask synchronization primitives, and ArrayPool-based buffer utilities. Targets net462 through net11.0.
+_description: CryptoHives .NET Foundation is a suite of independent NuGet libraries for .NET — OS-independent System.Security.Cryptography implementations including RSA, ECDSA, ECDH, Ed25519, X25519, ffdhe3072 and the NIST post-quantum ML-KEM, ML-DSA and SLH-DSA, allocation-free ValueTask synchronization primitives, and ArrayPool-based buffer utilities. Targets net462 through net11.0.
 ---
 
 # CryptoHives .NET Foundation
@@ -75,7 +75,7 @@ Four independent packages, none of which depends on another. The cryptography pa
                                                      │ Asymmetric                 │
                                                      │  RSA · ECDSA · ECDH        │
                                                      │  Ed25519 · Ed448           │
-                                                     │  X25519 · X448             │
+                                                     │  X25519 · X448 · ffdhe3072 │
                                                      │                            │
                                                      │ Post-Quantum               │
                                                      │  ML-KEM (FIPS 203)         │
@@ -168,6 +168,7 @@ Specification-based implementations of hash algorithms, MACs, ciphers, key deriv
 - AES Key Wrap, with and without padding (RFC 3394/5649)
 - [RSA](packages/security/cryptography/rsa.md), [ECDSA and ECDH](packages/security/cryptography/ecdsa-ecdh.md) over the NIST and Brainpool curves and secp256k1, derived from the in-box classes, so that code ports by its `using` directive
 - [Ed25519 and Ed448](packages/security/cryptography/eddsa.md) signatures and [X25519 and X448](packages/security/cryptography/x25519-x448.md) key agreement on every target framework
+- [Finite-field Diffie-Hellman](packages/security/cryptography/finite-field-dh.md) with ffdhe3072 (RFC 7919), for the `RSA_DH` security policies of OPC UA
 - ML-KEM-512/768/1024 (FIPS 203) post-quantum key encapsulation, mirroring the .NET 10 `MLKem` API shape — and always supported, since nothing here depends on Windows CNG or OpenSSL
 - ML-DSA-44/65/87 (FIPS 204) and SLH-DSA, all 12 parameter sets (FIPS 205), mirroring the .NET 10 `MLDsa` and `SlhDsa` APIs, including the pre-hash variants
 - PKCS#8, SubjectPublicKeyInfo and PEM import/export for the post-quantum, Ed25519, Ed448, X25519 and X448 keys ([Key Formats](packages/security/cryptography/key-formats.md)), with PBES2-encrypted private keys — and no member that takes a password or returns a private key as a `string` ([Erasable Memory](packages/security/cryptography/erasable-memory.md))

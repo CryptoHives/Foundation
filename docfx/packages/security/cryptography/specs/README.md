@@ -352,6 +352,7 @@ This folder describes the test vectors for the algorithms in this package, and w
 | Ed25519, Ed448 | RFC 8032 | ✅ | `Ed25519`, `Ed448` |
 | Ed25519ctx, Ed25519ph, Ed448ph | RFC 8032 | ⬜ | - |
 | X25519, X448 | RFC 7748 | ✅ | `X25519DiffieHellman`, `X448DiffieHellman` |
+| Finite-field Diffie-Hellman (ffdhe3072) | RFC 7919 | ✅ | `FiniteFieldDiffieHellman` |
 
 > Test vectors: [Asymmetric-vectors.md](Asymmetric-vectors.md).
 
@@ -549,7 +550,7 @@ The official FIPS 197 specification is available from NIST:
 
 - [draft-irtf-cfrg-xchacha](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha) - XChaCha20 and XChaCha20-Poly1305
 
-### RSA, ECDSA, ECDH, EdDSA, X25519 and X448
+### RSA, ECDSA, ECDH, EdDSA, X25519, X448 and Finite-Field Diffie-Hellman
 
 - **[Asymmetric-vectors.md](Asymmetric-vectors.md)** - Specifications, test vectors (NIST CAVP and ACVP, RFC) and coverage
 
@@ -614,7 +615,7 @@ specs/
 ├── AES-vectors.md         # AES ECB/GCM/CCM test vectors
 ├── ChaCha20-vectors.md    # ChaCha20, Poly1305, ChaCha20-Poly1305 test vectors
 ├── XChaCha20-vectors.md   # XChaCha20-Poly1305 test vectors
-├── Asymmetric-vectors.md  # RSA, ECDSA, ECDH, EdDSA, X25519, X448 test vectors (NIST CAVP/ACVP, RFC)
+├── Asymmetric-vectors.md  # RSA, ECDSA, ECDH, EdDSA, X25519, X448, ffdhe3072 test vectors (NIST CAVP/ACVP, RFC)
 ├── NIST-FIPS-203.md       # NIST FIPS 203 - ML-KEM reference
 ├── ML-KEM-vectors.md      # ML-KEM test vectors (NIST ACVP)
 ├── NIST-FIPS-204.md       # NIST FIPS 204 - ML-DSA reference
