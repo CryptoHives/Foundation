@@ -158,6 +158,29 @@ public class RSATests
     }
 
     [Test]
+    public void VerifyHashThrowsForUnsupportedHash(
+        [Values("Pkcs1", "Pss")] string paddingName,
+        [Values("MD5", "Unknown")] string hashName,
+        [Values(256, 10)] int signatureLength)
+    {
+        using var managed = Managed.RSA.Create(2048);
+        RSASignaturePadding padding = paddingName == "Pkcs1" ? RSASignaturePadding.Pkcs1 : RSASignaturePadding.Pss;
+
+        Assert.Throws<CryptographicException>(() =>
+            managed.VerifyHash(new byte[16], new byte[signatureLength], new HashAlgorithmName(hashName), padding));
+    }
+
+    [Test]
+    public void VerifyHashReturnsFalseForWrongLengthWithSupportedHash([Values("Pkcs1", "Pss")] string paddingName)
+    {
+        using var managed = Managed.RSA.Create(2048);
+        RSASignaturePadding padding = paddingName == "Pkcs1" ? RSASignaturePadding.Pkcs1 : RSASignaturePadding.Pss;
+
+        Assert.That(managed.VerifyHash(new byte[32], new byte[10], HashAlgorithmName.SHA256, padding), Is.False);
+        Assert.That(managed.VerifyHash(new byte[16], new byte[256], HashAlgorithmName.SHA256, padding), Is.False);
+    }
+
+    [Test]
     public void Pkcs1EncryptDecryptRoundTrip()
     {
         using var bclRsa = RSA.Create(2048);
