@@ -22,7 +22,7 @@ dotnet add package CryptoHives.Foundation.Threading
 
 ### [Security.Cryptography Package](packages/security/cryptography/index.md)
 
-Specification-based hash algorithms, MACs, ciphers, key derivation functions, RSA, ECDSA, ECDH, Ed25519/Ed448, X25519/X448, and the NIST post-quantum trio — SHA-2, SHA-3, SHAKE, cSHAKE, TurboSHAKE, KangarooTwelve, KMAC, BLAKE2, BLAKE3, Ascon, Keccak, SM3, Streebog, Kupyna, LSH, Whirlpool, RIPEMD-160, AES-CBC/GCM/CCM, ChaCha20, ChaCha20-Poly1305, XChaCha20-Poly1305, Ascon-AEAD128, regional ciphers (SM4, ARIA, Camellia, Kuznyechik, Kalyna, SEED), HKDF/KBKDF/Concat KDF/PBKDF2, AES Key Wrap, ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) with PKCS#8/SPKI/PEM key import and export, and legacy MD5/SHA-1.
+Specification-based hash algorithms, MACs, ciphers, key derivation functions, RSA, ECDSA, ECDH, Ed25519/Ed448, X25519/X448, finite-field Diffie-Hellman (ffdhe3072), and the NIST post-quantum trio — SHA-2, SHA-3, SHAKE, cSHAKE, TurboSHAKE, KangarooTwelve, KMAC, BLAKE2, BLAKE3, Ascon, Keccak, SM3, Streebog, Kupyna, LSH, Whirlpool, RIPEMD-160, AES-CBC/GCM/CCM, ChaCha20, ChaCha20-Poly1305, XChaCha20-Poly1305, Ascon-AEAD128, regional ciphers (SM4, ARIA, Camellia, Kuznyechik, Kalyna, SEED), HKDF/KBKDF/Concat KDF/PBKDF2, AES Key Wrap, ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) with PKCS#8/SPKI/PEM key import and export, and legacy MD5/SHA-1.
 
 ```bash
 dotnet add package CryptoHives.Foundation.Security.Cryptography

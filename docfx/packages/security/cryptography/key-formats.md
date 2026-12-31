@@ -10,7 +10,7 @@ This page describes the import and export of keys as PKCS#8, SubjectPublicKeyInf
 | [`MLDsa`](signature-algorithms.md#ml-dsa-fips-204) | `.Dsa` | Seed or expanded key | RFC 9881 |
 | [`SlhDsa`](signature-algorithms.md#slh-dsa-fips-205) | `.Dsa` | The raw private key | RFC 9909 |
 
-[`RSA`](rsa.md#keys), [`ECDsa` and `ECDiffieHellman`](ecdsa-ecdh.md#keys) are not in this table. They inherit the key formats of the in-box classes, on .NET 8 and later. This page does not apply to them.
+[`RSA`](rsa.md#keys), [`ECDsa` and `ECDiffieHellman`](ecdsa-ecdh.md#keys) are not in this table. They inherit the key formats of the in-box classes, on .NET 8 and later. This page does not apply to them. [`FiniteFieldDiffieHellman`](finite-field-dh.md) has no key formats, only raw keys.
 
 **Namespace of the helpers:** `CryptoHives.Foundation.Security.Cryptography` (`PbeOptions`, `PbeEncryptionAlgorithm`, `Pbkdf2Prf`, `CryptographicOperations`)
 

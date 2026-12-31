@@ -71,6 +71,8 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 
 `X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both are in the `Asymmetric` namespace and have the same key formats (RFC 8410). An all-zero shared secret, the result of an invalid public key, throws `CryptographicException`.
 
+`FiniteFieldDiffieHellman` has the group ffdhe3072, which the `RSA_DH` security policies of OPC UA need. .NET has no such type. It is in the `Asymmetric` namespace and imports and exports raw keys only.
+
 `Ed25519` has the members that are planned for .NET, which has no such type yet, and `Ed448` has the same members with an optional context. Both are in the `Asymmetric` namespace and have the RFC 8410 key formats.
 
 `RSA` derives from the in-box class of the same name on every target, with `RSAParameters`, `RSASignaturePadding` and `RSAEncryptionPadding` that convert from and to their in-box counterparts. A new key pair comes from the platform. It is in the `Asymmetric` namespace.
@@ -320,6 +322,7 @@ cshake.Squeeze(derived);
 | ECDSA and ECDH guide | [cryptohives.github.io/…/ecdsa-ecdh](https://cryptohives.github.io/Foundation/packages/security/cryptography/ecdsa-ecdh.html) |
 | Ed25519 and Ed448 guide | [cryptohives.github.io/…/eddsa](https://cryptohives.github.io/Foundation/packages/security/cryptography/eddsa.html) |
 | X25519 and X448 guide | [cryptohives.github.io/…/x25519-x448](https://cryptohives.github.io/Foundation/packages/security/cryptography/x25519-x448.html) |
+| Finite-field Diffie-Hellman guide | [cryptohives.github.io/…/finite-field-dh](https://cryptohives.github.io/Foundation/packages/security/cryptography/finite-field-dh.html) |
 | Key formats (PKCS#8, SPKI, PEM) | [cryptohives.github.io/…/key-formats](https://cryptohives.github.io/Foundation/packages/security/cryptography/key-formats.html) |
 | Post-quantum KEM guide (ML-KEM) | [cryptohives.github.io/…/kem-algorithms](https://cryptohives.github.io/Foundation/packages/security/cryptography/kem-algorithms.html) |
 | Post-quantum signatures guide (ML-DSA, SLH-DSA) | [cryptohives.github.io/…/signature-algorithms](https://cryptohives.github.io/Foundation/packages/security/cryptography/signature-algorithms.html) |
@@ -332,9 +335,9 @@ cshake.Squeeze(derived);
 
 ## ⏱️ Side Channels
 
-The managed RSA, ECDSA, ECDH, Ed25519, Ed448, X25519 and X448 private-key operations are written to avoid
-branches and memory accesses that depend on secrets, and RSA also blinds its input. They are not proven to run
-in constant time: the JIT compiler gives no such guarantee.
+The managed RSA, ECDSA, ECDH, Ed25519, Ed448, X25519, X448 and finite-field Diffie-Hellman private-key operations
+are written to avoid branches and memory accesses that depend on secrets, and RSA also blinds its input. They are
+not proven to run in constant time: the JIT compiler gives no such guarantee.
 
 ## 🚨 Security Policy
 

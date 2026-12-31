@@ -156,12 +156,25 @@ The secret is the input of a KDF, not a key. See [X25519 and X448](x25519-x448.m
 
 ---
 
+## Finite-Field Diffie-Hellman
+
+```csharp
+using var key = FiniteFieldDiffieHellman.GenerateKey(FiniteFieldGroup.Ffdhe3072);
+byte[] publicKey = key.ExportPublicKey();   // send this to the other party
+byte[] secret = key.DeriveRawSecretAgreement(otherPartyPublicKey);
+```
+
+Use it only where a protocol requires it. The secret is the input of a KDF, not a key. See [Finite-Field Diffie-Hellman](finite-field-dh.md) for a complete example.
+
+---
+
 ## Key Formats
 
 | Types | PKCS#8, SubjectPublicKeyInfo and PEM |
 |-------|--------------------------------------|
 | `Ed25519`, `Ed448`, `X25519DiffieHellman`, `X448DiffieHellman` | On every target framework; see [Key Formats](key-formats.md) |
 | `RSA`, `ECDsa`, `ECDiffieHellman` | Inherited from the in-box classes, on .NET 8 and later |
+| `FiniteFieldDiffieHellman` | None; it imports and exports raw keys only |
 
 On the other target frameworks, `RSA`, `ECDsa` and `ECDiffieHellman` keys are imported and exported with `ImportParameters` and `ExportParameters`.
 

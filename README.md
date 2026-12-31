@@ -93,6 +93,7 @@ All of them target `net462`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net1
                                                      │                            │
                                                      │ Key Agreement              │
                                                      │  X25519 · X448 · ECDH      │
+                                                     │  ffdhe3072                 │
                                                      │                            │
                                                      │ RSA                        │
                                                      │  PKCS#1 v1.5 · PSS · OAEP  │
@@ -206,6 +207,8 @@ All XOF algorithms implement `IExtendableOutput` for streaming variable-length o
 `MLKem`, `MLDsa` and `SlhDsa` deliberately mirror the names and signatures of .NET 10's in-box types, so moving from them is a `using` swap for everything but the encrypted key exports, which take a `PbeOptions` — and unlike them, `IsSupported` is always `true` on every target down to net462, because nothing here depends on Windows CNG or OpenSSL.
 
 `X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both have the RFC 8410 key formats.
+
+`FiniteFieldDiffieHellman` has the group ffdhe3072, which the `RSA_DH` security policies of OPC UA need. .NET has no such type. It imports and exports raw keys only.
 
 `Ed25519` has the members that are planned for .NET, which has no such type yet, and `Ed448` has the same members with an optional context. Both have the RFC 8410 key formats.
 

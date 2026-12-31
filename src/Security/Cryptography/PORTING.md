@@ -10,8 +10,8 @@ against the shipped source. Do not invent members. Human-oriented docs live in `
   `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) and the `PbeOptions` family;
   `.Rng` holds `RandomNumberGenerator` (see *Random numbers* below)
 - **What it is:** fully managed, deterministic, cross-platform implementations of hashes,
-  MACs, KDFs, ciphers, X25519/X448 key agreement, RSA, ECDSA/ECDH, Ed25519/Ed448, and post-quantum
-  KEMs and signatures. Hash and cipher types **extend the `System.Security.Cryptography` base types**, and `.Kem` / `.Dsa` **mirror their names and
+  MACs, KDFs, ciphers, X25519/X448 and finite-field Diffie-Hellman key agreement, RSA, ECDSA/ECDH,
+  Ed25519/Ed448, and post-quantum KEMs and signatures. Hash and cipher types **extend the `System.Security.Cryptography` base types**, and `.Kem` / `.Dsa` **mirror their names and
   signatures**, so they are drop-in where those are expected — with the deliberate exceptions
   listed under *Key formats*, which are compile errors rather than silent behaviour changes.
   Hardware intrinsics (AES-NI, ARM Crypto, AVX2, NEON, SSE/SSSE3) are used for performance
