@@ -93,12 +93,15 @@ internal static class RSAPkcs1
     /// <param name="hashAlgorithm">The hash algorithm that produced <paramref name="hash"/>.</param>
     /// <param name="key">The RSA public key.</param>
     /// <returns><c>true</c> if the signature is valid; otherwise, <c>false</c>.</returns>
+    /// <exception cref="CryptographicException">Thrown if the hash algorithm is not supported.</exception>
     public static bool Verify(
         ReadOnlySpan<byte> hash,
         ReadOnlySpan<byte> signature,
         HashAlgorithmName hashAlgorithm,
         RSAKeyParameters key)
     {
+        _ = GetDigestInfoPrefix(hashAlgorithm);
+
         int k = key.Modulus.Length;
         if (signature.Length != k) return false;
 
