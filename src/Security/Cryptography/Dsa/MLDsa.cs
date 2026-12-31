@@ -25,9 +25,6 @@ using OS = System.Security.Cryptography;
 /// private key cannot export a seed. Private key material is zeroed when the instance is disposed.
 /// </para>
 /// <para>
-/// External-μ signing (<c>SignMu</c>/<c>VerifyMu</c>) is not implemented.
-/// </para>
-/// <para>
 /// <b>Example usage:</b>
 /// <code>
 /// using var signer = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
@@ -487,6 +484,101 @@ public sealed partial class MLDsa : IDisposable
         int prefixLength = PreHash.BuildPrefix(context, hashAlgorithmOid, prefix);
 
         return MLDsaCore.Verify(Algorithm.Parameters, _publicKey, prefix.Slice(0, prefixLength), hash, signature);
+    }
+
+    /// <summary>
+    /// Signs an externally computed message representative μ, using the hedged (randomized) variant of ML-DSA.
+    /// </summary>
+    /// <remarks>
+    /// μ is the 64-byte SHAKE256 output over the hash of the public key, the context and the message (FIPS 204
+    /// Algorithm 7, line 6). The signature is the same as one of
+    /// <see cref="SignData(ReadOnlySpan{byte}, ReadOnlySpan{byte})"/>, so <see cref="VerifyData(byte[], byte[], byte[])"/>
+    /// accepts it. A hash of the message alone is not μ; for that use <see cref="SignPreHash(byte[], string, byte[])"/>.
+    /// </remarks>
+    /// <param name="externalMu">The value μ of <see cref="MLDsaAlgorithm.MuSizeInBytes"/> bytes.</param>
+    /// <returns>The signature.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="externalMu"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="externalMu"/> has an invalid length.</exception>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed.</exception>
+    /// <exception cref="OS.CryptographicException">The instance holds no private key.</exception>
+    public byte[] SignMu(byte[] externalMu)
+    {
+        if (externalMu is null) throw new ArgumentNullException(nameof(externalMu));
+
+        return SignMu(new ReadOnlySpan<byte>(externalMu));
+    }
+
+    /// <summary>
+    /// Signs an externally computed message representative μ, using the hedged (randomized) variant of ML-DSA.
+    /// </summary>
+    /// <remarks>See <see cref="SignMu(byte[])"/> for what μ is.</remarks>
+    /// <param name="externalMu">The value μ of <see cref="MLDsaAlgorithm.MuSizeInBytes"/> bytes.</param>
+    /// <returns>The signature.</returns>
+    /// <exception cref="ArgumentException"><paramref name="externalMu"/> has an invalid length.</exception>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed.</exception>
+    /// <exception cref="OS.CryptographicException">The instance holds no private key.</exception>
+    public byte[] SignMu(ReadOnlySpan<byte> externalMu)
+    {
+        byte[] signature = new byte[Algorithm.SignatureSizeInBytes];
+        SignMu(externalMu, signature);
+        return signature;
+    }
+
+    /// <summary>
+    /// Signs an externally computed message representative μ into a caller-provided buffer, using the hedged
+    /// (randomized) variant of ML-DSA.
+    /// </summary>
+    /// <param name="externalMu">The value μ of <see cref="MLDsaAlgorithm.MuSizeInBytes"/> bytes.</param>
+    /// <param name="destination">The buffer to receive the signature; must be exactly <see cref="MLDsaAlgorithm.SignatureSizeInBytes"/> bytes.</param>
+    /// <exception cref="ArgumentException">A parameter has an invalid length.</exception>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed.</exception>
+    /// <exception cref="OS.CryptographicException">The instance holds no private key.</exception>
+    [SkipLocalsInit]
+    public void SignMu(ReadOnlySpan<byte> externalMu, Span<byte> destination)
+    {
+        ThrowIfDisposed();
+        if (externalMu.Length != MLDsaParams.MuBytes)
+            throw new ArgumentException($"The value μ must be exactly {MLDsaParams.MuBytes} bytes.", nameof(externalMu));
+        if (destination.Length != Algorithm.SignatureSizeInBytes)
+            throw new ArgumentException($"Destination must be exactly {Algorithm.SignatureSizeInBytes} bytes.", nameof(destination));
+        if (_secretKey is null)
+            throw new OS.CryptographicException("The instance holds only a public key and cannot sign.");
+
+        Span<byte> rnd = stackalloc byte[MLDsaParams.SignSeedBytes];
+        MLDsaCore.GenerateRandomSeed(rnd);
+        MLDsaCore.SignMu(Algorithm.Parameters, _secretKey, externalMu, rnd, destination);
+        CryptographicOperations.ZeroMemory(rnd);
+    }
+
+    /// <summary>
+    /// Verifies a signature over an externally computed message representative μ.
+    /// </summary>
+    /// <param name="externalMu">The value μ.</param>
+    /// <param name="signature">The signature to verify.</param>
+    /// <returns>True when the signature is valid; false for invalid signatures, including a wrong length of either argument.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="externalMu"/> or <paramref name="signature"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed.</exception>
+    public bool VerifyMu(byte[] externalMu, byte[] signature)
+    {
+        if (externalMu is null) throw new ArgumentNullException(nameof(externalMu));
+        if (signature is null) throw new ArgumentNullException(nameof(signature));
+
+        return VerifyMu(new ReadOnlySpan<byte>(externalMu), new ReadOnlySpan<byte>(signature));
+    }
+
+    /// <summary>
+    /// Verifies a signature over an externally computed message representative μ.
+    /// </summary>
+    /// <param name="externalMu">The value μ.</param>
+    /// <param name="signature">The signature to verify.</param>
+    /// <returns>True when the signature is valid; false for invalid signatures, including a wrong length of either argument.</returns>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed.</exception>
+    public bool VerifyMu(ReadOnlySpan<byte> externalMu, ReadOnlySpan<byte> signature)
+    {
+        ThrowIfDisposed();
+        return externalMu.Length == MLDsaParams.MuBytes
+            && signature.Length == Algorithm.SignatureSizeInBytes
+            && MLDsaCore.VerifyMu(Algorithm.Parameters, _publicKey, externalMu, signature);
     }
 
     /// <summary>

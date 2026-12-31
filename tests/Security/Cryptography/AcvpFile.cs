@@ -248,7 +248,15 @@ internal sealed class AcvpFile
     public static bool IsExternal(JsonElement group, string preHash)
         => Text(group, "signatureInterface") == "external"
             && Text(group, "preHash") == preHash
-            && !(group.TryGetProperty("externalMu", out JsonElement externalMu) && externalMu.GetBoolean());
+            && !HasExternalMu(group);
+
+    /// <summary>
+    /// Gets whether an ML-DSA signature group has an external μ instead of a message.
+    /// </summary>
+    /// <param name="group">The test group.</param>
+    /// <returns><see langword="true"/> for a group with an external μ.</returns>
+    public static bool HasExternalMu(JsonElement group)
+        => group.TryGetProperty("externalMu", out JsonElement externalMu) && externalMu.GetBoolean();
 
     /// <summary>
     /// Reads a string property; ACVP leaves out the properties that do not apply.

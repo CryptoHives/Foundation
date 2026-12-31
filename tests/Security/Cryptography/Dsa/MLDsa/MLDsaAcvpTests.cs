@@ -139,6 +139,41 @@ public class MLDsaAcvpTests
         }
     }
 
+    /// <remarks>The signature is made with the internal interface, so that the ACVP randomness can be injected.</remarks>
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task SigGenExternalMu_MatchesAcvpVectors(string parameterSet)
+    {
+        MLDsaParams p = ParamsFor(parameterSet);
+        foreach (AcvpSigGenCase v in await MLDsaAcvpVectors.SigGenMu(parameterSet).ConfigureAwait(false))
+        {
+            byte[] mu = FromHex(v.Mu);
+            byte[] rnd = v.Deterministic ? new byte[MLDsaParams.SignSeedBytes] : FromHex(v.Randomness);
+            byte[] signature = new byte[p.SignatureBytes];
+            MLDsaCore.SignMu(p, FromHex(v.Sk), mu, rnd, signature);
+            using var dsa = MLDsa.ImportMLDsaPrivateKey(AlgorithmFor(parameterSet), FromHex(v.Sk));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(signature, Is.EqualTo(FromHex(v.Signature)), $"{parameterSet} tcId {v.TcId}: signature mismatch.");
+                Assert.That(dsa.VerifyMu(mu, signature), Is.True, $"{parameterSet} tcId {v.TcId}: the ACVP signature must verify.");
+                Assert.That(dsa.VerifyMu(mu, dsa.SignMu(mu)), Is.True, $"{parameterSet} tcId {v.TcId}: a fresh signature must verify.");
+            }
+        }
+    }
+
+    [TestCaseSource(typeof(MLDsaAcvpVectors), nameof(MLDsaAcvpVectors.ParameterSets))]
+    public async Task SigVerExternalMu_MatchesAcvpVectors(string parameterSet)
+    {
+        foreach (AcvpSigVerCase v in await MLDsaAcvpVectors.SigVerMu(parameterSet).ConfigureAwait(false))
+        {
+            using var verifier = MLDsa.ImportMLDsaPublicKey(AlgorithmFor(parameterSet), FromHex(v.Pk));
+
+            bool valid = verifier.VerifyMu(FromHex(v.Mu), FromHex(v.Signature));
+
+            Assert.That(valid, Is.EqualTo(v.Passed), $"{parameterSet} tcId {v.TcId} ({v.Reason}): verification result mismatch.");
+        }
+    }
+
     private static IDsa CreateDsa(string parameterSet) => parameterSet switch {
         "ML-DSA-44" => MLDsa44.Create(),
         "ML-DSA-65" => MLDsa65.Create(),

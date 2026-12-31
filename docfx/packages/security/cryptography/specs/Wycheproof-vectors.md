@@ -25,9 +25,9 @@ A `valid` case must give the exact result, and an `invalid` one must be rejected
 | HKDF, PBKDF2 | The derived keys, with SHA-1, SHA-256, SHA-384 and SHA-512 |
 | PBES2 | Decryption with AES-128, AES-192 and AES-256 |
 | ML-KEM | Key generation, encapsulation, and decapsulation with a seed and with an expanded key |
-| ML-DSA | Signing with a seed and with an expanded key, and verification |
+| ML-DSA | Signing with a seed and with an expanded key, also with an external μ, and verification |
 
-For ML-DSA the cases with an external μ are skipped, because the library does not sign it. For PBKDF2 the RFC 6070 case with 16,777,216 iterations is skipped, because it takes too long.
+For PBKDF2 the RFC 6070 case with 16,777,216 iterations runs only in the weekly test run.
 
 ## Results that differ or are a choice
 
