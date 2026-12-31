@@ -6,6 +6,7 @@
 namespace Cryptography.Tests.Dsa.MLDsa;
 
 using CryptoHives.Foundation.Security.Cryptography.Dsa;
+using CryptoHives.Foundation.Security.Cryptography.Hash;
 using NUnit.Framework;
 using System;
 using OS = System.Security.Cryptography;
@@ -131,6 +132,63 @@ public class MLDsaApiTests
     }
 
     [Test]
+    [TestCaseSource(nameof(Algorithms))]
+    public void SignMu_IsInterchangeableWithSignData(MLDsaAlgorithm algorithm)
+    {
+        using var dsa = MLDsa.GenerateKey(algorithm);
+        byte[] message = new byte[100];
+        byte[] context = [1, 2, 3];
+        byte[] mu = ComputeMu(dsa.ExportMLDsaPublicKey(), message, context);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(dsa.VerifyData(message, dsa.SignMu(mu), context), Is.True);
+            Assert.That(dsa.VerifyMu(mu, dsa.SignData(message, context)), Is.True);
+            Assert.That(dsa.VerifyMu(mu, dsa.SignData(message)), Is.False, "The context is part of μ.");
+        }
+    }
+
+    [Test]
+    public void SignMu_OverloadsAgree()
+    {
+        using var dsa = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa44);
+        byte[] mu = new byte[dsa.Algorithm.MuSizeInBytes];
+        byte[] signature = new byte[dsa.Algorithm.SignatureSizeInBytes];
+        dsa.SignMu(mu, signature);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(dsa.VerifyMu(mu, signature), Is.True);
+            Assert.That(dsa.VerifyMu(mu.AsSpan(), dsa.SignMu(mu.AsSpan())), Is.True);
+            Assert.That(dsa.VerifyMu(mu.AsSpan(), dsa.SignMu(mu)), Is.True);
+        }
+    }
+
+    [Test]
+    public void SignMu_WrongArguments_BehaveLikeTheInBoxType()
+    {
+        using var dsa = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa44);
+        using var publicOnly = MLDsa.ImportMLDsaPublicKey(MLDsaAlgorithm.MLDsa44, dsa.ExportMLDsaPublicKey());
+        byte[] mu = new byte[64];
+        byte[] signature = dsa.SignMu(mu);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.Throws<ArgumentNullException>(() => dsa.SignMu(null!));
+            Assert.Throws<ArgumentException>(() => dsa.SignMu(new byte[63]));
+            Assert.Throws<ArgumentException>(() => dsa.SignMu(new byte[65]));
+            Assert.Throws<ArgumentException>(() => dsa.SignMu(mu, new byte[signature.Length - 1]));
+            Assert.Throws<OS.CryptographicException>(() => publicOnly.SignMu(mu));
+            Assert.Throws<ArgumentNullException>(() => dsa.VerifyMu(null!, signature));
+            Assert.Throws<ArgumentNullException>(() => dsa.VerifyMu(mu, null!));
+            Assert.That(publicOnly.VerifyMu(mu, signature), Is.True);
+            Assert.That(dsa.VerifyMu(new byte[63], signature), Is.False);
+            Assert.That(dsa.VerifyMu(new byte[65], signature), Is.False);
+            Assert.That(dsa.VerifyMu(mu, new byte[signature.Length - 1]), Is.False);
+        }
+    }
+
+    [Test]
     public void Dispose_BlocksFurtherUse()
     {
         var dsa = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa44);
@@ -142,6 +200,8 @@ public class MLDsaApiTests
 
         Assert.That(() => dsa.SignData(message), Throws.InstanceOf<ObjectDisposedException>());
         Assert.That(() => dsa.VerifyData(message, signature), Throws.InstanceOf<ObjectDisposedException>());
+        Assert.That(() => dsa.SignMu(new byte[64]), Throws.InstanceOf<ObjectDisposedException>());
+        Assert.That(() => dsa.VerifyMu(new byte[64], signature), Throws.InstanceOf<ObjectDisposedException>());
         Assert.That(() => dsa.ExportMLDsaPrivateSeed(), Throws.InstanceOf<ObjectDisposedException>());
         Assert.That(() => dsa.ExportMLDsaPublicKey(), Throws.InstanceOf<ObjectDisposedException>());
         Assert.That(() => dsa.ExportMLDsaPrivateKey(), Throws.InstanceOf<ObjectDisposedException>());
@@ -277,5 +337,20 @@ public class MLDsaApiTests
             Assert.That(seen, Has.Count.EqualTo(3), "The three parameter sets must be distinct.");
             Assert.That(seen.Contains(MLDsaAlgorithm.MLDsa65), Is.True);
         }
+    }
+
+    private static byte[] ComputeMu(byte[] publicKey, byte[] message, byte[] context)
+    {
+        using var shake = Shake256.Create(64);
+        byte[] publicKeyHash = shake.ComputeHash(publicKey);
+
+        byte[] mu = new byte[64];
+        shake.Absorb(publicKeyHash);
+        shake.Absorb([0, (byte)context.Length]);
+        shake.Absorb(context);
+        shake.Absorb(message.AsSpan(0, 10));
+        shake.Absorb(message.AsSpan(10));
+        shake.Squeeze(mu);
+        return mu;
     }
 }

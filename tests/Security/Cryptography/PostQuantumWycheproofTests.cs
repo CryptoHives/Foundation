@@ -51,7 +51,7 @@ public class PostQuantumWycheproofTests
         return IsExpected(key.ExportEncapsulationKey(), test, "ek") && IsExpected(key.ExportDecapsulationKey(), test, "dk");
     });
 
-    // The library does not sign an external mu, which is all that some cases have.
+    // Some cases have only an external mu; MLDsaMuSigning runs all cases that have one.
     [Test]
     public Task MLDsaSigning([Values(44, 65, 87)] int size) => Check($"mldsa_{size}_sign_noseed", (group, test) => {
         using MLDsa key = MLDsa.ImportMLDsaPrivateKey(DsaAlgorithm(size), Bytes(group, "privateKey"));
@@ -63,6 +63,19 @@ public class PostQuantumWycheproofTests
         using MLDsa key = MLDsa.ImportMLDsaPrivateSeed(DsaAlgorithm(size), Bytes(group, "privateSeed"));
         return IsExpected(key.ExportMLDsaPublicKey(), group, "publicKey") && IsExpected(Sign(key, size, test), test, "sig");
     }, applies: HasMessage);
+
+    [Test]
+    public Task MLDsaMuSigning([Values(44, 65, 87)] int size, [Values("noseed", "seed")] string keyFormat) => Check($"mldsa_{size}_sign_{keyFormat}", (group, test) => {
+        using MLDsa key = keyFormat == "seed"
+            ? MLDsa.ImportMLDsaPrivateSeed(DsaAlgorithm(size), Bytes(group, "privateSeed"))
+            : MLDsa.ImportMLDsaPrivateKey(DsaAlgorithm(size), Bytes(group, "privateKey"));
+        MLDsaParams parameters = PreHashTestUtil.MLDsaParamsFor($"ML-DSA-{size}");
+        byte[] mu = Bytes(test, "mu");
+        byte[] rnd = test.TryGetProperty("rnd", out _) ? Bytes(test, "rnd") : new byte[MLDsaParams.SignSeedBytes];
+        byte[] signature = new byte[parameters.SignatureBytes];
+        MLDsaCore.SignMu(parameters, key.ExportMLDsaPrivateKey(), mu, rnd, signature);
+        return IsExpected(signature, test, "sig") && key.VerifyMu(mu, signature) && key.VerifyMu(mu, key.SignMu(mu));
+    }, applies: (_, test) => test.TryGetProperty("mu", out _));
 
     [Test]
     public Task MLDsaVerification([Values(44, 65, 87)] int size) => Check($"mldsa_{size}_verify", (group, test) => {

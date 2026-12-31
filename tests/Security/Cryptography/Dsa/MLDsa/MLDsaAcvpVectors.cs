@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 /// Reads the NIST ACVP conformance vectors for ML-DSA (FIPS 204) and HashML-DSA (FIPS 204 §5.4).
 /// </summary>
 /// <remarks>
-/// All cases of the external interface without external μ, which is what the library implements.
+/// All cases of the external interface, and the ones with an external μ, which is what the library implements.
 /// </remarks>
 internal static class MLDsaAcvpVectors
 {
@@ -49,6 +49,22 @@ internal static class MLDsaAcvpVectors
         parameterSet, g => External(g, preHash), (_, t) => AcvpSigVerCase.Read(t));
 
     /// <summary>
+    /// Reads the signature generation cases with an external μ of a parameter set.
+    /// </summary>
+    /// <param name="parameterSet">The ACVP name of the parameter set.</param>
+    /// <returns>The cases.</returns>
+    public static Task<List<AcvpSigGenCase>> SigGenMu(string parameterSet) => AcvpFile.MLDsaSigGen.Read(
+        parameterSet, ExternalMu, (g, t) => AcvpSigGenCase.Read(g, t, "rnd"));
+
+    /// <summary>
+    /// Reads the signature verification cases with an external μ of a parameter set.
+    /// </summary>
+    /// <param name="parameterSet">The ACVP name of the parameter set.</param>
+    /// <returns>The cases.</returns>
+    public static Task<List<AcvpSigVerCase>> SigVerMu(string parameterSet) => AcvpFile.MLDsaSigVer.Read(
+        parameterSet, ExternalMu, (_, t) => AcvpSigVerCase.Read(t));
+
+    /// <summary>
     /// Converts a hexadecimal string to bytes.
     /// </summary>
     /// <param name="hex">The hexadecimal string.</param>
@@ -57,6 +73,9 @@ internal static class MLDsaAcvpVectors
 
     private static IEnumerable<JsonElement> External(JsonElement group, bool preHash)
         => AcvpFile.IsExternal(group, preHash ? "preHash" : "pure") ? AcvpFile.Tests(group) : Enumerable.Empty<JsonElement>();
+
+    private static IEnumerable<JsonElement> ExternalMu(JsonElement group)
+        => AcvpFile.HasExternalMu(group) ? AcvpFile.Tests(group) : Enumerable.Empty<JsonElement>();
 
     /// <summary>A key generation case.</summary>
     internal sealed class KeyGenCase(int tcId, string seed, string pk, string sk)

@@ -154,14 +154,15 @@ public class SymmetricWycheproofTests
             Bytes(test, "salt"), Bytes(test, "info")),
         test, "okm"));
 
-    // The case of RFC 6070 with 16,777,216 iterations takes too long.
     [TestCaseSource(nameof(Pbkdf2Files))]
-    public Task Pbkdf2Key(string file) => Check(file, (_, test) => IsExpected(
-        Pbkdf2.DeriveKey(
-            key => Hmac(file.Substring("pbkdf2_hmac".Length), key), Bytes(test, "password"), Bytes(test, "salt"),
-            Iterations(test), test.GetProperty("dkLen").GetInt32()),
-        test, "dk"),
-        applies: (_, test) => Iterations(test) <= 100_000);
+    public Task Pbkdf2Key(string file) => Check(
+        file, (_, test) => IsPbkdf2Key(file, test), applies: (_, test) => Iterations(test) <= 100_000);
+
+    [Test]
+    [Explicit("Slow: the case of RFC 6070 with 16,777,216 iterations.")]
+    [Category("Slow")]
+    public Task Pbkdf2KeyWithManyIterations() => Check(
+        "pbkdf2_hmacsha1", (_, test) => IsPbkdf2Key("pbkdf2_hmacsha1", test), applies: (_, test) => Iterations(test) > 100_000);
 
     [TestCaseSource(nameof(Pbes2Files))]
     public Task Pbes2Decryption(string file) => Check(file, (_, test) => {
@@ -182,6 +183,12 @@ public class SymmetricWycheproofTests
         mac.Finalize(tag);
         return tag.AsSpan(0, group.GetProperty("tagSize").GetInt32() / 8).SequenceEqual(Bytes(test, "tag"));
     }
+
+    private static bool IsPbkdf2Key(string file, JsonElement test) => IsExpected(
+        Pbkdf2.DeriveKey(
+            key => Hmac(file.Substring("pbkdf2_hmac".Length), key), Bytes(test, "password"), Bytes(test, "salt"),
+            Iterations(test), test.GetProperty("dkLen").GetInt32()),
+        test, "dk");
 
     private static int Iterations(JsonElement test) => test.GetProperty("iterationCount").GetInt32();
 

@@ -208,6 +208,35 @@ public class MLDsaInteropTests
             "We must verify .NET MLDsa's signature.");
     }
 
+    [Test]
+    [TestCaseSource(nameof(ParameterSets))]
+    public void ExternalMu_AgreesWithDotnet(string name, Func<IDsa> _)
+    {
+        if (!System.Security.Cryptography.MLDsa.IsSupported)
+        {
+            Assert.Ignore("System.Security.Cryptography.MLDsa is not supported on this platform.");
+        }
+
+        using var dotnetDsa = System.Security.Cryptography.MLDsa.GenerateKey(DotnetAlgorithm(name));
+        using var dsa = MLDsa.ImportMLDsaPrivateSeed(PreHashTestUtil.MLDsaAlgorithmFor(name), dotnetDsa.ExportMLDsaPrivateSeed());
+        byte[] mu = new byte[64];
+        mu[5] = 1;
+
+        byte[] signature;
+        try
+        {
+            signature = dotnetDsa.SignMu(mu);
+        }
+        catch (PlatformNotSupportedException)
+        {
+            Assert.Ignore("The platform does not support an external μ.");
+            return;
+        }
+
+        Assert.That(dsa.VerifyMu(mu, signature), Is.True);
+        Assert.That(dotnetDsa.VerifyMu(mu, dsa.SignMu(mu)), Is.True);
+    }
+
     private static System.Security.Cryptography.MLDsaAlgorithm DotnetAlgorithm(string name) => name switch
     {
         "ML-DSA-44" => System.Security.Cryptography.MLDsaAlgorithm.MLDsa44,
