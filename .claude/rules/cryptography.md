@@ -4,6 +4,8 @@ paths:
   - "tests/Security/Cryptography/**"
 ---
 
+**Where vectors come from:** Only the examples of an RFC or standard are in code; all other vectors come from files. Algorithms without official files use those of the Botan library: `BotanVectorFile` reads them (`botan-archive-1`, unchanged files of one commit, BSD-2-Clause) for `BotanVectorTests`. Most of them were generated, so they compare with another implementation. Use only the vector files of Botan, never its code
+
 **KEM (`src/Security/Cryptography/Kem/`):**
 - `IKem` — low-level stateless span-based KEM interface; `MLKem512`/`MLKem768`/`MLKem1024` implement it
 - `MLKem` + `MLKemAlgorithm` — key-holding API mirroring .NET 10's `System.Security.Cryptography.MLKem` member-for-member, so it is a drop-in replacement (seed retention, §7.2/§7.3 import checks, zeroization on dispose, `pairwiseConsistencyTest` opt-out overloads). `IsSupported` is always `true` — the implementation is fully managed and never depends on OS support

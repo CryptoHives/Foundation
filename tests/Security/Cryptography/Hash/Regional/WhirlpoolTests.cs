@@ -83,8 +83,6 @@ public class WhirlpoolTests
                         "7181eebdb6c57e277d0e34957114cbd6c797fc9d95d8b582d225292076d4eef5"),
                 ("message digest", "378c84a4126e2dc6e56dcc7458377aac838d00032230f53ce1f5700c0ffb4d3b" +
                                    "8421557659ef55c106b4b52ac5a4aaa692ed920052838f3362e86dbd37a8903e"),
-                ("The quick brown fox jumps over the lazy dog", "b97de512e91e3828b40d2b0fdce9ceb3c4a71f9bea8d88e75c4fa854df36725f" +
-                                                                "d2b52eb6544edcacd6f8beddfea403cb55ae31f03ad62a5ef54e42ee82c3fb35"),
             };
 
             foreach (HashAlgorithmFactory factory in WhirlpoolImplementations.All)

@@ -46,31 +46,6 @@ public class Keccak512Tests
     }
 
     /// <summary>
-    /// Test Keccak-512 with known test vectors.
-    /// </summary>
-    /// <remarks>
-    /// Keccak-512 uses original Keccak padding (0x01) different from SHA-3 (0x06).
-    /// These vectors are generated using BouncyCastle KeccakDigest(512).
-    /// </remarks>
-    /// <param name="input">The input string.</param>
-    /// <param name="expectedHex">The expected hash in hexadecimal.</param>
-    [TestCase("", "0eab42de4c3ceb9235fc91acffe746b29c29a8c366b7c60e4e67c466f36a4304c00fa9caf9d87976ba469bcbe06713b435f091ef2769fb160cdab33d3670680e")]
-    [TestCase("abc", "18587dc2ea106b9a1563e32b3312421ca164c7f1f07bc922a9c83d77cea3a1e5d0c69910739025372dc14ac9642629379540c17e2a65b19d77aa511a9d00bb96")]
-    [TestCase("The quick brown fox jumps over the lazy dog", "d135bb84d0439dbac432247ee573a23ea7d3c9deb2a968eb31d47c4fb45f1ef4422d6c531b5b9bd6f449ebcc449ea94d0a8f05f62130fda612da53c79659f609")]
-    public void KnownTestVectors(string input, string expectedHex)
-    {
-        byte[] data = Encoding.UTF8.GetBytes(input);
-        byte[] expected = TestHelpers.FromHexString(expectedHex);
-
-        foreach (HashAlgorithmFactory hashFactory in Keccak512Implementations.All)
-        {
-            using var impl = hashFactory.Create();
-            byte[] implHash = impl.ComputeHash(data);
-            Assert.That(implHash, Is.EqualTo(expected), $"{hashFactory.Name} Keccak-512 mismatch for: \"{input}\"");
-        }
-    }
-
-    /// <summary>
     /// Test that Keccak-512 differs from SHA3-512 due to different padding.
     /// </summary>
     [Test]

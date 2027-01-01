@@ -46,31 +46,6 @@ public class Keccak384Tests
     }
 
     /// <summary>
-    /// Test Keccak-384 with known test vectors.
-    /// </summary>
-    /// <remarks>
-    /// Keccak-384 uses original Keccak padding (0x01) different from SHA-3 (0x06).
-    /// These vectors are generated using BouncyCastle KeccakDigest(384).
-    /// </remarks>
-    /// <param name="input">The input string.</param>
-    /// <param name="expectedHex">The expected hash in hexadecimal.</param>
-    [TestCase("", "2c23146a63a29acf99e73b88f8c24eaa7dc60aa771780ccc006afbfa8fe2479b2dd2b21362337441ac12b515911957ff")]
-    [TestCase("abc", "f7df1165f033337be098e7d288ad6a2f74409d7a60b49c36642218de161b1f99f8c681e4afaf31a34db29fb763e3c28e")]
-    [TestCase("The quick brown fox jumps over the lazy dog", "283990fa9d5fb731d786c5bbee94ea4db4910f18c62c03d173fc0a5e494422e8a0b3da7574dae7fa0baf005e504063b3")]
-    public void KnownTestVectors(string input, string expectedHex)
-    {
-        byte[] data = Encoding.UTF8.GetBytes(input);
-        byte[] expected = TestHelpers.FromHexString(expectedHex);
-
-        foreach (HashAlgorithmFactory hashFactory in Keccak384Implementations.All)
-        {
-            using var impl = hashFactory.Create();
-            byte[] implHash = impl.ComputeHash(data);
-            Assert.That(implHash, Is.EqualTo(expected), $"{hashFactory.Name} Keccak-384 mismatch for: \"{input}\"");
-        }
-    }
-
-    /// <summary>
     /// Test that Keccak-384 differs from SHA3-384 due to different padding.
     /// </summary>
     [Test]
