@@ -7,6 +7,7 @@ using CryptoHives.Foundation.Security.Cryptography.Cipher;
 using NUnit.Framework;
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using static Cryptography.Tests.Cipher.CipherAlgorithmRegistry;
 using CryptographicException = System.Security.Cryptography.CryptographicException;
 
@@ -45,6 +46,31 @@ public class AsconAead128Tests
     // ========================================================================
     // NIST LWC KAT Vectors (LWC_AEAD_KAT_128_128.txt)
     // ========================================================================
+
+    /// <summary>
+    /// All cases of the file: plaintext and AD of 0 to 32 bytes, encrypted and decrypted.
+    /// </summary>
+    [Test]
+    public async Task AsconAead128_KAT_AllCounts()
+    {
+        foreach (CavpVector vector in await AsconVectorFile.Aead128.Read().ConfigureAwait(false))
+        {
+            string count = vector.Text("Count");
+            byte[] nonce = vector.Bytes("Nonce");
+            byte[] plaintext = vector.Bytes("PT");
+            byte[] ad = vector.Bytes("AD");
+            byte[] ciphertext = new byte[plaintext.Length];
+            byte[] tag = new byte[16];
+            byte[] decrypted = new byte[plaintext.Length];
+
+            using var aead = (IAeadCipher)_implementation.Create(vector.Bytes("Key"));
+            aead.Encrypt(nonce, plaintext, ciphertext, tag, ad);
+
+            Assert.That(ciphertext.Concat(tag), Is.EqualTo(vector.Bytes("CT")), count);
+            Assert.That(aead.Decrypt(nonce, ciphertext, tag, decrypted, ad), Is.True, count);
+            Assert.That(decrypted, Is.EqualTo(plaintext), count);
+        }
+    }
 
     /// <summary>
     /// KAT Count 1: Empty plaintext, empty AD — tag-only.

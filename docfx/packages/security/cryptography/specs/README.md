@@ -65,6 +65,8 @@ This folder describes the test vectors for the algorithms in this package, and w
 > **Note:** Ascon was selected as the NIST Lightweight Cryptography standard in 2023 and
 > published as SP 800-232. See [NIST-SP-800-232.md](NIST-SP-800-232.md).
 > It is designed for constrained environments (IoT, embedded systems).
+> The hash, the XOF and Ascon-AEAD128 are validated against NIST ACVP vectors and all known answer
+> tests of the designers in [ascon-c](https://github.com/ascon/ascon-c), which are downloaded on first use.
 
 ### Keccak (Original Algorithm)
 
@@ -592,7 +594,7 @@ specs/
 ├── NIST-SP-800-185.md     # NIST SP 800-185 - cSHAKE, KMAC reference
 ├── RFC-2104.md            # RFC 2104 - HMAC reference
 ├── NIST-SP-800-38B.md     # NIST SP 800-38B - CMAC, GMAC reference
-├── NIST-SP-800-232.md     # NIST SP 800-232 - Ascon hash and XOF reference
+├── NIST-SP-800-232.md     # NIST SP 800-232 - Ascon AEAD, hash and XOF reference
 ├── SHA1-vectors.md        # SHA-1 test vectors (legacy)
 ├── SHA2-vectors.md        # SHA-2 family test vectors
 ├── SHA3-vectors.md        # SHA-3 family test vectors
