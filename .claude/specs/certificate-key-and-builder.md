@@ -1348,7 +1348,8 @@ The last steps add what is still missing. They do not depend on each other, exce
       nonRepudiation; for a CA, keyCertSign or cRLSign is enough as well. PKCS#8, PEM and PFX keep the identifier.
     - SHA-224 with ECDSA (1.2.840.10045.4.3.1), RSA PKCS#1 v1.5 (1.2.840.113549.1.1.14) and PSS: verification only.
     - SHA3-256, SHA3-384 and SHA3-512 with ECDSA (2.16.840.1.101.3.4.3.10 to .12) and RSA PKCS#1 v1.5 (.14 to .16), and with
-      PSS. The RSA code in the Cryptography package has no SHA-3 yet; that part comes to `main` first, in its own PR.
+      PSS. The managed RSA code has SHA-3, and SHA-224 for verification (#447). Only this package does not know the
+      identifiers yet.
     - Tests: certificates made by OpenSSL and BouncyCastle for each identifier. A key for PSS only with a PKCS#1 v1.5 signature,
       a different hash or a shorter salt is not valid.
 
@@ -1396,7 +1397,7 @@ Before the merge:
 - [x] **.NET Framework 4.6.2:** the tests build and run there. Azure runs them only in scheduled and manual builds. Comparisons
       with platform types that 4.6.2 lacks are left out.
 - [x] **Sign-off:** a remediation commit adds the `Signed-off-by` that seven commits lacked.
-- [x] **CI:** GitHub Actions runs the Certificates tests on Windows, Linux and macOS.
+- [x] **CI:** GitHub Actions runs the Certificates tests on Windows and Linux, and on `main` or on request also on macOS.
 - [ ] **Code coverage:** look at it again with the results of these runs.
 - [x] **netstandard:** `ECDiffieHellman` is not part of netstandard2.0, which lacks the base class. The tests build and run
       against the netstandard libraries.

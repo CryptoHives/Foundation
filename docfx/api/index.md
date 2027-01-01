@@ -39,6 +39,14 @@ generated from the XML documentation comments in `src/` when the site is built.
 | [CryptoHives.Foundation.Security.Cryptography.Dsa](xref:CryptoHives.Foundation.Security.Cryptography.Dsa) | `MLDsa` and `SlhDsa`, and the low-level `IDsa` with `MLDsa44/65/87` |
 | [CryptoHives.Foundation.Security.Cryptography.Rng](xref:CryptoHives.Foundation.Security.Cryptography.Rng) | Random number generation over OS entropy |
 
+## CryptoHives.Foundation.Security.Certificates
+
+This package is not published yet.
+
+| Namespace | Contents |
+|-----------|----------|
+| [CryptoHives.Foundation.Security.Certificates.X509](xref:CryptoHives.Foundation.Security.Certificates.X509) | X.509 certificates, signing requests and CRLs with their builders and parsers, OCSP, PKCS#12, chain validation, and `CertificateKey` for the keys of all algorithms |
+
 ## See also
 
 - [Package documentation](../packages/index.md) — guides and examples per package
