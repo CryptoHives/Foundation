@@ -15,9 +15,10 @@ checks its pinned SHA-256 and keeps it in the local application data of the user
 are skipped; on a build server they fail. A new ACVP release changes nothing until the pins are
 moved to it.
 
-`MLDsaAcvpVectors` reads them with `System.Text.Json`, and keeps the **external-interface** groups
-without external μ, the ones the library implements: pure ML-DSA for `MLDsaAcvpTests` and
-HashML-DSA for `MLDsaPreHashAcvpTests`. The internal-interface groups are skipped. All selected
+`MLDsaAcvpVectors` reads them with `System.Text.Json`, and keeps the groups that the library
+implements: the **external interface** with pure ML-DSA and the groups with an external μ for
+`MLDsaAcvpTests`, and HashML-DSA for `MLDsaPreHashAcvpTests`. The groups of the internal interface
+that have a message are skipped. All selected
 cases run; a test runs once per parameter set and loops over its cases, and a failure names the
 `tcId` of the ACVP case.
 
@@ -25,7 +26,7 @@ cases run; a test runs once per parameter set and loops over its cases, and a fa
 
 ## Coverage
 
-For **each** of ML-DSA-44, ML-DSA-65, and ML-DSA-87 (external interface, pure ML-DSA — no pre-hash, no external μ):
+For **each** of ML-DSA-44, ML-DSA-65, and ML-DSA-87 (pure ML-DSA, no pre-hash):
 
 | Operation | ACVP group | Cases | What is verified |
 |-----------|-----------|-------|------------------|
@@ -33,6 +34,8 @@ For **each** of ML-DSA-44, ML-DSA-65, and ML-DSA-87 (external interface, pure ML
 | Deterministic signing (AFT) | sigGen, deterministic = true | 15 | (sk, message, context) → byte-exact signature |
 | Hedged signing (AFT) | sigGen, deterministic = false | 15 | (sk, message, context, ACVP-provided rnd) → byte-exact signature, exercised through the internal interface |
 | Verification (AFT) | sigVer | 15 | Valid signatures accepted; *modified signature — commitment*, *modified signature — z*, *modified signature — hint*, and *modified message* cases rejected |
+| Signing with an external μ (AFT) | sigGen, externalMu = true | 30 | (sk, μ, rnd) → byte-exact signature, deterministic and hedged |
+| Verification with an external μ (AFT) | sigVer, externalMu = true | 15 | Valid signatures accepted, modified ones rejected |
 
 The sigVer *modified hint* cases exercise the strict HintBitPack validation required for strong unforgeability.
 

@@ -8,7 +8,7 @@ using System.Text.Json;
 /// <summary>
 /// An ACVP signature generation case of ML-DSA or SLH-DSA.
 /// </summary>
-internal sealed class AcvpSigGenCase(int tcId, bool deterministic, string hashAlg, string sk, string message, string context, string randomness, string signature)
+internal sealed class AcvpSigGenCase(int tcId, bool deterministic, string hashAlg, string sk, string message, string mu, string context, string randomness, string signature)
 {
     /// <summary>The ACVP test case id.</summary>
     public int TcId { get; } = tcId;
@@ -24,6 +24,9 @@ internal sealed class AcvpSigGenCase(int tcId, bool deterministic, string hashAl
 
     /// <summary>The message.</summary>
     public string Message { get; } = message;
+
+    /// <summary>The value μ of ML-DSA, in the groups that have it instead of a message.</summary>
+    public string Mu { get; } = mu;
 
     /// <summary>The context.</summary>
     public string Context { get; } = context;
@@ -47,6 +50,7 @@ internal sealed class AcvpSigGenCase(int tcId, bool deterministic, string hashAl
         AcvpFile.Text(test, "hashAlg"),
         AcvpFile.Text(test, "sk"),
         AcvpFile.Text(test, "message"),
+        AcvpFile.Text(test, "mu"),
         AcvpFile.Text(test, "context"),
         AcvpFile.Text(test, randomness),
         AcvpFile.Text(test, "signature"));
@@ -55,7 +59,7 @@ internal sealed class AcvpSigGenCase(int tcId, bool deterministic, string hashAl
 /// <summary>
 /// An ACVP signature verification case of ML-DSA or SLH-DSA.
 /// </summary>
-internal sealed class AcvpSigVerCase(int tcId, string hashAlg, string reason, bool passed, string pk, string message, string context, string signature)
+internal sealed class AcvpSigVerCase(int tcId, string hashAlg, string reason, bool passed, string pk, string message, string mu, string context, string signature)
 {
     /// <summary>The ACVP test case id.</summary>
     public int TcId { get; } = tcId;
@@ -75,6 +79,9 @@ internal sealed class AcvpSigVerCase(int tcId, string hashAlg, string reason, bo
     /// <summary>The message.</summary>
     public string Message { get; } = message;
 
+    /// <summary>The value μ of ML-DSA, in the groups that have it instead of a message.</summary>
+    public string Mu { get; } = mu;
+
     /// <summary>The context.</summary>
     public string Context { get; } = context;
 
@@ -93,6 +100,7 @@ internal sealed class AcvpSigVerCase(int tcId, string hashAlg, string reason, bo
         test.GetProperty("testPassed").GetBoolean(),
         AcvpFile.Text(test, "pk"),
         AcvpFile.Text(test, "message"),
+        AcvpFile.Text(test, "mu"),
         AcvpFile.Text(test, "context"),
         AcvpFile.Text(test, "signature"));
 }

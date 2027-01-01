@@ -13,7 +13,7 @@ paths:
 
 **Signatures (`src/Security/Cryptography/Dsa/`):**
 - `IDsa` — low-level stateless span-based signature interface; `MLDsa44`/`MLDsa65`/`MLDsa87` implement it via shared `MLDsaEngine` validation
-- `MLDsa` + `MLDsaAlgorithm` — key-holding API mirroring .NET 10's `System.Security.Cryptography.MLDsa` member-for-member (`ImportMLDsaPrivateSeed`/`ImportMLDsaPrivateKey`/`ImportMLDsaPublicKey` and the matching exports), so it is a drop-in replacement (seed retention, hedged signing with context strings, zeroization on dispose, `pairwiseConsistencyTest` opt-out overloads). `IsSupported` is always `true` — the implementation is fully managed and never depends on OS support. `SignMu`/`VerifyMu` remain deferred
+- `MLDsa` + `MLDsaAlgorithm` — key-holding API mirroring .NET 10's `System.Security.Cryptography.MLDsa` member-for-member (`ImportMLDsaPrivateSeed`/`ImportMLDsaPrivateKey`/`ImportMLDsaPublicKey` and the matching exports), so it is a drop-in replacement (seed retention, hedged signing with context strings, zeroization on dispose, `pairwiseConsistencyTest` opt-out overloads). `IsSupported` is always `true` — the implementation is fully managed and never depends on OS support. `SignMu`/`VerifyMu` always work too, while the in-box ones depend on the platform
 - `MLDsaCore` — FIPS 204 KeyGen/Sign/Verify (rejection loop, hedged + deterministic); `Ntt` (q = 8380417, int-based, runtime-computed zeta table)/`Poly`/`PolyVec`/`Sampling`/`Encode` are the ML-DSA-specific math layer — independent of the ML-KEM layer by design
 - Conformance: NIST ACVP vectors in `MLDsaAcvpTests.cs` (keyGen, sigGen deterministic + hedged with injected rnd, sigVer incl. modified commitment/z/hint/message), each run through both `IDsa` and the `MLDsa` API. Vectors are read by `MLDsaAcvpVectors` from the downloaded `AcvpFile`s, not from C# literals. Interop vs BouncyCastle and .NET 10 `MLDsa` in `MLDsaInteropTests.cs`
 - Benchmarks/registry: `tests/.../Dsa/DsaAlgorithmRegistry.cs` + `Adapter/Dsa/DsaAdapters.cs` (`IDsaRunner`) feed `Benchmarks/Dsa/` (`MLDsaBenchmark` sign/verify/pre-hash, `MLDsaKeyGenBenchmark` incl. the no-PCT variant). The benchmark classes double as NUnit fixtures, so `dotnet test` exercises every benchmarkable registry entry
@@ -37,6 +37,7 @@ paths:
 - Algorithms go in subfolders (`EC/`), but the namespace stays `.Asymmetric`, as with `Cipher/Aes` in `.Cipher`; only the internal `Arithmetic/` has its own
 - `X25519DiffieHellman` (shape of the .NET 11 type) and `X448DiffieHellman` (same members) hold keys; `X25519`/`X448` are the internal RFC 7748 functions. Keep the two types identical except for sizes, names and OIDs
 - `Arithmetic/`: `BigUInt` (little-endian `ulong` limbs) and `MontgomeryContext`, internal and shared by all classical algorithms. Take buffers for secrets from `SecretBuffer` (`shared/`), which erases them on dispose. Describe the code as avoiding secret-dependent branches and memory accesses, never as constant time
+- `FiniteFieldDiffieHellman` (`FiniteField/`) has the members of `X25519DiffieHellman` plus a `FiniteFieldGroup`. Offer only named groups with a safe prime, never parameters from the caller. NIST has vectors only for 2048 bits, so the tests build those groups with the internal constructor
 - The key formats use `KeyFormat` like the PQC types; the RFC 8410 private key is written by `CurvePrivateKey`
 
 **RSA (`src/Security/Cryptography/Asymmetric/RSA/`):**
@@ -44,7 +45,7 @@ paths:
 - SHA-224 is for verification only: `RSA.SignHash` rejects it. The internal code can sign with it, so that the vectors run
 - `RSACore.PrivateOp` uses CRT with blinding and checks the result with the public exponent before returning it; a faulty CRT result reveals the primes. `ModInverse` is variable-time, so it only gets the blinding factor multiplied by a second random value
 - `RSAKeyParameters` limits the modulus to 16384 bits, because the arithmetic takes its buffers from the stack
-- User documentation in `docfx/packages/security/cryptography/`: `asymmetric-algorithms.md` (overview, porting; keep its table of differences in step with `PORTING.md`), `rsa.md`, `ecdsa-ecdh.md`, `eddsa.md`, `x25519-x448.md` and `key-formats.md` (also for the PQC types). Update the tables of what is supported there with the code
+- User documentation in `docfx/packages/security/cryptography/`: `asymmetric-algorithms.md` (overview, porting; keep its table of differences in step with `PORTING.md`), `rsa.md`, `ecdsa-ecdh.md`, `eddsa.md`, `x25519-x448.md`, `finite-field-dh.md` and `key-formats.md` (also for the PQC types). Update the tables of what is supported there with the code
 - `NamespaceSwapTests` is not in the `Asymmetric` test folder, because there the test namespace `Asymmetric.RSA` hides the type `RSA`
 - Decryption collects all padding checks without an early exit
 - Conformance: the CAVP vectors in `RSACavpTests`. The files have no primes, so the tests derive them from n, e and d; values can lack leading zero digits. Interop vs BouncyCastle in `RSAKeyTests`, vs the platform in `RSATests`

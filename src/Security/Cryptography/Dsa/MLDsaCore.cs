@@ -171,6 +171,23 @@ internal static class MLDsaCore
     public static void Sign(MLDsaParams p, ReadOnlySpan<byte> sk, ReadOnlySpan<byte> prefix,
                             ReadOnlySpan<byte> message, ReadOnlySpan<byte> rnd, Span<byte> signature)
     {
+        Span<byte> mu = stackalloc byte[MLDsaParams.MuBytes];
+        ComputeMu(sk.Slice(64, 64), prefix, message, mu);
+        SignMu(p, sk, mu, rnd, signature);
+    }
+
+    /// <summary>
+    /// ML-DSA.Sign_internal (FIPS 204 Algorithm 7) from line 7 on, where μ is known.
+    /// </summary>
+    /// <param name="p">The ML-DSA parameter set.</param>
+    /// <param name="sk">The secret key.</param>
+    /// <param name="mu">The 64-byte message representative μ.</param>
+    /// <param name="rnd">The 32-byte signing randomness (all-zero for deterministic signing).</param>
+    /// <param name="signature">Output: the signature.</param>
+    [SkipLocalsInit]
+    public static void SignMu(MLDsaParams p, ReadOnlySpan<byte> sk, ReadOnlySpan<byte> mu,
+                              ReadOnlySpan<byte> rnd, Span<byte> signature)
+    {
         Span<byte> rho = stackalloc byte[32];
         Span<byte> key = stackalloc byte[32];
         Span<byte> tr = stackalloc byte[64];
@@ -178,16 +195,6 @@ internal static class MLDsaCore
         int[][] s2 = PolyVec.Create(p.K);
         int[][] t0 = PolyVec.Create(p.K);
         Encode.SkDecode(p, sk, rho, key, tr, s1, s2, t0);
-
-        // μ = H(tr ‖ M′, 64)
-        Span<byte> mu = stackalloc byte[64];
-        using (var shake = Shake256.Create(64))
-        {
-            shake.Absorb(tr);
-            shake.Absorb(prefix);
-            shake.Absorb(message);
-            shake.Squeeze(mu);
-        }
 
         // ρ″ = H(K ‖ rnd ‖ μ, 64)
         Span<byte> rhoDoublePrime = stackalloc byte[64];
@@ -319,6 +326,29 @@ internal static class MLDsaCore
     public static bool Verify(MLDsaParams p, ReadOnlySpan<byte> pk, ReadOnlySpan<byte> prefix,
                               ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature)
     {
+        Span<byte> tr = stackalloc byte[64];
+        using (var shake = Shake256.Create(64))
+        {
+            shake.Absorb(pk.Slice(0, p.PublicKeyBytes));
+            shake.Squeeze(tr);
+        }
+
+        Span<byte> mu = stackalloc byte[MLDsaParams.MuBytes];
+        ComputeMu(tr, prefix, message, mu);
+        return VerifyMu(p, pk, mu, signature);
+    }
+
+    /// <summary>
+    /// ML-DSA.Verify_internal (FIPS 204 Algorithm 8), with a known μ.
+    /// </summary>
+    /// <param name="p">The ML-DSA parameter set.</param>
+    /// <param name="pk">The public key.</param>
+    /// <param name="mu">The 64-byte message representative μ.</param>
+    /// <param name="signature">The signature to verify.</param>
+    /// <returns>True when the signature is valid.</returns>
+    [SkipLocalsInit]
+    public static bool VerifyMu(MLDsaParams p, ReadOnlySpan<byte> pk, ReadOnlySpan<byte> mu, ReadOnlySpan<byte> signature)
+    {
         Span<byte> cTilde = stackalloc byte[p.CTildeBytes];
         int[][] z = PolyVec.Create(p.L);
         int[][] hint = PolyVec.Create(p.K);
@@ -335,23 +365,6 @@ internal static class MLDsaCore
         Span<byte> rho = stackalloc byte[32];
         int[][] t1 = PolyVec.Create(p.K);
         Encode.PkDecode(p, pk, rho, t1);
-
-        // μ = H(H(pk, 64) ‖ M′, 64)
-        Span<byte> tr = stackalloc byte[64];
-        using (var shake = Shake256.Create(64))
-        {
-            shake.Absorb(pk.Slice(0, p.PublicKeyBytes));
-            shake.Squeeze(tr);
-        }
-
-        Span<byte> mu = stackalloc byte[64];
-        using (var shake = Shake256.Create(64))
-        {
-            shake.Absorb(tr);
-            shake.Absorb(prefix);
-            shake.Absorb(message);
-            shake.Squeeze(mu);
-        }
 
         // w′ = NTT⁻¹(Â ∘ NTT(z) − NTT(c) ∘ NTT(t1 · 2^d))
         int[] c = new int[MLDsaParams.N];
@@ -395,6 +408,22 @@ internal static class MLDsaCore
         }
 
         return CryptographicOperations.FixedTimeEquals(cTilde, cTilde2);
+    }
+
+    /// <summary>
+    /// Computes the message representative μ = H(tr ‖ M′, 64).
+    /// </summary>
+    /// <param name="tr">The 64-byte hash of the public key.</param>
+    /// <param name="prefix">The message prefix.</param>
+    /// <param name="message">The message M.</param>
+    /// <param name="mu">Output: the 64-byte μ.</param>
+    private static void ComputeMu(ReadOnlySpan<byte> tr, ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> message, Span<byte> mu)
+    {
+        using var shake = Shake256.Create(MLDsaParams.MuBytes);
+        shake.Absorb(tr);
+        shake.Absorb(prefix);
+        shake.Absorb(message);
+        shake.Squeeze(mu);
     }
 
     /// <summary>

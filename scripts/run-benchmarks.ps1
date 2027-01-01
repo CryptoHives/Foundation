@@ -91,7 +91,7 @@ param(
     [ValidateSet("net11.0", "net10.0", "net8.0", "net48")]
     [string]$Framework = "net11.0",
 
-    [Parameter(HelpMessage = "Comma-separated list of runtimes to benchmark (e.g., 'net11.0', 'net11.0,net10.0'); empty runs in process on the -Framework runtime")]
+    [Parameter(HelpMessage = "Comma-separated list of runtimes to benchmark (e.g., 'net11.0', 'net11.0,net10.0'); each must be a target framework of the test project on this platform. Empty runs in process on the -Framework runtime")]
     [string]$Runtimes = "net11.0",
 
     [Parameter(HelpMessage = "Build configuration")]
@@ -597,6 +597,39 @@ if (-not (Test-Path $testProject)) {
     exit 1
 }
 
+# -Runtimes is a list; BenchmarkDotNet wants each runtime as a separate argument.
+$runtimeList = @($Runtimes -split '[,\s]+' | Where-Object { $_ })
+
+# Fail before the run if the test project does not build for a requested framework: BenchmarkDotNet
+# reports a failed build of the benchmark project as a warning and still exits with 0.
+if (-not $List) {
+    $testProjectFile = Get-ChildItem -LiteralPath $testProject -Filter '*.csproj' | Select-Object -First 1
+    $projectFrameworks = $null
+    if ($testProjectFile) {
+        try {
+            # A single -getProperty prints the bare value, the semicolon-separated list.
+            $evaluated = @(& dotnet msbuild $testProjectFile.FullName -getProperty:TargetFrameworks 2>$null) | Where-Object { $_ -and $_.Trim() } | Select-Object -Last 1
+            $projectFrameworks = @(([string]$evaluated).Trim() -split ';' | Where-Object { $_ })
+        }
+        catch {
+            Write-Host "WARNING: could not read the target frameworks of $($testProjectFile.Name); skipping the framework check." -ForegroundColor Yellow
+        }
+    }
+
+    if ($projectFrameworks -and $projectFrameworks.Count -gt 0) {
+        $missingFrameworks = @(@($Framework) + $runtimeList |
+            Where-Object { $_ -match '^net(\d+\.\d+|4\d+)$' -and $projectFrameworks -notcontains $_ } |
+            Select-Object -Unique)
+        if ($missingFrameworks.Count -gt 0) {
+            Write-Host "ERROR: $($testProjectFile.Name) does not target $($missingFrameworks -join ', ') here. It targets: $($projectFrameworks -join ', ')." -ForegroundColor Red
+            Write-Host "       The targets depend on the platform (macOS builds only the latest one). To benchmark another framework," -ForegroundColor Red
+            Write-Host "       set the CustomTestTarget environment variable to it and run one framework per invocation, in process:" -ForegroundColor Red
+            Write-Host "       CustomTestTarget=net10.0 ./scripts/run-benchmarks.ps1 -Project $Project -Framework net10.0 -Runtimes ''" -ForegroundColor Red
+            exit 2
+        }
+    }
+}
+
 # ---------------------------------------------------------------------------
 # Measurement environment: ISA masking, CPU pinning, power plan.
 # ---------------------------------------------------------------------------
@@ -870,7 +903,7 @@ else {
     }
     else {
         $dotnetArgs += "--runtimes"
-        $dotnetArgs += [string]$Runtimes
+        foreach ($runtime in $runtimeList) { $dotnetArgs += [string]$runtime }
     }
 }
 

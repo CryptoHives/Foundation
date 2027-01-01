@@ -177,6 +177,16 @@ internal sealed class AcvpFile
         "be3e627065ed879028096adf53d05c68718bc3e438ab17de0b059c0ed9f9f7df",
         "2620f1488a46ce34373dce641015358aad79ccf570c0b6f6f4e7824ee3e869b6");
 
+    /// <summary>Finite-field Diffie-Hellman shared secrets.</summary>
+    public static AcvpFile FfcSharedSecret { get; } = new("KAS-FFC-SSC-Sp800-56Ar3",
+        "08d69d526dcabec046bc6df38304c0648ee1dca575ea5986b69636d94756c06d",
+        "fce69aa4dd773bfdd9ccbf490f43005a67d2d4ba403dd34ab6ce1fab4db6759d");
+
+    /// <summary>Key pairs of groups with safe primes.</summary>
+    public static AcvpFile SafePrimesKeyVer { get; } = new("safePrimes-keyVer-1.0",
+        "2fd6d105483d2897a54c88587bffc69316e9fb4d5c9f58679ce29d8f73e73d3e",
+        "b8f5294c90bf2ba2834234b9a01550454c3b947127f57ea8797aa1b316131613");
+
     /// <summary>RSA signature verification.</summary>
     public static AcvpFile RsaSigVer { get; } = new("RSA-SigVer-FIPS186-5",
         "86088be5f46b3b10794357495c6d914af4a4c03b97bd3d185482f2d47d338578",
@@ -248,7 +258,15 @@ internal sealed class AcvpFile
     public static bool IsExternal(JsonElement group, string preHash)
         => Text(group, "signatureInterface") == "external"
             && Text(group, "preHash") == preHash
-            && !(group.TryGetProperty("externalMu", out JsonElement externalMu) && externalMu.GetBoolean());
+            && !HasExternalMu(group);
+
+    /// <summary>
+    /// Gets whether an ML-DSA signature group has an external μ instead of a message.
+    /// </summary>
+    /// <param name="group">The test group.</param>
+    /// <returns><see langword="true"/> for a group with an external μ.</returns>
+    public static bool HasExternalMu(JsonElement group)
+        => group.TryGetProperty("externalMu", out JsonElement externalMu) && externalMu.GetBoolean();
 
     /// <summary>
     /// Reads a string property; ACVP leaves out the properties that do not apply.

@@ -10,8 +10,8 @@ against the shipped source. Do not invent members. Human-oriented docs live in `
   `CryptographicOperations` (`ZeroMemory`, `FixedTimeEquals`) and the `PbeOptions` family;
   `.Rng` holds `RandomNumberGenerator` (see *Random numbers* below)
 - **What it is:** fully managed, deterministic, cross-platform implementations of hashes,
-  MACs, KDFs, ciphers, X25519/X448 key agreement, RSA, ECDSA/ECDH, Ed25519/Ed448, and post-quantum
-  KEMs and signatures. Hash and cipher types **extend the `System.Security.Cryptography` base types**, and `.Kem` / `.Dsa` **mirror their names and
+  MACs, KDFs, ciphers, X25519/X448 and finite-field Diffie-Hellman key agreement, RSA, ECDSA/ECDH,
+  Ed25519/Ed448, and post-quantum KEMs and signatures. Hash and cipher types **extend the `System.Security.Cryptography` base types**, and `.Kem` / `.Dsa` **mirror their names and
   signatures**, so they are drop-in where those are expected — with the deliberate exceptions
   listed under *Key formats*, which are compile errors rather than silent behaviour changes.
   Hardware intrinsics (AES-NI, ARM Crypto, AVX2, NEON, SSE/SSSE3) are used for performance
@@ -201,6 +201,22 @@ Members (`X` = `X25519DiffieHellman` or `X448DiffieHellman`):
 `CryptographicOperations.ZeroMemory`. An invalid public key that gives an all-zero secret throws
 `CryptographicException`.
 
+### Finite-field Diffie-Hellman
+
+`FiniteFieldDiffieHellman` (RFC 7919) has no counterpart in .NET. Use it only where a protocol requires it,
+such as the `RSA_DH` policies of OPC UA; otherwise use X25519.
+
+```csharp
+using var key = FiniteFieldDiffieHellman.GenerateKey(FiniteFieldGroup.Ffdhe3072);
+byte[] secret = key.DeriveRawSecretAgreement(otherPartyPublicKey);
+```
+
+- The members are those of `X25519DiffieHellman`, without `IsSupported` and the key formats. `GenerateKey`,
+  `ImportPrivateKey` and `ImportPublicKey` take the `FiniteFieldGroup` first, which also has the sizes.
+- The only group is `Ffdhe3072`: 35 bytes for the private key (275 bits), 384 bytes for the public key and
+  the secret, all big-endian and padded with zeros. A library that returns a `BigInteger` drops the zeros.
+- A public key outside `1 < y < p - 1` throws `CryptographicException`, on import too.
+
 ---
 
 ## EdDSA — `…Asymmetric`
@@ -386,14 +402,14 @@ Members, both types (`X` = `MLDsa` or `SlhDsa`):
   **last** parameter, and on the span-writing overload the destination is **second**.
 - `SignPreHash` / `VerifyPreHash(hash, [signature,] string hashAlgorithmOid, context)` —
   HashML-DSA §5.4 / HashSLH-DSA §10.2. The caller supplies PH(M) and the dotted OID.
+- **ML-DSA only:** `SignMu(externalMu[, destination])` and `VerifyMu(externalMu, signature)` take the 64-byte
+  μ of FIPS 204 instead of the message. The signatures are the same kind as those of `SignData`. μ is *not* a
+  hash of the message alone; it includes the hash of the public key and the context.
 - `Dispose()` zeroizes retained key material.
 - `MLDsaAlgorithm`: `MLDsa44`, `MLDsa65`, `MLDsa87`; `Name`, `PublicKeySizeInBytes`,
   `PrivateKeySizeInBytes`, `SignatureSizeInBytes`, `PrivateSeedSizeInBytes`, `MuSizeInBytes`.
 - `SlhDsaAlgorithm`: `SlhDsaSha2_128s|f`, `SlhDsaShake128s|f` and the 192/256 equivalents (twelve
   in all); `Name`, `PublicKeySizeInBytes`, `PrivateKeySizeInBytes`, `SignatureSizeInBytes`.
-
-**Do not invent these — not implemented:** `SignMu` / `VerifyMu` (external-μ signing).
-`MLDsaAlgorithm.MuSizeInBytes` exists, but the operations do not.
 
 **Signature hard rules:** the `'s'` SLH-DSA parameter sets sign slowly *by design* (~10⁶ hash
 invocations) — if a port is choosing a set rather than preserving one, prefer `'f'`. ML-DSA signing

@@ -107,6 +107,8 @@ between the two is a `using` swap.
 | `VerifyData(data, signature, context)` | Verification; wrong-length signatures return false |
 | `SignPreHash(hash, oid, context)` / `SignPreHash(hash, destination, oid, context)` | HashML-DSA signing over a caller-supplied digest |
 | `VerifyPreHash(hash, signature, oid, context)` | HashML-DSA verification |
+| `SignMu(mu)` / `SignMu(mu, destination)` | Hedged signing of an [external μ](#external-μ) |
+| `VerifyMu(mu, signature)` | Verification with an external μ; wrong lengths return false |
 | `ExportMLDsaPrivateSeed()` / `ExportMLDsaPublicKey()` / `ExportMLDsaPrivateKey()` | Key export (span overloads available) |
 | `ImportPkcs8PrivateKey` / `ImportSubjectPublicKeyInfo` | Import from DER, with `byte[]` and span overloads |
 | `ImportEncryptedPkcs8PrivateKey` | Import a password-protected key |
@@ -116,7 +118,7 @@ between the two is a `using` swap.
 | `Dispose()` | Zeroize the private seed and private key |
 
 Every import takes a `byte[]` as well as a `ReadOnlySpan<byte>`, and `SignData`/`VerifyData`/
-`SignPreHash`/`VerifyPreHash` have the `byte[]`-based overloads the in-box type provides. See
+`SignPreHash`/`VerifyPreHash`/`SignMu`/`VerifyMu` have the `byte[]`-based overloads the in-box type provides. See
 [Pre-Hash Variants](#pre-hash-variants-hashml-dsa--hashslh-dsa) for the overload hazard those
 bring with them.
 
@@ -269,6 +271,38 @@ ML-DSA-65/87. The API shape mirrors .NET 10's `SignPreHash`/`VerifyPreHash` memb
 
 ---
 
+## External μ
+
+ML-DSA first computes a 64-byte value μ from the hash of the public key, the context and the message, and then signs μ. `SignMu` and `VerifyMu` start with a μ that the caller has computed. So the message can be hashed in parts, or on another machine than the one with the private key:
+
+```csharp
+using CryptoHives.Foundation.Security.Cryptography.Dsa;
+using CryptoHives.Foundation.Security.Cryptography.Hash;
+
+using var signer = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
+byte[] mu = new byte[signer.Algorithm.MuSizeInBytes];
+
+using var shake = Shake256.Create(64);
+byte[] publicKeyHash = shake.ComputeHash(signer.ExportMLDsaPublicKey());
+
+shake.Absorb(publicKeyHash);
+shake.Absorb([0, (byte)context.Length]);   // 0 for pure ML-DSA
+shake.Absorb(context);
+shake.Absorb(firstPart);
+shake.Absorb(secondPart);
+shake.Squeeze(mu);
+
+byte[] signature = signer.SignMu(mu);
+bool valid = signer.VerifyData(message, signature, context);
+```
+
+- **The signature is an ordinary one.** `VerifyData` accepts it, and `VerifyMu` accepts signatures of `SignData`. This is the difference to the [pre-hash variants](#pre-hash-variants-hashml-dsa--hashslh-dsa), which give other signatures.
+- **μ is not a hash of the message alone.** It depends on the public key and the context. The signer cannot check what μ stands for, so accept it only from a trusted source.
+- In .NET 10, `SignMu` and `VerifyMu` depend on the platform and can throw a `PlatformNotSupportedException` even if `MLDsa.IsSupported` is `true`. Here they always work.
+- SLH-DSA has no such value.
+
+---
+
 ## Key Import and Export
 
 `MLDsa` and `SlhDsa` import and export PKCS#8, SubjectPublicKeyInfo and PEM on every target framework, also with a password:
@@ -298,7 +332,7 @@ An ML-DSA key that was generated or imported from a seed is exported as a seed, 
 
 The implementation is validated on every target framework by three independent means (see [ML-DSA Test Vectors](specs/ML-DSA-vectors.md)):
 
-1. **NIST ACVP known-answer tests** — official vectors for keyGen (seed → byte-exact keys), sigGen (byte-exact signatures for both deterministic and hedged signing, the latter with injected ACVP randomness), and sigVer including modified-commitment/z/hint/message rejection cases — all parameter sets, pure ML-DSA, external interface.
+1. **NIST ACVP known-answer tests** — official vectors for keyGen (seed → byte-exact keys), sigGen (byte-exact signatures for both deterministic and hedged signing, the latter with injected ACVP randomness), and sigVer including modified-commitment/z/hint/message rejection cases — all parameter sets, pure ML-DSA, external interface and external μ.
 2. **BouncyCastle interop** — same-seed key generation produces byte-identical keys; deterministic signatures match byte-for-byte; hedged sign/verify round-trips in both directions.
 3. **.NET 10 `MLDsa` interop** (on supported OS builds) — same-seed keys match the Windows CNG implementation byte-for-byte; cross sign/verify in both directions including context binding.
 
@@ -318,10 +352,10 @@ The implementation is validated on every target framework by three independent m
 | Deterministic signing | ✅ (`IDsa.SignDeterministic`) | ❌ |
 | Pairwise consistency test opt-out | ✅ | ❌ |
 | HashML-DSA (pre-hash) | ✅ | ✅ |
-| External-μ signing (`SignMu`/`VerifyMu`) | 🔲 Planned | ✅ |
+| External-μ signing (`SignMu`/`VerifyMu`) | ✅ | Depends on the platform |
 | PKCS#8 / SPKI / PEM | ✅ | ✅ |
 
-External-μ signing is the only member of the in-box type that is missing, apart from the [key formats](key-formats.md#differences-from-net) that would put secrets in a `string`.
+No member of the in-box type is missing, apart from the [key formats](key-formats.md#differences-from-net) that would put secrets in a `string`.
 
 ---
 
@@ -332,7 +366,7 @@ External-μ signing is the only member of the in-box type that is missing, apart
 | ML-DSA-44/65/87 (pure) | FIPS 204 | ✅ Implemented |
 | SLH-DSA, all 12 parameter sets (pure) | FIPS 205 | ✅ Implemented |
 | HashML-DSA / HashSLH-DSA (pre-hash variants) | FIPS 204 §5.4 / FIPS 205 §10.2 | ✅ Implemented |
-| External-μ signing (`SignMu`/`VerifyMu`) | FIPS 204 §6.2 | 🔲 Planned |
+| External-μ signing (`SignMu`/`VerifyMu`) | FIPS 204 §6.2 | ✅ Implemented |
 | [Ed25519, Ed448](eddsa.md) | RFC 8032 | ✅ Implemented |
 | PKCS#8 / SPKI / PEM key formats | RFC 5958 / RFC 5280 / RFC 7468 | ✅ Implemented |
 
