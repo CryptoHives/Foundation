@@ -49,7 +49,7 @@ public class SM3Tests
     /// Test SM3 with official GB/T 32905-2016 test vectors across all implementations.
     /// </summary>
     /// <remarks>
-    /// Test vectors from Chinese national standard GB/T 32905-2016.
+    /// The messages "abc" and "abcd" repeated 16 times are from Chinese national standard GB/T 32905-2016, the others are not.
     /// </remarks>
     /// <param name="factory">The hash algorithm factory.</param>
     /// <param name="input">The input string.</param>
@@ -75,8 +75,11 @@ public class SM3Tests
         {
             var testVectors = new (string input, string hash)[]
             {
+                ("", "1ab21d8355cfa17f8e61194831e81a8f22bec8c728fefb747ed035eb5082aa2b"),
+                ("a", "623476ac18f65a2909e43c7fec61b49c7e764a91a18ccb82f1917a29c86c5e88"),
                 ("abc", "66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0"),
                 ("abcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcd", "debe9ff92275b8a138604889c18e5a4d6fdb70e5387e5765293dcba39c0c5732"),
+                ("The quick brown fox jumps over the lazy dog", "5fdfe814b8573ca021983970fc79b2218c9570369b4859684e2e4c3fc76cb8ea"),
             };
 
             foreach (HashAlgorithmFactory factory in Sm3Implementations.All)

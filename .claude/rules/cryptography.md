@@ -4,7 +4,7 @@ paths:
   - "tests/Security/Cryptography/**"
 ---
 
-**Where vectors come from:** Only the examples of an RFC or standard are in code; all other vectors come from files. Algorithms without official files use those of the Botan library: `BotanVectorFile` reads them (`botan-archive-1`, unchanged files of one commit, BSD-2-Clause) for `BotanVectorTests`. Most of them were generated, so they compare with another implementation. Use only the vector files of Botan, never its code
+**Where vectors come from:** The code has the examples of an RFC or standard, and a few values from literature or Wikipedia with a reference. Generated values are fine up to about a dozen per algorithm; all other vectors come from files. Algorithms without official files use those of the Botan library: `BotanVectorFile` reads them (`botan-archive-1`, unchanged files of one commit, BSD-2-Clause) for `BotanVectorTests`. Most of them were generated, so they compare with another implementation. Use only the vector files of Botan, never its code
 
 **KEM (`src/Security/Cryptography/Kem/`):**
 - `IKem` — low-level stateless span-based KEM interface; `MLKem512`/`MLKem768`/`MLKem1024` implement it
