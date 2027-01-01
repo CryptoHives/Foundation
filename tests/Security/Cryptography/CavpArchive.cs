@@ -124,7 +124,13 @@ internal sealed class CavpArchive
         return vectors.Count > 0 ? vectors : throw new InvalidDataException($"{fileName} has no vectors.");
     }
 
-    private static List<CavpVector> Parse(string[] lines, string marker)
+    /// <summary>
+    /// Parses the lines of a file in the format of the response files.
+    /// </summary>
+    /// <param name="lines">The lines of the file.</param>
+    /// <param name="marker">The value that every vector has.</param>
+    /// <returns>The vectors in the order of the file.</returns>
+    internal static List<CavpVector> Parse(string[] lines, string marker)
     {
         // In a file with marked vectors, a group of lines without the marker holds values of the vectors that
         // follow it, such as a key that several vectors share.

@@ -6,6 +6,7 @@ namespace Cryptography.Tests.Hash.Ascon;
 using NUnit.Framework;
 using System;
 using System.Text;
+using System.Threading.Tasks;
 using BCAsconXof128 = Org.BouncyCastle.Crypto.Digests.AsconXof128;
 using CH = CryptoHives.Foundation.Security.Cryptography.Hash;
 
@@ -13,7 +14,7 @@ using CH = CryptoHives.Foundation.Security.Cryptography.Hash;
 /// Tests for <see cref="CH.AsconXof128"/> algorithm.
 /// </summary>
 /// <remarks>
-/// Tests verify compatibility with BouncyCastle's NIST SP 800-232 implementation.
+/// Tests verify compatibility with BouncyCastle's NIST SP 800-232 implementation and the vectors of the designers.
 /// </remarks>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -47,6 +48,21 @@ public class AsconXof128Tests
     {
         using var xof = CH.AsconXof128.Create();
         Assert.That(xof.AlgorithmName, Is.EqualTo("Ascon-XOF128"));
+    }
+
+    /// <summary>
+    /// Test Ascon-XOF128 with the known answer tests of the designers.
+    /// </summary>
+    [Test]
+    public async Task DesignerVectors()
+    {
+        foreach (CavpVector vector in await AsconVectorFile.Xof128.Read().ConfigureAwait(false))
+        {
+            byte[] expected = vector.Bytes("MD");
+            using var xof = CH.AsconXof128.Create(expected.Length);
+
+            Assert.That(xof.ComputeHash(vector.Bytes("Msg")), Is.EqualTo(expected), vector.Text("Count"));
+        }
     }
 
     /// <summary>

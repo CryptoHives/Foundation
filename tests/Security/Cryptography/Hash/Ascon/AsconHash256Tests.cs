@@ -5,6 +5,7 @@ namespace Cryptography.Tests.Hash.Ascon;
 
 using NUnit.Framework;
 using System.Text;
+using System.Threading.Tasks;
 using BCAsconHash256 = Org.BouncyCastle.Crypto.Digests.AsconHash256;
 using CH = CryptoHives.Foundation.Security.Cryptography.Hash;
 
@@ -12,7 +13,7 @@ using CH = CryptoHives.Foundation.Security.Cryptography.Hash;
 /// Tests for <see cref="CH.AsconHash256"/> algorithm.
 /// </summary>
 /// <remarks>
-/// Tests verify compatibility with BouncyCastle's NIST SP 800-232 implementation.
+/// Tests verify compatibility with BouncyCastle's NIST SP 800-232 implementation and the vectors of the designers.
 /// </remarks>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -46,6 +47,18 @@ public class AsconHash256Tests
     {
         using var hash = CH.AsconHash256.Create();
         Assert.That(hash.AlgorithmName, Is.EqualTo("Ascon-Hash256"));
+    }
+
+    /// <summary>
+    /// Test Ascon-Hash256 with the known answer tests of the designers.
+    /// </summary>
+    [Test]
+    public async Task DesignerVectors()
+    {
+        foreach (CavpVector vector in await AsconVectorFile.Hash256.Read().ConfigureAwait(false))
+        {
+            Assert.That(CH.AsconHash256.HashData(vector.Bytes("Msg")), Is.EqualTo(vector.Bytes("MD")), vector.Text("Count"));
+        }
     }
 
     /// <summary>
