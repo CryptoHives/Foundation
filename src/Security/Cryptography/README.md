@@ -60,7 +60,7 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 | Cipher (regional) | SM4, ARIA (128/192/256), Camellia (128/192/256), Kuznyechik, Magma, Kalyna (128/256/512), SEED |
 | KDF | HKDF, KBKDF, ConcatKDF, PBKDF2, BLAKE3 DeriveKey |
 | Key wrap | AES-KW (RFC 3394), AES-KWP (RFC 5649), with the key wrap API of the in-box `Aes` type |
-| Key agreement | X25519, X448 (RFC 7748); ECDH over the NIST and Brainpool curves and secp256k1 |
+| Key agreement | X25519, X448 (RFC 7748); ECDH over the NIST and Brainpool curves and secp256k1; finite-field Diffie-Hellman with ffdhe3072 (RFC 7919) |
 | RSA | PKCS#1 v1.5 and PSS signatures, PKCS#1 v1.5 and OAEP encryption (RFC 8017) |
 | ECDSA | NIST P-256/384/521, brainpoolP256r1/P384r1/P512r1 and secp256k1 (FIPS 186-5), with RFC 6979 deterministic nonces |
 | EdDSA | Ed25519, Ed448 (RFC 8032) |
@@ -70,6 +70,8 @@ Targets `net462`, `net472`, `netstandard2.0`, `netstandard2.1`, `net8.0`, `net10
 `MLKem`, `MLDsa` and `SlhDsa` deliberately mirror the names and signatures of .NET 10's in-box types, so moving from them is a `using` swap for everything but the encrypted key exports, which take a `PbeOptions` — and unlike them, `IsSupported` is always `true` on every target down to net462, because nothing here depends on Windows CNG or OpenSSL.
 
 `X25519DiffieHellman` mirrors the type of the same name in .NET 11, and `X448DiffieHellman` has the same members. Both are in the `Asymmetric` namespace and have the same key formats (RFC 8410). An all-zero shared secret, the result of an invalid public key, throws `CryptographicException`.
+
+`FiniteFieldDiffieHellman` has the group ffdhe3072, which the `RSA_DH` security policies of OPC UA need. .NET has no such type. It is in the `Asymmetric` namespace and imports and exports raw keys only.
 
 `Ed25519` has the members that are planned for .NET, which has no such type yet, and `Ed448` has the same members with an optional context. Both are in the `Asymmetric` namespace and have the RFC 8410 key formats.
 
@@ -320,6 +322,7 @@ cshake.Squeeze(derived);
 | ECDSA and ECDH guide | [cryptohives.github.io/…/ecdsa-ecdh](https://cryptohives.github.io/Foundation/packages/security/cryptography/ecdsa-ecdh.html) |
 | Ed25519 and Ed448 guide | [cryptohives.github.io/…/eddsa](https://cryptohives.github.io/Foundation/packages/security/cryptography/eddsa.html) |
 | X25519 and X448 guide | [cryptohives.github.io/…/x25519-x448](https://cryptohives.github.io/Foundation/packages/security/cryptography/x25519-x448.html) |
+| Finite-field Diffie-Hellman guide | [cryptohives.github.io/…/finite-field-dh](https://cryptohives.github.io/Foundation/packages/security/cryptography/finite-field-dh.html) |
 | Key formats (PKCS#8, SPKI, PEM) | [cryptohives.github.io/…/key-formats](https://cryptohives.github.io/Foundation/packages/security/cryptography/key-formats.html) |
 | Post-quantum KEM guide (ML-KEM) | [cryptohives.github.io/…/kem-algorithms](https://cryptohives.github.io/Foundation/packages/security/cryptography/kem-algorithms.html) |
 | Post-quantum signatures guide (ML-DSA, SLH-DSA) | [cryptohives.github.io/…/signature-algorithms](https://cryptohives.github.io/Foundation/packages/security/cryptography/signature-algorithms.html) |
@@ -332,9 +335,9 @@ cshake.Squeeze(derived);
 
 ## ⏱️ Side Channels
 
-The managed RSA, ECDSA, ECDH, Ed25519, Ed448, X25519 and X448 private-key operations are written to avoid
-branches and memory accesses that depend on secrets, and RSA also blinds its input. They are not proven to run
-in constant time: the JIT compiler gives no such guarantee.
+The managed RSA, ECDSA, ECDH, Ed25519, Ed448, X25519, X448 and finite-field Diffie-Hellman private-key operations
+are written to avoid branches and memory accesses that depend on secrets, and RSA also blinds its input. They are
+not proven to run in constant time: the JIT compiler gives no such guarantee.
 
 ## 🚨 Security Policy
 

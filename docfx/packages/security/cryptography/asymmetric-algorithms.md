@@ -1,6 +1,6 @@
 # Asymmetric Algorithms Reference
 
-This page describes the classical public-key algorithms of the CryptoHives.Foundation.Security.Cryptography package: RSA, ECDSA, ECDH, Ed25519, Ed448, X25519 and X448. For the post-quantum algorithms see [KEM Algorithms](kem-algorithms.md) and [Signature Algorithms](signature-algorithms.md).
+This page describes the classical public-key algorithms of the CryptoHives.Foundation.Security.Cryptography package: RSA, ECDSA, ECDH, Ed25519, Ed448, X25519, X448 and finite-field Diffie-Hellman. For the post-quantum algorithms see [KEM Algorithms](kem-algorithms.md) and [Signature Algorithms](signature-algorithms.md).
 
 ## Namespace
 
@@ -19,6 +19,7 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 | `ECDiffieHellman` | Key agreement | NIST SP 800-56A | net462, netstandard2.0 | [ECDSA and ECDH](ecdsa-ecdh.md) |
 | `Ed25519`, `Ed448` | Signatures | RFC 8032 | — | [Ed25519 and Ed448](eddsa.md) |
 | `X25519DiffieHellman`, `X448DiffieHellman` | Key agreement | RFC 7748 | — | [X25519 and X448](x25519-x448.md) |
+| `FiniteFieldDiffieHellman` | Key agreement | RFC 7919 | — | [Finite-Field Diffie-Hellman](finite-field-dh.md) |
 
 ### Which One to Use
 
@@ -27,13 +28,15 @@ using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 | Signatures in a new protocol | Ed25519 | ECDSA with P-256 |
 | Signatures in X.509, TLS or JOSE | ECDSA with P-256 or P-384 | RSA with PSS, at least 2048 bits |
 | Key agreement in a new protocol | X25519 with a KDF | ECDH with P-256 and a KDF |
+| Key agreement in OPC UA with RSA certificates | [ffdhe3072](finite-field-dh.md) | — |
 | Encryption of a symmetric key for a recipient | [ML-KEM](kem-algorithms.md) | RSA with OAEP |
 | Protection from quantum computers | [ML-KEM](kem-algorithms.md), [ML-DSA](signature-algorithms.md) | — |
 | Bitcoin (ECDSA) and Ethereum signatures | ECDSA with `secp256k1`, see [what to add](ecdsa-ecdh.md#bitcoin-and-ethereum) | — |
 
 ### What Is Not Supported
 
-- DSA, ElGamal and finite-field Diffie-Hellman
+- DSA and ElGamal
+- Finite-field Diffie-Hellman with other groups than ffdhe3072
 - Curves other than the seven of `ECDsa` and `ECDiffieHellman`, and curves with explicit parameters
 - Ed25519ctx, Ed25519ph and Ed448ph
 - Schnorr signatures (BIP 340), which Bitcoin uses for Taproot
@@ -153,12 +156,25 @@ The secret is the input of a KDF, not a key. See [X25519 and X448](x25519-x448.m
 
 ---
 
+## Finite-Field Diffie-Hellman
+
+```csharp
+using var key = FiniteFieldDiffieHellman.GenerateKey(FiniteFieldGroup.Ffdhe3072);
+byte[] publicKey = key.ExportPublicKey();   // send this to the other party
+byte[] secret = key.DeriveRawSecretAgreement(otherPartyPublicKey);
+```
+
+Use it only where a protocol requires it. The secret is the input of a KDF, not a key. See [Finite-Field Diffie-Hellman](finite-field-dh.md) for a complete example.
+
+---
+
 ## Key Formats
 
 | Types | PKCS#8, SubjectPublicKeyInfo and PEM |
 |-------|--------------------------------------|
 | `Ed25519`, `Ed448`, `X25519DiffieHellman`, `X448DiffieHellman` | On every target framework; see [Key Formats](key-formats.md) |
 | `RSA`, `ECDsa`, `ECDiffieHellman` | Inherited from the in-box classes, on .NET 8 and later |
+| `FiniteFieldDiffieHellman` | None; it imports and exports raw keys only |
 
 On the other target frameworks, `RSA`, `ECDsa` and `ECDiffieHellman` keys are imported and exported with `ImportParameters` and `ExportParameters`.
 
@@ -184,12 +200,13 @@ See [Test Vectors](specs/Asymmetric-vectors.md) for the coverage.
 | ECDH | NIST CAVP (NIST curves) | The platform, BouncyCastle |
 | Ed25519, Ed448 | RFC 8032, NIST ACVP | BouncyCastle |
 | X25519, X448 | RFC 7748 | BouncyCastle; X25519 also .NET 11 |
+| Finite-field Diffie-Hellman | NIST ACVP (2048-bit groups) | BouncyCastle |
 
 ---
 
 ## See Also
 
-- [RSA](rsa.md), [ECDSA and ECDH](ecdsa-ecdh.md), [Ed25519 and Ed448](eddsa.md), [X25519 and X448](x25519-x448.md)
+- [RSA](rsa.md), [ECDSA and ECDH](ecdsa-ecdh.md), [Ed25519 and Ed448](eddsa.md), [X25519 and X448](x25519-x448.md), [Finite-Field Diffie-Hellman](finite-field-dh.md)
 - [Key Formats](key-formats.md)
 - [KDF Algorithms](kdf-algorithms.md) — derive keys from a shared secret
 - [KEM Algorithms](kem-algorithms.md) — ML-KEM, post-quantum key establishment

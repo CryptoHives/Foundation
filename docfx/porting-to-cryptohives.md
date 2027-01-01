@@ -42,7 +42,7 @@ Add the packages the port actually uses. Package IDs:
 | Async primitives (`AsyncLock`, `AsyncSemaphore`, …) | `CryptoHives.Foundation.Threading` |
 | Analyzer that enforces correct `ValueTask` usage | `CryptoHives.Foundation.Threading.Analyzers` |
 | Buffers / streams / object pools | `CryptoHives.Foundation.Memory` |
-| Managed hashes, MAC, KDF, ciphers, RSA, ECDSA, ECDH, EdDSA, X25519/X448, post-quantum KEM and signatures | `CryptoHives.Foundation.Security.Cryptography` |
+| Managed hashes, MAC, KDF, ciphers, RSA, ECDSA, ECDH, EdDSA, X25519/X448, finite-field Diffie-Hellman (ffdhe3072), post-quantum KEM and signatures | `CryptoHives.Foundation.Security.Cryptography` |
 
 In each consuming `.csproj`:
 
@@ -538,7 +538,7 @@ and convert implicitly from and to the in-box ones.
 
 All differences: [Asymmetric Algorithms](packages/security/cryptography/asymmetric-algorithms.md#differences).
 
-### 4.10 Ed25519, Ed448, X25519 and X448
+### 4.10 Ed25519, Ed448, X25519, X448 and finite-field Diffie-Hellman
 
 `using CryptoHives.Foundation.Security.Cryptography.Asymmetric;`
 
@@ -551,6 +551,7 @@ These port from third-party packages (BouncyCastle, NSec, libsodium bindings), a
 | Import of a raw key | `ImportPrivateKey(bytes)`, `ImportPublicKey(bytes)` |
 | Sign, verify | `key.SignData(data)`, `key.VerifyData(data, signature)` |
 | Key agreement | `key.DeriveRawSecretAgreement(otherPartyPublicKey)` |
+| Finite-field Diffie-Hellman with ffdhe3072 (RFC 7919) | `FiniteFieldDiffieHellman`, which takes `FiniteFieldGroup.Ffdhe3072` for a new key and for an import |
 
 - **A 64-byte Ed25519 private key** (libsodium) is the 32-byte seed and then the public key. Import the first
   32 bytes.
@@ -558,11 +559,14 @@ These port from third-party packages (BouncyCastle, NSec, libsodium bindings), a
   step with the types of `.Kdf` or `.Hash`.
 - **An invalid X25519 or X448 public key** throws `CryptographicException` when the secret would be all zero. Some
   libraries return the zero secret or `false` instead.
-- **Not supported:** Ed25519ctx, Ed25519ph, Ed448ph, HPKE, and Ed25519 keys as X25519 keys. Leave such code
-  unchanged and report it.
+- **The secret of ffdhe3072** always has 384 bytes, padded with zeros. A library that returns a `BigInteger` drops
+  the zeros.
+- **Not supported:** Ed25519ctx, Ed25519ph, Ed448ph, HPKE, Ed25519 keys as X25519 keys, and finite-field
+  Diffie-Hellman with other groups or parameters. Leave such code unchanged and report it.
 
 Details: [Ed25519 and Ed448](packages/security/cryptography/eddsa.md),
 [X25519 and X448](packages/security/cryptography/x25519-x448.md),
+[Finite-Field Diffie-Hellman](packages/security/cryptography/finite-field-dh.md),
 [Key Formats](packages/security/cryptography/key-formats.md).
 
 ---
@@ -577,7 +581,7 @@ Work phase by phase; build + test after each:
 4. **Hashing** (§4): swap hash implementations; confirm identical digests.
 5. **RSA, ECDSA and ECDH** (§4.9), if present: swap the `using` directives, then make implicit
    default curves explicit. Confirm that old signatures still verify and old ciphertexts still decrypt.
-6. **Ed25519, Ed448, X25519, X448** (§4.10), if present: swap the types. Confirm that old signatures still
+6. **Ed25519, Ed448, X25519, X448 and finite-field Diffie-Hellman** (§4.10), if present: swap the types. Confirm that old signatures still
    verify and that both sides of a key agreement get the same key.
 7. **Post-quantum** (§4.8), if present: swap the algorithm types, then fix the key-format call
    sites the compiler flags — passwords to spans, `PbeParameters` to `PbeOptions`, the plaintext

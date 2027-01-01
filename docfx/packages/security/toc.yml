@@ -28,6 +28,8 @@
           href: cryptography/eddsa.md
         - name: X25519 and X448
           href: cryptography/x25519-x448.md
+        - name: Finite-Field Diffie-Hellman
+          href: cryptography/finite-field-dh.md
     - name: KEM Algorithms
       href: cryptography/kem-algorithms.md
     - name: Signature Algorithms
