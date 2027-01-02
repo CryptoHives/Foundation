@@ -590,6 +590,7 @@ The official FIPS 205 specification and ACVP test vectors are available from NIS
 specs/
 ├── README.md              # This file
 ├── toc.yml                # DocFX table of contents
+├── Vector-archives.md     # Releases with vector files: source, license, and the tests that use them
 ├── ACVP-vectors.md        # NIST ACVP example vectors, by algorithm
 ├── Wycheproof-vectors.md  # Wycheproof vectors, by algorithm
 ├── NIST-FIPS-180-4.md     # NIST FIPS 180-4 - SHA-1, SHA-2 reference
@@ -640,5 +641,6 @@ the correctness of our implementations against known good values from official s
 The test vectors themselves are derived from public standards and specifications.
 See individual specification documents for their respective terms.
 
-The files that the tests download keep their own licenses, as listed in
+[Test Vector Archives](Vector-archives.md) lists the files that the tests download, with their source
+and license. They keep their own licenses, as listed in
 [THIRD-PARTY-NOTICES.txt](https://github.com/CryptoHives/Foundation/blob/main/THIRD-PARTY-NOTICES.txt).
