@@ -6,6 +6,7 @@ namespace Cryptography.Tests.Hash.Regional;
 using CryptoHives.Foundation.Security.Cryptography.Hash;
 using NUnit.Framework;
 using System.Text;
+using System.Threading.Tasks;
 
 /// <summary>
 /// Tests for <see cref="Lsh256"/> hash algorithm (KS X 3262).
@@ -66,6 +67,21 @@ public class Lsh256Tests
         using var lsh = Lsh256.Create(32);
         byte[] hash = lsh.ComputeHash(AbcMessage);
         Assert.That(hash, Is.EqualTo(ExpectedAbc256));
+    }
+
+    /// <summary>
+    /// Validate LSH-256 against the vectors of Crypto++.
+    /// </summary>
+    /// <param name="name">The name of the algorithm in the vector file.</param>
+    /// <param name="hashSizeBytes">The hash size in bytes.</param>
+    [TestCase("LSH-224", 28)]
+    [TestCase("LSH-256", 32)]
+    public async Task Lsh256CryptoPPVectors(string name, int hashSizeBytes)
+    {
+        foreach ((byte[] message, byte[] digest) in await LshVectorFile.Lsh256.Read(name).ConfigureAwait(false))
+        {
+            Assert.That(Lsh256.HashData(message, hashSizeBytes), Is.EqualTo(digest), $"Message of {message.Length} bytes");
+        }
     }
 
     /// <summary>

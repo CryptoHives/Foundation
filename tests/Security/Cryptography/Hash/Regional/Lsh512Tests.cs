@@ -6,6 +6,7 @@ namespace Cryptography.Tests.Hash.Regional;
 using CryptoHives.Foundation.Security.Cryptography.Hash;
 using NUnit.Framework;
 using System.Text;
+using System.Threading.Tasks;
 
 /// <summary>
 /// Tests for <see cref="Lsh512"/> hash algorithm (KS X 3262).
@@ -117,6 +118,23 @@ public class Lsh512Tests
         using var lsh = Lsh512.Create(64);
         byte[] hash = lsh.ComputeHash(AbcMessage);
         Assert.That(hash, Is.EqualTo(ExpectedAbc512));
+    }
+
+    /// <summary>
+    /// Validate LSH-512 against the vectors of Crypto++, which has none for 224 bits.
+    /// </summary>
+    /// <param name="name">The name of the algorithm in the vector file.</param>
+    /// <param name="hashSizeBytes">The hash size in bytes.</param>
+    [TestCase("LSH-512-256", 32)]
+    [TestCase("LSH-384", 48)]
+    [TestCase("LSH-512", 64)]
+    public async Task Lsh512CryptoPPVectors(string name, int hashSizeBytes)
+    {
+        LshVectorFile file = hashSizeBytes == 32 ? LshVectorFile.Lsh512With256Bits : LshVectorFile.Lsh512;
+        foreach ((byte[] message, byte[] digest) in await file.Read(name).ConfigureAwait(false))
+        {
+            Assert.That(Lsh512.HashData(message, hashSizeBytes), Is.EqualTo(digest), $"Message of {message.Length} bytes");
+        }
     }
 
     /// <summary>
