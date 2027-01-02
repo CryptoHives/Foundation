@@ -40,8 +40,7 @@ internal sealed class KisaArchive
 
     /// <summary>ARIA in all modes.</summary>
     public static KisaArchive Aria { get; } = new("ARIA", "FS_0000000186", "530f1247691735ce5cf4efda397737fb9a63555f06ea7dd681a31bb89e85a26c",
-        "01. ARIA", new()
-        {
+        "01. ARIA", new() {
             ["ARIA-128_(ECB)_KAT"] = "9cf9c82fca7c7a3785473690047cfd6058e75b54ebf6a6d3886f7cd052032519",
             ["ARIA-192_(ECB)_KAT"] = "033870bead8f7f87b094742b6e289795258486fe4c49007f204a1712d9907d40",
             ["ARIA-256_(ECB)_KAT"] = "e6c9cffd855a0b38534409bd614437b6308c24b9879b6d82c5622933fe65b10d",
@@ -51,15 +50,13 @@ internal sealed class KisaArchive
 
     /// <summary>SEED in all modes.</summary>
     public static KisaArchive Seed { get; } = new("SEED", "FS_0000000187", "3c3a5e1d33d39de5eceecf550b52b15a276486c9a5c15a6899e993f19252833e",
-        "02. SEED", new()
-        {
+        "02. SEED", new() {
             ["SEED-128_(ECB)_KAT"] = "e03258e5ece026a03d4478c0ed28150db6dff836c2fa8c8c384d38b99199fcc8",
         });
 
     /// <summary>LSH of whole bytes.</summary>
     public static KisaArchive Lsh { get; } = new("LSH", "FS_0000000190", "713c1026ea82456fc106321efb2b133e2ab814628a71f3b8111cd7ecf9e7feea",
-        "06. LSH", new()
-        {
+        "06. LSH", new() {
             ["LSH-256-224_(Byte)_SMT"] = "c3661bd368b7ecb72da0e88f116042de72ae4a22fc89c6f7815fe68275714093",
             ["LSH-256-256_(Byte)_SMT"] = "2f00bcaa6714393864de786f61341f8fe40f585f2128ad7158867cebfc306ad7",
             ["LSH-512-224_(Byte)_SMT"] = "412d181fffc7fd7c03dd7208d7c65ff8a4a6c82e0ae560b928812cc200acacb1",
@@ -70,8 +67,7 @@ internal sealed class KisaArchive
 
     /// <summary>HMAC with LSH, SHA-2 and SHA-3.</summary>
     public static KisaArchive Hmac { get; } = new("HMAC", "FS_0000000195", "21deca89e52de992e5df8dc8183dadc11828f8e0d5101d25e900c8aee7bd3599",
-        "08. HMAC", new()
-        {
+        "08. HMAC", new() {
             ["HMAC_LSH-256-256_KAT"] = "3de4c8864fa107d9209c26e51126095c54c930596b190bb9e305a79b084525b0",
             ["HMAC_LSH-512-512_KAT"] = "053e99896b2066997d7792904d65ba103c2eac7825dd944d562d967266a8c2e5",
             ["HMAC_SHA-256_KAT"] = "fbaba63173c6cc90a08141c7ac8a89aa64ada696a95890dc751523e6afe510a3",
