@@ -349,9 +349,9 @@ public abstract class HashAlgorithm : System.Security.Cryptography.HashAlgorithm
     /// used with <c>DefaultObjectPool&lt;T&gt;</c> without a custom policy.
     /// </para>
     /// <para>
-    /// Overridden by algorithms that can carry caller-supplied secret material (e.g. a keyed
-    /// BLAKE3 instance): those return <see langword="false"/> so the pool's policy disposes
-    /// the instance — erasing the secret — instead of recycling it for an unrelated caller.
+    /// Overridden by algorithms that can carry a key (keyed BLAKE2 and BLAKE3, KMAC): those erase
+    /// the key and return <see langword="false"/>, so the pool does not recycle the instance for
+    /// an unrelated caller.
     /// </para>
     /// <para>
     /// The reset is skipped when <see cref="IsInitialized"/> already reports the initial state.

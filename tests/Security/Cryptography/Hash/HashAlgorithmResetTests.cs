@@ -5,10 +5,12 @@ namespace Cryptography.Tests.Hash;
 
 using CryptoHives.Foundation.Security.Cryptography;
 using CryptoHives.Foundation.Security.Cryptography.Hash;
+using CryptoHives.Foundation.Security.Cryptography.Mac;
 using Microsoft.Extensions.ObjectPool;
 using NUnit.Framework;
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.Text;
 
 /// <summary>
@@ -277,6 +279,43 @@ public class HashAlgorithmResetTests
 
         using var derived = Blake3.CreateDeriveKey("CryptoHives 2026-09-14 reset test");
         Assert.That(derived.TryReset(), Is.False, "a derive-key instance");
+    }
+
+    private static IEnumerable<TestCaseData> KeyedFactories()
+    {
+        yield return Case(() => Blake2b.CreateKeyed(Data(32)), "BLAKE2b");
+        yield return Case(() => Blake2s.CreateKeyed(Data(32)), "BLAKE2s");
+        yield return Case(() => Blake3.CreateKeyed(Data(32)), "BLAKE3");
+        yield return Case(() => new KMac128(Data(32), 32, ""), "KMAC128");
+        yield return Case(() => new KMac256(Data(32), 64, ""), "KMAC256");
+
+        static TestCaseData Case(Func<HashAlgorithm> create, string name) =>
+            new TestCaseData(create).SetArgDisplayNames(name);
+    }
+
+    [TestCaseSource(nameof(KeyedFactories))]
+    public void TryResetErasesTheKeyAndRefusesPooling(Func<HashAlgorithm> create)
+    {
+        using HashAlgorithm keyed = create();
+        byte[] expected = keyed.ComputeHash(Abc);
+
+        Assert.That(keyed.TryReset(), Is.False);
+        Assert.That(keyed.ComputeHash(Abc), Is.Not.EqualTo(expected), "the key is still in use");
+
+        keyed.Dispose();
+        Assert.That(keyed.TryReset(), Is.False, "a disposed instance");
+    }
+
+    [Test]
+    public void APoolDoesNotPassOnAKeyedInstance()
+    {
+        var pool = new DefaultObjectPool<Blake2b>(new DefaultPooledObjectPolicy<Blake2b>());
+        using Blake2b keyed = Blake2b.CreateKeyed(Data(32));
+        pool.Return(keyed);
+
+        using Blake2b rented = pool.Get();
+        Assert.That(rented, Is.Not.SameAs(keyed));
+        Assert.That(rented.IsKeyed, Is.False);
     }
 
     [Test]

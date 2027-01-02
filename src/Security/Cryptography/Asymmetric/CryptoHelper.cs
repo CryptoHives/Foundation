@@ -84,6 +84,7 @@ internal static class CryptoHelper
     {
         using var hasher = CreateHash(hashAlgorithm);
         byte[] buffer = new byte[4096];
+        using var secret = new SecretBuffer<byte>(buffer);
         int read;
         while ((read = data.Read(buffer, 0, buffer.Length)) > 0)
         {

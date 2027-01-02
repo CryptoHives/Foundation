@@ -212,6 +212,7 @@ internal static class ECDsaCore
         Span<ulong> sumX = stackalloc ulong[n];
         Span<ulong> sumY = stackalloc ulong[n];
         Span<ulong> sumZ = stackalloc ulong[n];
+        Span<ulong> temporary = stackalloc ulong[ECMath.TemporaryCount * n];
         if (BigUInt.IsZero(u1))
         {
             // u1·G is the point at infinity, which has no affine form.
@@ -221,11 +222,11 @@ internal static class ECDsaCore
         }
         else if (BigUInt.Compare(p1x, p2x) == 0 && BigUInt.Compare(p1y, p2y) == 0)
         {
-            ec.PointDouble(p1x, p1y, oneMont, sumX, sumY, sumZ);
+            ec.PointDouble(p1x, p1y, oneMont, sumX, sumY, sumZ, temporary);
         }
         else
         {
-            ec.PointAddMixed(p1x, p1y, oneMont, p2x, p2y, sumX, sumY, sumZ);
+            ec.PointAddMixed(p1x, p1y, oneMont, p2x, p2y, sumX, sumY, sumZ, temporary);
         }
 
         // Convert result to affine

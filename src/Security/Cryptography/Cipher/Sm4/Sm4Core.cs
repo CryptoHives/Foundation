@@ -329,7 +329,7 @@ internal unsafe partial struct Sm4Core
     {
         fixed (uint* rk = _roundKeys)
         {
-            Unsafe.InitBlockUnaligned(rk, 0, Rounds * sizeof(uint));
+            CryptographicOperations.ZeroMemory(rk, Rounds);
         }
     }
 
