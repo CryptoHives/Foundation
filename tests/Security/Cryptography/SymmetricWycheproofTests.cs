@@ -17,7 +17,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using static Cryptography.Tests.WycheproofFile;
+using static WycheproofFile;
 using HashAlgorithm = System.Security.Cryptography.HashAlgorithm;
 
 /// <summary>

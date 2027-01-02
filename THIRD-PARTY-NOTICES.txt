@@ -471,9 +471,10 @@ creation of the data/work.
 Project Wycheproof
 https://github.com/C2SP/wycheproof
 
-Used in: tests/Security/Cryptography, downloaded when the tests run; mirrored in
-the GitHub release wycheproof-archive-1 of this repository. The files are
-unchanged; they were only packed into a zip file, together with their license.
+Used in: tests/Security/Cryptography and tests/Security/Certificates, downloaded when
+the tests run; mirrored in the GitHub release wycheproof-archive-1 of this repository.
+The files are unchanged; they were only packed into a zip file, together with their
+license.
 ------------------------------------------------------------------------------
 
 Licensed under the Apache License, Version 2.0. The text is in LICENSE-APACHE in the

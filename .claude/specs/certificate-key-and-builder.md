@@ -1376,6 +1376,8 @@ The last steps add what is still missing. They do not depend on each other, exce
 - Nearly all PKITS files use RSA 2048 with SHA-256 and end on 2030-12-31, so the tests set `Time`. The few tests with
   DSA cannot pass, as DSA is not supported; for them the test expects `InvalidSignature`. Two certificates cannot be parsed,
   because their wrong signature does not consist of whole bytes. The same is true for one CRL.
+- `CertificateWycheproofTests` runs the Wycheproof files that have encoded keys: public keys with their signatures, also
+  for PSS-only keys, and the import and export of private keys.
 - The x509-limbo suite covers path validation beyond PKITS, see section 16.
 
 ### Out of scope

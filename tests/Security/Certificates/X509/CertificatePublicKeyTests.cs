@@ -306,7 +306,7 @@ public class CertificatePublicKeyTests
         return writer.Encode();
     }
 
-    private static byte[] EncodePss(string hash, string maskHash, int saltLength, bool writeNull, int? trailer = null)
+    internal static byte[] EncodePss(string hash, string maskHash, int saltLength, bool writeNull, int? trailer = null)
     {
         byte[] parameters = writeNull ? _null : [];
         var writer = new AsnWriter(AsnEncodingRules.DER);
