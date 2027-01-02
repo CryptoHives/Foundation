@@ -392,8 +392,8 @@ public class AsyncLockTests
         Assert.That(al.InternalWaiterInUse, Is.False);
     }
 
-    [Test, CancelAfter(1000)]
-    public async Task WaitAsyncWithCancellationTokenCancelAfterTimeout()
+    [Test, CancelAfter(3000)]
+    public async Task WaitAsyncWithCancellationTokenCancelAfterTimeout(CancellationToken ct)
     {
         using var pool = new TestObjectPool<AsyncLock.Releaser>();
         var al = new AsyncLock(pool: pool);
@@ -406,7 +406,7 @@ public class AsyncLockTests
         {
             Assert.That(al.IsTaken);
             await Assert.ThrowsAsync<OperationCanceledException>(async () =>
-                await al.LockAsync(cts.Token).ConfigureAwait(false)).ConfigureAwait(false);
+                await al.LockAsync(cts.Token).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
         }
 
         Assert.That(al.InternalWaiterInUse, Is.False);
@@ -480,7 +480,7 @@ public class AsyncLockTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task LockAsyncWithTimeoutThrowsWhenTimeoutElapses()
+    public async Task LockAsyncWithTimeoutThrowsWhenTimeoutElapses(CancellationToken ct)
     {
         using var pool = new TestObjectPool<AsyncLock.Releaser>();
         var mutex = new AsyncLock(pool: pool);
@@ -488,9 +488,9 @@ public class AsyncLockTests
         using var outerReleaser = await mutex.LockAsync().ConfigureAwait(false);
 
         await Assert.ThrowsAsync<TimeoutException>(async () =>
-            await mutex.LockAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).ConfigureAwait(false);
+            await mutex.LockAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 
-        await Task.Delay(50).ConfigureAwait(false);
+        await Task.Delay(50, ct).ConfigureAwait(false);
 
         Assert.That(mutex.InternalWaiterInUse, Is.False);
     }

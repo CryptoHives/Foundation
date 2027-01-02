@@ -8,6 +8,7 @@ namespace Cryptography.Tests.Cipher.Sm4;
 using CryptoHives.Foundation.Security.Cryptography.Cipher;
 using NUnit.Framework;
 using System;
+using System.Threading;
 
 /// <summary>
 /// Tests for SM4 implementation using GB/T 32907-2016 test vectors.
@@ -65,7 +66,7 @@ public class Sm4Tests
     [Explicit("Slow: a million encryptions.")]
     [Category("Slow")]
     [CancelAfter(30000)]
-    public void Sm4EcbEncrypt1MIterations()
+    public void Sm4EcbEncrypt1MIterations(CancellationToken ct)
     {
         byte[] key = FromHex("0123456789ABCDEFFEDCBA9876543210");
         byte[] data = FromHex("0123456789ABCDEFFEDCBA9876543210");
@@ -82,6 +83,7 @@ public class Sm4Tests
 
         for (int i = 0; i < 1_000_000; i++)
         {
+            ct.ThrowIfCancellationRequested();
             using var enc = sm4.CreateEncryptor();
             enc.TransformBlock(buf.AsSpan(), temp.AsSpan());
             Buffer.BlockCopy(temp, 0, buf, 0, 16);

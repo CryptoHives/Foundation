@@ -11,6 +11,7 @@ using CryptoHives.Foundation.Threading.Pools;
 using NUnit.Framework;
 using System;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -136,7 +137,7 @@ public class ValueTaskPreserveTests
 #if RUNTIME_ASYNC
     [Ignore(RuntimeAsyncDropsPreservedStore)]
 #endif
-    [Test, CancelAfter(1000)]
+    [Test]
     public async Task PreservePooledSourceCompletedCanBeAwaitedMultipleTimes()
     {
         using var pool = new TestObjectPool<int>();
@@ -161,7 +162,7 @@ public class ValueTaskPreserveTests
         Assert.That(pool.ActiveCount, Is.Zero);
     }
 
-    [Test, CancelAfter(1000)]
+    [Test]
     public async Task PreservePooledSourcePendingCanBeAwaitedMultipleTimes()
     {
         using var pool = new TestObjectPool<int>();
@@ -190,7 +191,7 @@ public class ValueTaskPreserveTests
         Assert.That(pool.ActiveCount, Is.Zero);
     }
 
-    [Test, CancelAfter(1000)]
+    [Test]
     public async Task PreservePooledSourceDoesNotThrowAfterPoolReturn([Values] bool continueOnCapturedContext)
     {
         using var pool = new TestObjectPool<string>();
@@ -224,7 +225,7 @@ public class ValueTaskPreserveTests
         Assert.That(pool.ActiveCount, Is.Zero);
     }
 
-    [Test, CancelAfter(1000)]
+    [Test]
     public async Task PreservePooledSourceWithExceptionCanBeAwaitedMultipleTimes()
     {
         using var pool = new TestObjectPool<int>();
@@ -259,7 +260,7 @@ public class ValueTaskPreserveTests
         Assert.That(pool.ActiveCount, Is.Zero);
     }
 
-    [Test, CancelAfter(1000)]
+    [Test]
     public async Task OriginalPooledSourceThrowsOnMultipleAwaitWithoutPreserve()
     {
         using var pool = new TestObjectPool<int>();
@@ -280,7 +281,7 @@ public class ValueTaskPreserveTests
         Assert.That(pool.ActiveCount, Is.Zero);
     }
 
-    [Test, CancelAfter(1000)]
+    [Test]
     public async Task PreservePooledNonGenericSourceCanBeAwaitedMultipleTimes()
     {
         using var pool = new TestObjectPool<bool>();
@@ -478,7 +479,7 @@ public class ValueTaskPreserveTests
     }
 
     [Test, TestCaseSource(nameof(s_backings)), CancelAfter(5000)]
-    public async Task PreservedCopiesCanBeAwaitedConcurrently(Backing backing)
+    public async Task PreservedCopiesCanBeAwaitedConcurrently(Backing backing, CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         ValueTask<int> preserved = Create(backing, pool).Preserve();
@@ -488,13 +489,13 @@ public class ValueTaskPreserveTests
             awaiters[i] = AwaitTwiceOnThreadPool(preserved);
         }
 
-        int[] results = await Task.WhenAll(awaiters).ConfigureAwait(false);
+        int[] results = await Task.WhenAll(awaiters).WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(results, Is.All.EqualTo(84));
     }
 
     [Test, CancelAfter(5000)]
-    public async Task PreservedPendingCopiesCanBeAwaitedConcurrentlyBeforeCompletion()
+    public async Task PreservedPendingCopiesCanBeAwaitedConcurrentlyBeforeCompletion(CancellationToken ct)
     {
         var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         ValueTask<int> preserved = new ValueTask<int>(tcs.Task).Preserve();
@@ -506,13 +507,13 @@ public class ValueTaskPreserveTests
 
         Assert.That(Array.TrueForAll(awaiters, t => !t.IsCompleted), Is.True);
         tcs.SetResult(42);
-        int[] results = await Task.WhenAll(awaiters).ConfigureAwait(false);
+        int[] results = await Task.WhenAll(awaiters).WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(results, Is.All.EqualTo(84));
     }
 
     [Test, TestCaseSource(nameof(s_backings)), CancelAfter(5000)]
-    public async Task PreservedCapturedByLambdasCanBeAwaitedConcurrently(Backing backing)
+    public async Task PreservedCapturedByLambdasCanBeAwaitedConcurrently(Backing backing, CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         ValueTask<int> preserved = Create(backing, pool).Preserve();
@@ -526,7 +527,7 @@ public class ValueTaskPreserveTests
             });
         }
 
-        int[] results = await Task.WhenAll(awaiters).ConfigureAwait(false);
+        int[] results = await Task.WhenAll(awaiters).WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(results, Is.All.EqualTo(84));
     }
@@ -547,7 +548,7 @@ public class ValueTaskPreserveTests
 #if RUNTIME_ASYNC
     [Ignore(RuntimeAsyncDropsPreservedStore)]
 #endif
-    [Test, CancelAfter(1000)]
+    [Test]
     public async Task OriginalPooledSourceThrowsOnSecondDirectAwait()
     {
         using var pool = new TestObjectPool<int>();

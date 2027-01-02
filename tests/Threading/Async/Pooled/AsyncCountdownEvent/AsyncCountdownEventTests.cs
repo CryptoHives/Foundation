@@ -320,14 +320,14 @@ public class AsyncCountdownEventTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task WaitAsyncWithTimeoutThrowsWhenTimeoutElapses()
+    public async Task WaitAsyncWithTimeoutThrowsWhenTimeoutElapses(CancellationToken ct)
     {
         var countdown = new AsyncCountdownEvent(1);
 
         await Assert.ThrowsAsync<TimeoutException>(async () =>
-            await countdown.WaitAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).ConfigureAwait(false);
+            await countdown.WaitAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 
-        await Task.Delay(50).ConfigureAwait(false);
+        await Task.Delay(50, ct).ConfigureAwait(false);
     }
 
     [Test]

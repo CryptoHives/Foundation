@@ -260,14 +260,14 @@ public class AsyncSemaphoreTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task WaitAsyncWithTimeoutThrowsWhenTimeoutElapses()
+    public async Task WaitAsyncWithTimeoutThrowsWhenTimeoutElapses(CancellationToken ct)
     {
         var semaphore = new AsyncSemaphore(0);
 
         await Assert.ThrowsAsync<TimeoutException>(async () =>
-            await semaphore.WaitAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).ConfigureAwait(false);
+            await semaphore.WaitAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 
-        await Task.Delay(50).ConfigureAwait(false);
+        await Task.Delay(50, ct).ConfigureAwait(false);
 
         Assert.That(semaphore.InternalWaiterInUse, Is.False);
     }

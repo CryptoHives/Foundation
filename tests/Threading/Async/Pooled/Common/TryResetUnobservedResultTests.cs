@@ -22,7 +22,7 @@ using System.Threading.Tasks;
 [Parallelizable(ParallelScope.All)]
 public class TryResetUnobservedResultTests
 {
-    [Test, CancelAfter(3000)]
+    [Test]
     public async Task AsyncAutoResetEventDeclinesWhileAResultIsUnobserved()
     {
         var e = new AsyncAutoResetEvent();
@@ -36,7 +36,7 @@ public class TryResetUnobservedResultTests
         Assert.That(e.TryReset(), Is.True);
     }
 
-    [Test, CancelAfter(3000)]
+    [Test]
     public async Task AsyncManualResetEventDeclinesWhileAResultIsUnobserved()
     {
         var e = new AsyncManualResetEvent();
@@ -50,7 +50,7 @@ public class TryResetUnobservedResultTests
         Assert.That(e.TryReset(), Is.True);
     }
 
-    [Test, CancelAfter(3000)]
+    [Test]
     public async Task AsyncLockDeclinesWhileACancelledResultIsUnobserved()
     {
         var asyncLock = new AsyncLock();
@@ -84,7 +84,7 @@ public class TryResetUnobservedResultTests
         Assert.That(asyncLock.TryReset(), Is.True);
     }
 
-    [Test, CancelAfter(3000)]
+    [Test]
     public async Task AsyncReaderWriterLockDeclinesWhileACancelledResultIsUnobserved()
     {
         var rwLock = new AsyncReaderWriterLock();

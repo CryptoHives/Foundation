@@ -29,6 +29,23 @@ static class AsyncAssert
         await Task.Run(() => cts.Cancel()).ConfigureAwait(false);
 #endif
     }
+
+#if !NET6_0_OR_GREATER
+    public static async Task WaitAsync(this Task task, CancellationToken ct)
+    {
+        var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using (ct.Register(() => cancelled.TrySetCanceled(ct)))
+        {
+            await (await Task.WhenAny(task, cancelled.Task).ConfigureAwait(false)).ConfigureAwait(false);
+        }
+    }
+
+    public static async Task<T> WaitAsync<T>(this Task<T> task, CancellationToken ct)
+    {
+        await WaitAsync((Task)task, ct).ConfigureAwait(false);
+        return await task.ConfigureAwait(false);
+    }
+#endif
 }
 
 /// <summary>

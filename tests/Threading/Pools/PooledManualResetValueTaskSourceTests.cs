@@ -16,7 +16,7 @@ using System.Threading.Tasks.Sources;
 [Parallelizable(ParallelScope.All)]
 public class PooledManualResetValueTaskSourceTests
 {
-    [Test, CancelAfter(1000)]
+    [Test]
     public async Task ValueTaskCompletesWhenSetResultCalledAsync()
     {
         var tpvts = new TestObjectPool<bool>();
@@ -56,7 +56,7 @@ public class PooledManualResetValueTaskSourceTests
         Assert.That(tpvts.ActiveCount, Is.Zero, "Instance count should be 0 after reuse.");
     }
 
-    [Test, CancelAfter(1000)]
+    [Test]
     public async Task ValueTaskAsTaskCompletesWhenSetResultCalledAsync()
     {
         var tpvts = new TestObjectPool<bool>();

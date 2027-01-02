@@ -80,7 +80,7 @@ public class SpinLockTests
     /// </summary>
     private readonly int _threadCount = Environment.ProcessorCount;
 
-    [Test, CancelAfter(5_000)]
+    [Test]
     public void TryEnterReturnsTrueWhenUncontended()
     {
         var spinLock = new SpinLock();
@@ -90,7 +90,7 @@ public class SpinLockTests
         spinLock.Exit();
     }
 
-    [Test, CancelAfter(5_000)]
+    [Test]
     public void TryEnterReturnsFalseWhenAlreadyHeld()
     {
         var spinLock = new SpinLock();
@@ -101,7 +101,7 @@ public class SpinLockTests
         spinLock.Exit();
     }
 
-    [Test, CancelAfter(5_000)]
+    [Test]
     public void EnterAndExitAreReusable()
     {
         var spinLock = new SpinLock();
@@ -123,12 +123,12 @@ public class SpinLockTests
     /// and the final count would be less than expected.
     /// </summary>
     [Test, CancelAfter(30_000)]
-    public void MutualExclusionUnderContention()
+    public void MutualExclusionUnderContention(CancellationToken ct)
     {
         var spinLock = new SpinLock();
         long sharedCounter = 0;
 
-        TimeSpan elapsed = RunContentionTest(_threadCount, IterationsPerThread, () => {
+        TimeSpan elapsed = RunContentionTest(_threadCount, IterationsPerThread, ct, () => {
             for (int i = 0; i < IterationsPerThread; i++)
             {
                 spinLock.Enter();
@@ -154,14 +154,14 @@ public class SpinLockTests
     /// (inconsistent) pair of values.
     /// </remarks>
     [Test, CancelAfter(30_000)]
-    public void StoreOrderingIsPreservedAcrossRelease()
+    public void StoreOrderingIsPreservedAcrossRelease(CancellationToken ct)
     {
         var spinLock = new SpinLock();
         long sharedA = 0;
         long sharedB = 0;
         int violations = 0;
 
-        TimeSpan elapsed = RunContentionTest(_threadCount, IterationsPerThread, () => {
+        TimeSpan elapsed = RunContentionTest(_threadCount, IterationsPerThread, ct, () => {
             for (int i = 0; i < IterationsPerThread; i++)
             {
                 spinLock.Enter();
@@ -199,7 +199,7 @@ public class SpinLockTests
     /// If the release store could be reordered, the next acquirer would read stale data.
     /// </summary>
     [Test, CancelAfter(30_000)]
-    public void AcquirerSeesAllStoresFromPreviousHolder()
+    public void AcquirerSeesAllStoresFromPreviousHolder(CancellationToken ct)
     {
         var spinLock = new SpinLock();
 
@@ -207,7 +207,7 @@ public class SpinLockTests
         long word0 = 0, word1 = 0, word2 = 0, word3 = 0;
         int violations = 0;
 
-        TimeSpan elapsed = RunContentionTest(_threadCount, IterationsPerThread, () => {
+        TimeSpan elapsed = RunContentionTest(_threadCount, IterationsPerThread, ct, () => {
             for (int i = 0; i < IterationsPerThread; i++)
             {
                 spinLock.Enter();
@@ -248,14 +248,14 @@ public class SpinLockTests
     /// are always observed consistently (flag is never seen set without the data).
     /// </summary>
     [Test, CancelAfter(30_000)]
-    public void ProducerConsumerHandoffIsOrdered()
+    public void ProducerConsumerHandoffIsOrdered(CancellationToken ct)
     {
         var spinLock = new SpinLock();
         long sequence = 0;
         long payload = 0;
         int violations = 0;
 
-        TimeSpan elapsed = RunContentionTest(_threadCount, IterationsPerThread, () => {
+        TimeSpan elapsed = RunContentionTest(_threadCount, IterationsPerThread, ct, () => {
             for (int i = 0; i < IterationsPerThread; i++)
             {
                 spinLock.Enter();
@@ -293,14 +293,14 @@ public class SpinLockTests
     /// observes the guard already at 1 when entering, mutual exclusion was violated.
     /// </summary>
     [Test, CancelAfter(30_000)]
-    public void NoConcurrentCriticalSectionEntry()
+    public void NoConcurrentCriticalSectionEntry(CancellationToken ct)
     {
         var spinLock = new SpinLock();
         int guard = 0;
         int concurrencyViolations = 0;
         long totalIterations = 0;
 
-        TimeSpan elapsed = RunContentionTest(_threadCount, IterationsPerThread, () => {
+        TimeSpan elapsed = RunContentionTest(_threadCount, IterationsPerThread, ct, () => {
             for (int i = 0; i < IterationsPerThread; i++)
             {
                 spinLock.Enter();
@@ -336,7 +336,7 @@ public class SpinLockTests
     /// reordering issues when the lock holder changes rapidly.
     /// </summary>
     [Test, CancelAfter(30_000)]
-    public void AsymmetricWorkloadMaintainsConsistency()
+    public void AsymmetricWorkloadMaintainsConsistency(CancellationToken ct)
     {
         var spinLock = new SpinLock();
         long sharedCounter = 0;
@@ -378,10 +378,7 @@ public class SpinLockTests
         long start = Stopwatch.GetTimestamp();
         barrier.Set();
 
-        for (int t = 0; t < _threadCount; t++)
-        {
-            threads[t].Join();
-        }
+        JoinAll(threads, ct);
 
         TimeSpan elapsed = Elapsed(start);
 
@@ -399,7 +396,7 @@ public class SpinLockTests
     /// lose to spinning threads for as long as the contention lasts. The backoff step is driven directly,
     /// so the check does not depend on scheduling.
     /// </remarks>
-    [Test, CancelAfter(30_000)]
+    [Test]
     public void BackoffRestartsAfterPark()
     {
         const int Parks = 3;
@@ -438,7 +435,7 @@ public class SpinLockTests
     /// thread-creation cost is not charged to the lock.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static TimeSpan RunContentionTest(int threadCount, int iterationsPerThread, Action body)
+    private static TimeSpan RunContentionTest(int threadCount, int iterationsPerThread, CancellationToken ct, Action body)
     {
         var threads = new Thread[threadCount];
         using var barrier = new ManualResetEventSlim(false);
@@ -458,12 +455,20 @@ public class SpinLockTests
         long start = Stopwatch.GetTimestamp();
         barrier.Set();
 
-        for (int t = 0; t < threadCount; t++)
-        {
-            threads[t].Join();
-        }
+        JoinAll(threads, ct);
 
         return Elapsed(start);
+    }
+
+    private static void JoinAll(Thread[] threads, CancellationToken ct)
+    {
+        foreach (Thread thread in threads)
+        {
+            while (!thread.Join(100))
+            {
+                ct.ThrowIfCancellationRequested();
+            }
+        }
     }
 
     /// <summary>High performance counter ticks since <paramref name="start"/>, as a <see cref="TimeSpan"/>.</summary>
