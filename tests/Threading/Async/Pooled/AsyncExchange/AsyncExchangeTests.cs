@@ -56,7 +56,7 @@ public class AsyncExchangeTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task TryReset_FailsWhileWaiterIsPending()
+    public async Task TryReset_FailsWhileWaiterIsPending(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
@@ -68,13 +68,13 @@ public class AsyncExchangeTests
             await ex.ExchangeAsync(1).ConfigureAwait(false);
         });
 
-        await ready.Task.ConfigureAwait(false);
-        while (!ex.HasWaiter) { await Task.Delay(5).ConfigureAwait(false); }
+        await ready.Task.WaitAsync(ct).ConfigureAwait(false);
+        while (!ex.HasWaiter) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         Assert.That(ex.TryReset(), Is.False);
 
         await ex.ExchangeAsync(2).ConfigureAwait(false);   // pair with the waiter to unblock it
-        await waiter.ConfigureAwait(false);
+        await waiter.WaitAsync(ct).ConfigureAwait(false);
     }
 
     // -------------------------------------------------------------------------
@@ -82,7 +82,7 @@ public class AsyncExchangeTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(3000)]
-    public async Task TwoPartiesExchangeValues()
+    public async Task TwoPartiesExchangeValues(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
@@ -90,7 +90,7 @@ public class AsyncExchangeTests
         var partyA = Task.Run(async () => await ex.ExchangeAsync(42).ConfigureAwait(false));
         var partyB = Task.Run(async () => await ex.ExchangeAsync(99).ConfigureAwait(false));
 
-        int[] results = await Task.WhenAll(partyA, partyB).ConfigureAwait(false);
+        int[] results = await Task.WhenAll(partyA, partyB).WaitAsync(ct).ConfigureAwait(false);
 
         // Each party gets the other's value
         Assert.That(results, Contains.Item(42));
@@ -101,7 +101,7 @@ public class AsyncExchangeTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task FirstPartyBlocksUntilSecondArrives()
+    public async Task FirstPartyBlocksUntilSecondArrives(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
@@ -113,13 +113,13 @@ public class AsyncExchangeTests
             return await ex.ExchangeAsync(1).ConfigureAwait(false);
         });
 
-        await ready.Task.ConfigureAwait(false);
+        await ready.Task.WaitAsync(ct).ConfigureAwait(false);
         await AsyncAssert.NeverCompletesAsync(partyA, 50).ConfigureAwait(false);
 
         Assert.That(ex.HasWaiter, Is.True);
 
         int fromA = await ex.ExchangeAsync(2).ConfigureAwait(false);
-        int fromB = await partyA.ConfigureAwait(false);
+        int fromB = await partyA.WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -132,7 +132,7 @@ public class AsyncExchangeTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task SecondPartyCompletesImmediatelySynchronously()
+    public async Task SecondPartyCompletesImmediatelySynchronously(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
@@ -144,15 +144,15 @@ public class AsyncExchangeTests
             return await ex.ExchangeAsync(10).ConfigureAwait(false);
         });
 
-        await ready.Task.ConfigureAwait(false);
-        while (!ex.HasWaiter) { await Task.Delay(5).ConfigureAwait(false); }
+        await ready.Task.WaitAsync(ct).ConfigureAwait(false);
+        while (!ex.HasWaiter) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         // Second caller returns synchronously — ValueTask is already completed
         ValueTask<int> vt = ex.ExchangeAsync(20);
         Assert.That(vt.IsCompleted, Is.True);
         Assert.That(await vt.ConfigureAwait(false), Is.EqualTo(10));
 
-        Assert.That(await partyA.ConfigureAwait(false), Is.EqualTo(20));
+        Assert.That(await partyA.WaitAsync(ct).ConfigureAwait(false), Is.EqualTo(20));
         Assert.That(pool.ActiveCount, Is.Zero);
     }
 
@@ -161,28 +161,28 @@ public class AsyncExchangeTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(3000)]
-    public async Task WorksWithReferenceTypes()
+    public async Task WorksWithReferenceTypes(CancellationToken ct)
     {
         var ex = new AsyncExchange<string?>();
 
         var partyA = Task.Run(async () => await ex.ExchangeAsync("hello").ConfigureAwait(false));
         var partyB = Task.Run(async () => await ex.ExchangeAsync("world").ConfigureAwait(false));
 
-        string?[] results = await Task.WhenAll(partyA, partyB).ConfigureAwait(false);
+        string?[] results = await Task.WhenAll(partyA, partyB).WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(results, Contains.Item("hello"));
         Assert.That(results, Contains.Item("world"));
     }
 
     [Test, CancelAfter(3000)]
-    public async Task WorksWithNullValues()
+    public async Task WorksWithNullValues(CancellationToken ct)
     {
         var ex = new AsyncExchange<string?>();
 
         var partyA = Task.Run(async () => await ex.ExchangeAsync(null).ConfigureAwait(false));
         var partyB = Task.Run(async () => await ex.ExchangeAsync("value").ConfigureAwait(false));
 
-        string?[] results = await Task.WhenAll(partyA, partyB).ConfigureAwait(false);
+        string?[] results = await Task.WhenAll(partyA, partyB).WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(results, Contains.Item((string?)null));
         Assert.That(results, Contains.Item("value"));
@@ -212,7 +212,7 @@ public class AsyncExchangeTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task CancellationWhileWaitingThrowsAndClearsSlot()
+    public async Task CancellationWhileWaitingThrowsAndClearsSlot(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
@@ -226,14 +226,14 @@ public class AsyncExchangeTests
             return await ex.ExchangeAsync(1, cts.Token).ConfigureAwait(false);
         });
 
-        await ready.Task.ConfigureAwait(false);
-        while (!ex.HasWaiter) { await Task.Delay(5).ConfigureAwait(false); }
+        await ready.Task.WaitAsync(ct).ConfigureAwait(false);
+        while (!ex.HasWaiter) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         Assert.That(ex.HasWaiter, Is.True);
 
         await AsyncAssert.CancelAsync(cts).ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<OperationCanceledException>(async () => await waiter.ConfigureAwait(false)).ConfigureAwait(false);
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await waiter.ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -245,7 +245,7 @@ public class AsyncExchangeTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task CancellationAndExchangeRaceLeaveExchangeConsistent()
+    public async Task CancellationAndExchangeRaceLeaveExchangeConsistent(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
@@ -262,7 +262,7 @@ public class AsyncExchangeTests
                 catch (OperationCanceledException) { return -1; }
             });
 
-            await ready.Task.ConfigureAwait(false);
+            await ready.Task.WaitAsync(ct).ConfigureAwait(false);
 
             // Race: cancel and arrive simultaneously
             await AsyncAssert.CancelAsync(cts).ConfigureAwait(false);
@@ -276,7 +276,7 @@ public class AsyncExchangeTests
                 arriving = new ValueTask<int>(-1);
             }
 
-            int waiterResult = await waiter.ConfigureAwait(false);
+            int waiterResult = await waiter.WaitAsync(ct).ConfigureAwait(false);
 
             // IsCompleted must be read once and only before the ValueTask is consumed;
             // reading it again after the await throws (CHT001).
@@ -300,7 +300,7 @@ public class AsyncExchangeTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(3000)]
-    public async Task HasWaiterReflectsSlotOccupancy()
+    public async Task HasWaiterReflectsSlotOccupancy(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
@@ -314,13 +314,13 @@ public class AsyncExchangeTests
             return await ex.ExchangeAsync(1).ConfigureAwait(false);
         });
 
-        await ready.Task.ConfigureAwait(false);
-        while (!ex.HasWaiter) { await Task.Delay(5).ConfigureAwait(false); }
+        await ready.Task.WaitAsync(ct).ConfigureAwait(false);
+        while (!ex.HasWaiter) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         Assert.That(ex.HasWaiter, Is.True);
 
         await ex.ExchangeAsync(2).ConfigureAwait(false);
-        await waiter.ConfigureAwait(false);
+        await waiter.WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(ex.HasWaiter, Is.False);
         Assert.That(pool.ActiveCount, Is.Zero);
@@ -333,7 +333,7 @@ public class AsyncExchangeTests
     [Test, CancelAfter(3000)]
     [TestCase(true)]
     [TestCase(false)]
-    public async Task RunContinuationAsynchronouslyExecutesCorrectly(bool runAsync)
+    public async Task RunContinuationAsynchronouslyExecutesCorrectly(bool runAsync, CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(runContinuationAsynchronously: runAsync, pool: pool);
@@ -345,13 +345,13 @@ public class AsyncExchangeTests
             return await ex.ExchangeAsync(1).ConfigureAwait(false);
         });
 
-        await ready.Task.ConfigureAwait(false);
-        while (!ex.HasWaiter) { await Task.Delay(5).ConfigureAwait(false); }
+        await ready.Task.WaitAsync(ct).ConfigureAwait(false);
+        while (!ex.HasWaiter) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         int result = await ex.ExchangeAsync(2).ConfigureAwait(false);
 
         Assert.That(result, Is.EqualTo(1));
-        Assert.That(await partyA.ConfigureAwait(false), Is.EqualTo(2));
+        Assert.That(await partyA.WaitAsync(ct).ConfigureAwait(false), Is.EqualTo(2));
         Assert.That(pool.ActiveCount, Is.Zero);
     }
 
@@ -360,7 +360,7 @@ public class AsyncExchangeTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(10000)]
-    public async Task SequentialRoundsExchangeCorrectly()
+    public async Task SequentialRoundsExchangeCorrectly(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
@@ -374,7 +374,7 @@ public class AsyncExchangeTests
             var taskA = Task.Run(async () => await ex.ExchangeAsync(a).ConfigureAwait(false));
             var taskB = Task.Run(async () => await ex.ExchangeAsync(b).ConfigureAwait(false));
 
-            int[] results = await Task.WhenAll(taskA, taskB).ConfigureAwait(false);
+            int[] results = await Task.WhenAll(taskA, taskB).WaitAsync(ct).ConfigureAwait(false);
 
             using (Assert.EnterMultipleScope())
             {
@@ -391,7 +391,7 @@ public class AsyncExchangeTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(10000)]
-    public async Task ConcurrentPairsExchangeCorrectly()
+    public async Task ConcurrentPairsExchangeCorrectly(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
@@ -402,7 +402,7 @@ public class AsyncExchangeTests
             .Select(i => Task.Run(async () => await ex.ExchangeAsync(i).ConfigureAwait(false)))
             .ToArray();
 
-        int[] results = await Task.WhenAll(tasks).ConfigureAwait(false);
+        int[] results = await Task.WhenAll(tasks).WaitAsync(ct).ConfigureAwait(false);
 
         // Every value must appear exactly once as either input or output
         int[] allInputs = Enumerable.Range(0, pairs * 2).ToArray();
@@ -420,7 +420,7 @@ public class AsyncExchangeTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(10000)]
-    public async Task ManyPartiesArrivingAtOnceAllComplete()
+    public async Task ManyPartiesArrivingAtOnceAllComplete(CancellationToken ct)
     {
         // Three or more parties arriving together are the case where a party can observe a
         // pending waiter that another party takes first. Every call must still complete.
@@ -442,7 +442,7 @@ public class AsyncExchangeTests
 
             gate.SetResult(true);
 
-            int[] results = await Task.WhenAll(tasks).ConfigureAwait(false);
+            int[] results = await Task.WhenAll(tasks).WaitAsync(ct).ConfigureAwait(false);
             Assert.That(results.Sum(), Is.EqualTo(Enumerable.Range(0, parties).Sum()));
             Assert.That(ex.HasWaiter, Is.False, $"Round {round}: slot should be empty");
         }
@@ -464,7 +464,7 @@ public class AsyncExchangeTests
 #pragma warning restore VSTHRD110, CHT008
     }
 
-    [Test, CancelAfter(3000)]
+    [Test]
     public async Task ZeroTimeoutThrowsWhenNoCounterpartIsWaiting()
     {
         using var pool = new TestObjectPool<int>();
@@ -483,7 +483,7 @@ public class AsyncExchangeTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task ZeroTimeoutPairsWithAWaitingCounterpart()
+    public async Task ZeroTimeoutPairsWithAWaitingCounterpart(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
@@ -494,22 +494,22 @@ public class AsyncExchangeTests
             return await ex.ExchangeAsync(1).ConfigureAwait(false);
         });
 
-        await ready.Task.ConfigureAwait(false);
-        while (!ex.HasWaiter) { await Task.Delay(5).ConfigureAwait(false); }
+        await ready.Task.WaitAsync(ct).ConfigureAwait(false);
+        while (!ex.HasWaiter) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         Assert.That(await ex.ExchangeAsync(2, TimeSpan.Zero).ConfigureAwait(false), Is.EqualTo(1));
-        Assert.That(await waiter.ConfigureAwait(false), Is.EqualTo(2));
+        Assert.That(await waiter.WaitAsync(ct).ConfigureAwait(false), Is.EqualTo(2));
         Assert.That(pool.ActiveCount, Is.Zero);
     }
 
     [Test, CancelAfter(10000)]
-    public async Task TimeoutThrowsAndClearsTheSlot()
+    public async Task TimeoutThrowsAndClearsTheSlot(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
 
         await Assert.ThrowsAsync<TimeoutException>(
-            async () => await ex.ExchangeAsync(1, TimeSpan.FromMilliseconds(50)).ConfigureAwait(false)).ConfigureAwait(false);
+            async () => await ex.ExchangeAsync(1, TimeSpan.FromMilliseconds(50)).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -521,7 +521,7 @@ public class AsyncExchangeTests
     }
 
     [Test, CancelAfter(10000)]
-    public async Task TimeoutDoesNotFireWhenTheCounterpartArrivesInTime()
+    public async Task TimeoutDoesNotFireWhenTheCounterpartArrivesInTime(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
@@ -532,14 +532,14 @@ public class AsyncExchangeTests
             return await ex.ExchangeAsync(1, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         });
 
-        await ready.Task.ConfigureAwait(false);
-        while (!ex.HasWaiter) { await Task.Delay(5).ConfigureAwait(false); }
+        await ready.Task.WaitAsync(ct).ConfigureAwait(false);
+        while (!ex.HasWaiter) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         Assert.That(await ex.ExchangeAsync(2).ConfigureAwait(false), Is.EqualTo(1));
-        Assert.That(await waiter.ConfigureAwait(false), Is.EqualTo(2));
+        Assert.That(await waiter.WaitAsync(ct).ConfigureAwait(false), Is.EqualTo(2));
 
         // The timer must have been disposed with the waiter; nothing fires afterwards.
-        await Task.Delay(100).ConfigureAwait(false);
+        await Task.Delay(100, ct).ConfigureAwait(false);
         Assert.That(ex.HasWaiter, Is.False);
         Assert.That(pool.ActiveCount, Is.Zero);
     }
@@ -566,7 +566,7 @@ public class AsyncExchangeTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task TryExchangeSucceedsWhenACounterpartIsWaiting()
+    public async Task TryExchangeSucceedsWhenACounterpartIsWaiting(CancellationToken ct)
     {
         using var pool = new TestObjectPool<int>();
         var ex = new AsyncExchange<int>(pool: pool);
@@ -577,13 +577,13 @@ public class AsyncExchangeTests
             return await ex.ExchangeAsync(1).ConfigureAwait(false);
         });
 
-        await ready.Task.ConfigureAwait(false);
-        while (!ex.HasWaiter) { await Task.Delay(5).ConfigureAwait(false); }
+        await ready.Task.WaitAsync(ct).ConfigureAwait(false);
+        while (!ex.HasWaiter) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         Assert.That(ex.TryExchange(2, out int fromWaiter), Is.True);
         Assert.That(fromWaiter, Is.EqualTo(1));
 
-        Assert.That(await waiter.ConfigureAwait(false), Is.EqualTo(2));
+        Assert.That(await waiter.WaitAsync(ct).ConfigureAwait(false), Is.EqualTo(2));
         Assert.That(ex.HasWaiter, Is.False);
         Assert.That(pool.ActiveCount, Is.Zero);
     }
@@ -603,7 +603,7 @@ public class AsyncExchangeTests
     }
 
     [Test, CancelAfter(10000)]
-    public async Task TryExchangeRepeatedlyPairsWithASequentialWaiter()
+    public async Task TryExchangeRepeatedlyPairsWithASequentialWaiter(CancellationToken ct)
     {
         // One ExchangeAsync waiter alive at a time, so it is the only possible counterpart for
         // the polling TryExchange loop below - unlike a free-for-all with many concurrent
@@ -623,11 +623,11 @@ public class AsyncExchangeTests
             int fromWaiter;
             while (!ex.TryExchange(b, out fromWaiter))
             {
-                await Task.Delay(1).ConfigureAwait(false);
+                await Task.Delay(1, ct).ConfigureAwait(false);
             }
 
             Assert.That(fromWaiter, Is.EqualTo(a));
-            Assert.That(await waiter.ConfigureAwait(false), Is.EqualTo(b));
+            Assert.That(await waiter.WaitAsync(ct).ConfigureAwait(false), Is.EqualTo(b));
         }
 
         Assert.That(ex.HasWaiter, Is.False);
@@ -638,7 +638,7 @@ public class AsyncExchangeTests
     // IResettable
     // -------------------------------------------------------------------------
 
-    [Test, CancelAfter(3000)]
+    [Test]
     public async Task TryResetDeclinesWhileAResultIsUnobserved()
     {
         var ex = new AsyncExchange<int>();
@@ -663,7 +663,7 @@ public class AsyncExchangeTests
         Assert.That(ex.TryReset(), Is.True);
     }
 
-    [Test, CancelAfter(3000)]
+    [Test]
     public async Task PreCancelledTokenExchangesWithWaitingPartner()
     {
         var ex = new AsyncExchange<int>();

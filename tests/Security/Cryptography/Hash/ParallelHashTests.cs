@@ -16,7 +16,7 @@ using System.Text;
 /// Sample values from the NIST SP 800-185 companion document:
 /// https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/ParallelHash_samples.pdf
 /// </remarks>
-[TestFixture, Parallelizable(ParallelScope.All), CancelAfter(30000)]
+[TestFixture, Parallelizable(ParallelScope.All)]
 public class ParallelHashTests
 {
     // NIST SP 800-185 sample input data used across multiple test cases.

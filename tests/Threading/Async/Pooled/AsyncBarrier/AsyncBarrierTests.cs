@@ -631,7 +631,7 @@ public class AsyncBarrierTests
     /// </para>
     /// </remarks>
     [Test, CancelAfter(30_000)]
-    public async Task PostPhaseActionCanCancelAWaiterWithoutDeadlocking()
+    public async Task PostPhaseActionCanCancelAWaiterWithoutDeadlocking(CancellationToken ct)
     {
         using var cts = new CancellationTokenSource();
         bool actionRan = false;
@@ -644,11 +644,11 @@ public class AsyncBarrierTests
         Task waiting = barrier.SignalAndWaitAsync(cts.Token).AsTask();
         Task completing = Task.Run(() => barrier.SignalAndWaitAsync().AsTask());
 
-        await completing.ConfigureAwait(false);
+        await completing.WaitAsync(ct).ConfigureAwait(false);
 
         try
         {
-            await waiting.ConfigureAwait(false);
+            await waiting.WaitAsync(ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -666,7 +666,7 @@ public class AsyncBarrierTests
     /// Changing the participant count from inside the post-phase action used to deadlock outright: the
     /// action ran while holding a non-reentrant spin lock that the change needed. It now throws.
     /// </summary>
-    [Test, CancelAfter(30_000)]
+    [Test]
     public async Task PostPhaseActionCannotChangeParticipantCount()
     {
         Exception? fromAdd = null;
@@ -693,7 +693,7 @@ public class AsyncBarrierTests
     /// <summary>
     /// Signalling the barrier from inside its own post-phase action is rejected rather than deadlocking.
     /// </summary>
-    [Test, CancelAfter(30_000)]
+    [Test]
     public async Task PostPhaseActionCannotSignalTheBarrier()
     {
         Task? signalFromAction = null;
@@ -714,7 +714,7 @@ public class AsyncBarrierTests
     /// observing the barrier mid-transition.
     /// </summary>
     [Test, CancelAfter(30_000)]
-    public async Task ParticipantCountChangeWaitsForPostPhaseAction()
+    public async Task ParticipantCountChangeWaitsForPostPhaseAction(CancellationToken ct)
     {
         using var actionStarted = new ManualResetEventSlim(false);
         using var releaseAction = new ManualResetEventSlim(false);
@@ -735,8 +735,8 @@ public class AsyncBarrierTests
         await AsyncAssert.NeverCompletesAsync(adding, 500).ConfigureAwait(false);
 
         releaseAction.Set();
-        await completing.ConfigureAwait(false);
-        await adding.ConfigureAwait(false);
+        await completing.WaitAsync(ct).ConfigureAwait(false);
+        await adding.WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -782,14 +782,14 @@ public class AsyncBarrierTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task SignalAndWaitAsyncWithTimeoutThrowsWhenTimeoutElapses()
+    public async Task SignalAndWaitAsyncWithTimeoutThrowsWhenTimeoutElapses(CancellationToken ct)
     {
         var barrier = new AsyncBarrier(2);
 
         await Assert.ThrowsAsync<TimeoutException>(async () =>
-            await barrier.SignalAndWaitAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).ConfigureAwait(false);
+            await barrier.SignalAndWaitAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 
-        await Task.Delay(50).ConfigureAwait(false);
+        await Task.Delay(50, ct).ConfigureAwait(false);
     }
 
     [Test]

@@ -1743,7 +1743,7 @@ public class AsyncReaderWriterLockTests
     }
 
     [Test, CancelAfter(CancelAfterMS)]
-    public async Task ReaderLockAsyncWithTimeoutThrowsWhenTimeoutElapses()
+    public async Task ReaderLockAsyncWithTimeoutThrowsWhenTimeoutElapses(CancellationToken ct)
     {
         using var pool = new TestObjectPool<AsyncReaderWriterLock.Releaser>();
         var rwLock = new AsyncReaderWriterLock(
@@ -1753,9 +1753,9 @@ public class AsyncReaderWriterLockTests
         using var outerWriter = await rwLock.WriterLockAsync().ConfigureAwait(false);
 
         await Assert.ThrowsAsync<TimeoutException>(async () =>
-            await rwLock.ReaderLockAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).ConfigureAwait(false);
+            await rwLock.ReaderLockAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 
-        await Task.Delay(50).ConfigureAwait(false);
+        await Task.Delay(50, ct).ConfigureAwait(false);
 
         Assert.That(pool.ActiveCount, Is.Zero);
     }
@@ -1775,7 +1775,7 @@ public class AsyncReaderWriterLockTests
     }
 
     [Test, CancelAfter(CancelAfterMS)]
-    public async Task WriterLockAsyncWithTimeoutThrowsWhenTimeoutElapses()
+    public async Task WriterLockAsyncWithTimeoutThrowsWhenTimeoutElapses(CancellationToken ct)
     {
         using var pool = new TestObjectPool<AsyncReaderWriterLock.Releaser>();
         var rwLock = new AsyncReaderWriterLock(
@@ -1785,9 +1785,9 @@ public class AsyncReaderWriterLockTests
         using var outerReader = await rwLock.ReaderLockAsync().ConfigureAwait(false);
 
         await Assert.ThrowsAsync<TimeoutException>(async () =>
-            await rwLock.WriterLockAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).ConfigureAwait(false);
+            await rwLock.WriterLockAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 
-        await Task.Delay(50).ConfigureAwait(false);
+        await Task.Delay(50, ct).ConfigureAwait(false);
     }
 
     [Test, CancelAfter(CancelAfterMS)]

@@ -452,15 +452,15 @@ public class AsyncManualResetEventTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task WaitAsyncWithTimeoutThrowsWhenTimeoutElapses()
+    public async Task WaitAsyncWithTimeoutThrowsWhenTimeoutElapses(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var ev = new AsyncManualResetEvent(pool: pool);
 
         await Assert.ThrowsAsync<TimeoutException>(async () =>
-            await ev.WaitAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).ConfigureAwait(false);
+            await ev.WaitAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 
-        await Task.Delay(50).ConfigureAwait(false);
+        await Task.Delay(50, ct).ConfigureAwait(false);
 
         Assert.That(ev.InternalWaiterInUse, Is.False);
     }

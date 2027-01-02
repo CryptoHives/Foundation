@@ -101,7 +101,7 @@ public class AsyncConditionVariableTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(3000)]
-    public async Task WaiterBlocksUntilSignaled()
+    public async Task WaiterBlocksUntilSignaled(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -120,7 +120,7 @@ public class AsyncConditionVariableTests
             }
         });
 
-        while (cv.WaiterCount < 1) { await Task.Delay(5).ConfigureAwait(false); }
+        while (cv.WaiterCount < 1) { await Task.Delay(5, ct).ConfigureAwait(false); }
         Assert.That(waiter.IsCompleted, Is.False);
 
         using (await mutex.LockAsync().ConfigureAwait(false))
@@ -129,11 +129,11 @@ public class AsyncConditionVariableTests
             cv.Signal();
         }
 
-        await waiter.ConfigureAwait(false);
+        await waiter.WaitAsync(ct).ConfigureAwait(false);
     }
 
     [Test, CancelAfter(3000)]
-    public async Task LockIsHeldAfterWaitReturns()
+    public async Task LockIsHeldAfterWaitReturns(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -149,10 +149,10 @@ public class AsyncConditionVariableTests
             }
         });
 
-        while (cv.WaiterCount < 1) { await Task.Delay(5).ConfigureAwait(false); }
+        while (cv.WaiterCount < 1) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         cv.Signal();
-        await waiter.ConfigureAwait(false);
+        await waiter.WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(lockHeldAfterWait, Is.True);
     }
@@ -162,7 +162,7 @@ public class AsyncConditionVariableTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(3000)]
-    public async Task SignalWakesExactlyOneWaiter()
+    public async Task SignalWakesExactlyOneWaiter(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -185,13 +185,13 @@ public class AsyncConditionVariableTests
         // Wait for all three to be blocked
         while (cv.WaiterCount < 3)
         {
-            await Task.Delay(10).ConfigureAwait(false);
+            await Task.Delay(10, ct).ConfigureAwait(false);
         }
 
         cv.Signal();
         while (Volatile.Read(ref wokenCount) < 1)
         {
-            await Task.Delay(5).ConfigureAwait(false);
+            await Task.Delay(5, ct).ConfigureAwait(false);
         }
 
         Assert.That(Volatile.Read(ref wokenCount), Is.EqualTo(1));
@@ -200,7 +200,7 @@ public class AsyncConditionVariableTests
         cv.Signal();
         cv.Signal();
 
-        await Task.WhenAll(w1, w2, w3).ConfigureAwait(false);
+        await Task.WhenAll(w1, w2, w3).WaitAsync(ct).ConfigureAwait(false);
         Assert.That(Volatile.Read(ref wokenCount), Is.EqualTo(3));
     }
 
@@ -209,7 +209,7 @@ public class AsyncConditionVariableTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(3000)]
-    public async Task SignalAllWakesAllWaiters()
+    public async Task SignalAllWakesAllWaiters(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -229,12 +229,12 @@ public class AsyncConditionVariableTests
 
         while (cv.WaiterCount < 5)
         {
-            await Task.Delay(5).ConfigureAwait(false);
+            await Task.Delay(5, ct).ConfigureAwait(false);
         }
 
         cv.SignalAll();
 
-        await Task.WhenAll(tasks).ConfigureAwait(false);
+        await Task.WhenAll(tasks).WaitAsync(ct).ConfigureAwait(false);
         Assert.That(Volatile.Read(ref wokenCount), Is.EqualTo(5));
     }
 
@@ -242,7 +242,7 @@ public class AsyncConditionVariableTests
     // Cancellation
     // -------------------------------------------------------------------------
 
-    [Test, CancelAfter(3000)]
+    [Test]
     public async Task PreCancelledTokenThrowsWithoutReleasingLock()
     {
         using var pool = new TestObjectPool<bool>();
@@ -268,7 +268,7 @@ public class AsyncConditionVariableTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task CancellationWhileWaitingReAcquiresLock()
+    public async Task CancellationWhileWaitingReAcquiresLock(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -292,11 +292,11 @@ public class AsyncConditionVariableTests
             }
         });
 
-        while (cv.WaiterCount < 1) { await Task.Delay(5).ConfigureAwait(false); }
+        while (cv.WaiterCount < 1) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         await AsyncAssert.CancelAsync(cts).ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<OperationCanceledException>(async () => await waiter.ConfigureAwait(false)).ConfigureAwait(false);
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await waiter.ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(lockHeldAfterCancel, Is.True);
@@ -305,7 +305,7 @@ public class AsyncConditionVariableTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task CancellationRemovesWaiterFromQueue()
+    public async Task CancellationRemovesWaiterFromQueue(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -320,11 +320,11 @@ public class AsyncConditionVariableTests
             }
         });
 
-        while (cv.WaiterCount < 1) { await Task.Delay(5).ConfigureAwait(false); }
+        while (cv.WaiterCount < 1) { await Task.Delay(5, ct).ConfigureAwait(false); }
         Assert.That(cv.WaiterCount, Is.EqualTo(1));
 
         await AsyncAssert.CancelAsync(cts).ConfigureAwait(false);
-        await Assert.ThrowsAsync<OperationCanceledException>(async () => await waiter.ConfigureAwait(false)).ConfigureAwait(false);
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await waiter.ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -334,7 +334,7 @@ public class AsyncConditionVariableTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task SignalAndCancellationRaceLeavesMutexConsistent()
+    public async Task SignalAndCancellationRaceLeavesMutexConsistent(CancellationToken ct)
     {
         // If Signal() and cancellation race, the lock must still be in a consistent state.
         using var pool = new TestObjectPool<bool>();
@@ -356,13 +356,13 @@ public class AsyncConditionVariableTests
                 }
             });
 
-            while (cv.WaiterCount < 1) { await Task.Delay(5).ConfigureAwait(false); }
+            while (cv.WaiterCount < 1) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
             // Race: cancel and signal simultaneously
             await AsyncAssert.CancelAsync(cts).ConfigureAwait(false);
             cv.Signal();
 
-            await waiter.ConfigureAwait(false);
+            await waiter.WaitAsync(ct).ConfigureAwait(false);
 
             // Lock must be free after each iteration
             Assert.That(mutex.IsTaken, Is.False, $"Iteration {i}: lock should be free");
@@ -376,7 +376,7 @@ public class AsyncConditionVariableTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(5000)]
-    public async Task ClassicProducerConsumerPattern()
+    public async Task ClassicProducerConsumerPattern(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -396,7 +396,7 @@ public class AsyncConditionVariableTests
                     produced.Add(i);
                     cv.Signal();
                 }
-                await Task.Delay(1).ConfigureAwait(false);
+                await Task.Delay(1, ct).ConfigureAwait(false);
             }
         });
 
@@ -413,7 +413,7 @@ public class AsyncConditionVariableTests
             }
         });
 
-        await Task.WhenAll(producer, consumer).ConfigureAwait(false);
+        await Task.WhenAll(producer, consumer).WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -427,7 +427,7 @@ public class AsyncConditionVariableTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(3000)]
-    public async Task WaiterCountTracksActiveWaiters()
+    public async Task WaiterCountTracksActiveWaiters(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -452,13 +452,13 @@ public class AsyncConditionVariableTests
 
         while (cv.WaiterCount < 3)
         {
-            await Task.Delay(10).ConfigureAwait(false);
+            await Task.Delay(10, ct).ConfigureAwait(false);
         }
 
         Assert.That(cv.WaiterCount, Is.EqualTo(3));
 
         cv.SignalAll();
-        await Task.WhenAll(tasks).ConfigureAwait(false);
+        await Task.WhenAll(tasks).WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -472,7 +472,7 @@ public class AsyncConditionVariableTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(10000)]
-    public async Task StressMultipleProducersAndConsumers()
+    public async Task StressMultipleProducersAndConsumers(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -528,12 +528,12 @@ public class AsyncConditionVariableTests
         var producers = Enumerable.Range(0, 4).Select(_ => Task.Run(Producer)).ToArray();
         var consumers = Enumerable.Range(0, 4).Select(_ => Task.Run(Consumer)).ToArray();
 
-        await Task.WhenAll(producers).ConfigureAwait(false);
+        await Task.WhenAll(producers).WaitAsync(ct).ConfigureAwait(false);
 
         // Once all items are produced, wake any consumers stuck in WaitAsync
         cv.SignalAll();
 
-        await Task.WhenAll(consumers).ConfigureAwait(false);
+        await Task.WhenAll(consumers).WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -550,7 +550,7 @@ public class AsyncConditionVariableTests
     [Test, CancelAfter(3000)]
     [TestCase(true)]
     [TestCase(false)]
-    public async Task RunContinuationAsynchronouslyExecutesCorrectly(bool runAsync)
+    public async Task RunContinuationAsynchronouslyExecutesCorrectly(bool runAsync, CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -563,10 +563,10 @@ public class AsyncConditionVariableTests
             }
         });
 
-        while (cv.WaiterCount < 1) { await Task.Delay(5).ConfigureAwait(false); }
+        while (cv.WaiterCount < 1) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         cv.Signal();
-        await waiter.ConfigureAwait(false);
+        await waiter.WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(pool.ActiveCount, Is.Zero);
     }
@@ -576,7 +576,7 @@ public class AsyncConditionVariableTests
     // -------------------------------------------------------------------------
 
     [Test, CancelAfter(10000)]
-    public async Task SignalIsNotSwallowedWhenCancellationFiresAfterTheSignal()
+    public async Task SignalIsNotSwallowedWhenCancellationFiresAfterTheSignal(CancellationToken ct)
     {
         // Consumer 1 takes the signal and is then cancelled while it is queued behind the
         // lock. If that cancellation were reported, the signal it consumed would be lost
@@ -606,8 +606,8 @@ public class AsyncConditionVariableTests
             }
         });
 
-        await c1Ready.Task.ConfigureAwait(false);
-        while (cv.WaiterCount < 1) { await Task.Delay(5).ConfigureAwait(false); }
+        await c1Ready.Task.WaitAsync(ct).ConfigureAwait(false);
+        while (cv.WaiterCount < 1) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         var consumer2 = Task.Run(async () => {
             using (await mutex.LockAsync().ConfigureAwait(false))
@@ -617,27 +617,27 @@ public class AsyncConditionVariableTests
             }
         });
 
-        await c2Ready.Task.ConfigureAwait(false);
-        while (cv.WaiterCount < 2) { await Task.Delay(5).ConfigureAwait(false); }
+        await c2Ready.Task.WaitAsync(ct).ConfigureAwait(false);
+        while (cv.WaiterCount < 2) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         // Hold the lock so the signalled waiter cannot finish re-acquiring it, then cancel it.
         using (await mutex.LockAsync().ConfigureAwait(false))
         {
             cv.Signal();
-            await Task.Delay(100).ConfigureAwait(false);
+            await Task.Delay(100, ct).ConfigureAwait(false);
             await AsyncAssert.CancelAsync(cts1).ConfigureAwait(false);
-            await Task.Delay(100).ConfigureAwait(false);
+            await Task.Delay(100, ct).ConfigureAwait(false);
         }
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(await consumer1.ConfigureAwait(false), Is.EqualTo("signaled"));
+            Assert.That(await consumer1.WaitAsync(ct).ConfigureAwait(false), Is.EqualTo("signaled"));
 
             // Consumer 2 is still waiting for its own signal, and gets it.
             Assert.That(consumer2.IsCompleted, Is.False);
         }
         cv.Signal();
-        await consumer2.ConfigureAwait(false);
+        await consumer2.WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(cv.WaiterCount, Is.Zero);
     }
@@ -653,7 +653,7 @@ public class AsyncConditionVariableTests
         await Assert.ThrowsAsync<ArgumentNullException>(async () => await cv.WaitAsync(null!).ConfigureAwait(false)).ConfigureAwait(false);
     }
 
-    [Test, CancelAfter(3000)]
+    [Test]
     public async Task WaitAsyncThrowsWhenTheLockIsNotHeld()
     {
         var mutex = new AsyncLock();
@@ -673,7 +673,7 @@ public class AsyncConditionVariableTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task WaitAsyncThrowsWhenUsedWithASecondLock()
+    public async Task WaitAsyncThrowsWhenUsedWithASecondLock(CancellationToken ct)
     {
         var mutex = new AsyncLock();
         var other = new AsyncLock();
@@ -686,18 +686,18 @@ public class AsyncConditionVariableTests
             }
         });
 
-        while (cv.WaiterCount < 1) { await Task.Delay(5).ConfigureAwait(false); }
+        while (cv.WaiterCount < 1) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         using (await other.LockAsync().ConfigureAwait(false))
         {
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await cv.WaitAsync(other).ConfigureAwait(false)).ConfigureAwait(false);
+                await cv.WaitAsync(other).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
             // The rejected wait left the second lock held by this caller.
             Assert.That(other.IsTaken, Is.True);
         }
 
         cv.Signal();
-        await waiter.ConfigureAwait(false);
+        await waiter.WaitAsync(ct).ConfigureAwait(false);
     }
 
     // -------------------------------------------------------------------------
@@ -713,7 +713,7 @@ public class AsyncConditionVariableTests
             async () => await cv.WaitAsync(mutex, TimeSpan.FromMilliseconds(-2)).ConfigureAwait(false)).ConfigureAwait(false);
     }
 
-    [Test, CancelAfter(3000)]
+    [Test]
     public async Task ZeroTimeoutTimesOutWithoutReleasingTheLock()
     {
         using var pool = new TestObjectPool<bool>();
@@ -740,7 +740,7 @@ public class AsyncConditionVariableTests
     }
 
     [Test, CancelAfter(10000)]
-    public async Task TimeoutThrowsAndReAcquiresTheLock()
+    public async Task TimeoutThrowsAndReAcquiresTheLock(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -764,7 +764,7 @@ public class AsyncConditionVariableTests
             }
         });
 
-        Assert.That(await waiter.ConfigureAwait(false), Is.True);
+        Assert.That(await waiter.WaitAsync(ct).ConfigureAwait(false), Is.True);
 
         using (Assert.EnterMultipleScope())
         {
@@ -777,7 +777,7 @@ public class AsyncConditionVariableTests
     }
 
     [Test, CancelAfter(10000)]
-    public async Task TimeoutDoesNotFireWhenSignalledInTime()
+    public async Task TimeoutDoesNotFireWhenSignalledInTime(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -791,14 +791,14 @@ public class AsyncConditionVariableTests
             }
         });
 
-        while (cv.WaiterCount < 1) { await Task.Delay(5).ConfigureAwait(false); }
+        while (cv.WaiterCount < 1) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         cv.Signal();
 
-        Assert.That(await waiter.ConfigureAwait(false), Is.True);
+        Assert.That(await waiter.WaitAsync(ct).ConfigureAwait(false), Is.True);
 
         // The timer must have been disposed with the waiter; nothing fires afterwards.
-        await Task.Delay(100).ConfigureAwait(false);
+        await Task.Delay(100, ct).ConfigureAwait(false);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(mutex.IsTaken, Is.False);
@@ -822,7 +822,7 @@ public class AsyncConditionVariableTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task TryResetDeclinesWhileAWaiterIsQueued()
+    public async Task TryResetDeclinesWhileAWaiterIsQueued(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var mutex = new AsyncLock();
@@ -835,12 +835,12 @@ public class AsyncConditionVariableTests
             }
         });
 
-        while (cv.WaiterCount < 1) { await Task.Delay(5).ConfigureAwait(false); }
+        while (cv.WaiterCount < 1) { await Task.Delay(5, ct).ConfigureAwait(false); }
 
         Assert.That(cv.TryReset(), Is.False);
 
         cv.Signal();
-        await waiter.ConfigureAwait(false);
+        await waiter.WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -850,7 +850,7 @@ public class AsyncConditionVariableTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task TryResetClearsTheLockBinding()
+    public async Task TryResetClearsTheLockBinding(CancellationToken ct)
     {
         var mutex = new AsyncLock();
         var other = new AsyncLock();
@@ -863,9 +863,9 @@ public class AsyncConditionVariableTests
             }
         });
 
-        while (cv.WaiterCount < 1) { await Task.Delay(5).ConfigureAwait(false); }
+        while (cv.WaiterCount < 1) { await Task.Delay(5, ct).ConfigureAwait(false); }
         cv.Signal();
-        await waiter.ConfigureAwait(false);
+        await waiter.WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(cv.TryReset(), Is.True);
 
@@ -877,8 +877,8 @@ public class AsyncConditionVariableTests
             }
         });
 
-        while (cv.WaiterCount < 1) { await Task.Delay(5).ConfigureAwait(false); }
+        while (cv.WaiterCount < 1) { await Task.Delay(5, ct).ConfigureAwait(false); }
         cv.Signal();
-        await second.ConfigureAwait(false);
+        await second.WaitAsync(ct).ConfigureAwait(false);
     }
 }

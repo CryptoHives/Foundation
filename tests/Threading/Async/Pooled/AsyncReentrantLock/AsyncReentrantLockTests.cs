@@ -18,14 +18,14 @@ using System.Threading.Tasks;
 public class AsyncReentrantLockTests
 {
     [Test, CancelAfter(5000)]
-    public async Task DepthBumpIsVisibleToCallerAfterUncontendedAcquisition()
+    public async Task DepthBumpIsVisibleToCallerAfterUncontendedAcquisition(CancellationToken ct)
     {
         // Fails if LockAsync becomes an async method: its slot write would no longer reach the caller.
         var mutex = new AsyncReentrantLock();
 
         Assert.That(mutex.CurrentDepth, Is.Zero);
 
-        AsyncReentrantLock.Releaser outer = await mutex.LockAsync().ConfigureAwait(false);
+        AsyncReentrantLock.Releaser outer = await mutex.LockAsync(ct).ConfigureAwait(false);
         Assert.That(mutex.CurrentDepth, Is.EqualTo(1));
 
         outer.Dispose();
@@ -43,15 +43,15 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task NestedReentrantAcquisitionSucceedsWithoutDeadlock()
+    public async Task NestedReentrantAcquisitionSucceedsWithoutDeadlock(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
 
-        using (await mutex.LockAsync().ConfigureAwait(false))
+        using (await mutex.LockAsync(ct).ConfigureAwait(false))
         {
-            using (await mutex.LockAsync().ConfigureAwait(false))
+            using (await mutex.LockAsync(ct).ConfigureAwait(false))
             {
-                using (await mutex.LockAsync().ConfigureAwait(false))
+                using (await mutex.LockAsync(ct).ConfigureAwait(false))
                 {
                     Assert.That(mutex.CurrentDepth, Is.EqualTo(3));
                 }
@@ -62,22 +62,22 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task DepthIsRestoredAfterOuterAcquisitionCompletes()
+    public async Task DepthIsRestoredAfterOuterAcquisitionCompletes(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
 
-        using (await mutex.LockAsync().ConfigureAwait(false))
+        using (await mutex.LockAsync(ct).ConfigureAwait(false))
         {
-            using (await mutex.LockAsync().ConfigureAwait(false)) { }
+            using (await mutex.LockAsync(ct).ConfigureAwait(false)) { }
         }
 
-        using (await mutex.LockAsync().ConfigureAwait(false)) { }
+        using (await mutex.LockAsync(ct).ConfigureAwait(false)) { }
 
         Assert.That(mutex.DepthsCreated, Is.EqualTo(2));
     }
 
     [Test, CancelAfter(5000)]
-    public async Task NestingBeyondInitialCapacityGrowsDepthTable()
+    public async Task NestingBeyondInitialCapacityGrowsDepthTable(CancellationToken ct)
     {
         const int Depth = 10;
         var mutex = new AsyncReentrantLock();
@@ -98,7 +98,7 @@ public class AsyncReentrantLockTests
             }
         }
 
-        await RecurseAsync(Depth).ConfigureAwait(false);
+        await RecurseAsync(Depth).WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -111,7 +111,7 @@ public class AsyncReentrantLockTests
     [TestCase(6)]
     [TestCase(AsyncReentrantLock.MaxDepthLocksCapacity)]
     [CancelAfter(5000)]
-    public async Task NestingBeyondMaxDepthThrowsAndLeavesDepthUnchanged(int maxDepth)
+    public async Task NestingBeyondMaxDepthThrowsAndLeavesDepthUnchanged(int maxDepth, CancellationToken ct)
     {
         var mutex = maxDepth == AsyncReentrantLock.MaxDepthLocksCapacity
             ? new AsyncReentrantLock()
@@ -120,7 +120,7 @@ public class AsyncReentrantLockTests
 
         for (int i = 0; i < maxDepth; i++)
         {
-            releasers.Add(await mutex.LockAsync().ConfigureAwait(false));
+            releasers.Add(await mutex.LockAsync(ct).ConfigureAwait(false));
         }
 
 #pragma warning disable VSTHRD110, CA2012, CHT008 // the call throws before returning a ValueTask
@@ -140,7 +140,7 @@ public class AsyncReentrantLockTests
 
         Assert.That(mutex.CurrentDepth, Is.Zero);
 
-        using (await mutex.LockAsync(TimeSpan.Zero).ConfigureAwait(false))
+        using (await mutex.LockAsync(TimeSpan.Zero, ct).ConfigureAwait(false))
         {
             Assert.That(mutex.CurrentDepth, Is.EqualTo(1));
         }
@@ -155,7 +155,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task UnrelatedConcurrentTopLevelCallersSerialize()
+    public async Task UnrelatedConcurrentTopLevelCallersSerialize(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         int insideCount = 0;
@@ -170,18 +170,18 @@ public class AsyncReentrantLockTests
                     Interlocked.Increment(ref violations);
                 }
 
-                await Task.Delay(20).ConfigureAwait(false);
+                await Task.Delay(20, ct).ConfigureAwait(false);
                 Interlocked.Decrement(ref insideCount);
             }
         }
 
-        await Task.WhenAll(WorkAsync(), WorkAsync(), WorkAsync(), WorkAsync()).ConfigureAwait(false);
+        await Task.WhenAll(WorkAsync(), WorkAsync(), WorkAsync(), WorkAsync()).WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(violations, Is.Zero);
     }
 
     [Test, CancelAfter(5000)]
-    public async Task ConcurrentSiblingsSpawnedUnderAHeldLockSerializeAgainstEachOther()
+    public async Task ConcurrentSiblingsSpawnedUnderAHeldLockSerializeAgainstEachOther(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         int insideDepth1 = 0;
@@ -196,14 +196,14 @@ public class AsyncReentrantLockTests
                     Interlocked.Increment(ref violations);
                 }
 
-                await Task.Delay(20).ConfigureAwait(false);
+                await Task.Delay(20, ct).ConfigureAwait(false);
                 Interlocked.Decrement(ref insideDepth1);
             }
         }
 
         using (await mutex.LockAsync().ConfigureAwait(false))
         {
-            await Task.WhenAll(NestedAsync(), NestedAsync(), NestedAsync()).ConfigureAwait(false);
+            await Task.WhenAll(NestedAsync(), NestedAsync(), NestedAsync()).WaitAsync(ct).ConfigureAwait(false);
         }
 
         using (Assert.EnterMultipleScope())
@@ -214,7 +214,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task NestedTaskRunSiblingsReenterWithMutualExclusion()
+    public async Task NestedTaskRunSiblingsReenterWithMutualExclusion(CancellationToken ct)
     {
         // Adapted from the README sample
         // of https://github.com/matthew-a-thomas/cs-reentrant-async-lock (MIT license, see THIRD-PARTY-NOTICES.txt)
@@ -235,14 +235,14 @@ public class AsyncReentrantLockTests
                     {
                         raceCondition++;
                     }
-                })).ConfigureAwait(false);
+                })).WaitAsync(ct).ConfigureAwait(false);
         }
 
         Assert.That(raceCondition, Is.EqualTo(2));
     }
 
     [Test, CancelAfter(5000)]
-    public async Task ParentCodeRunsAlongsideANestedChild()
+    public async Task ParentCodeRunsAlongsideANestedChild(CancellationToken ct)
     {
         // The scenario of https://itnext.io/reentrant-recursive-async-lock-is-impossible-in-c-e9593f4aa38a:
         // a nested child is reentrant, so it does not exclude the code of the parent that started it.
@@ -264,18 +264,18 @@ public class AsyncReentrantLockTests
                 }
             });
 
-            await childHolds.Task.ConfigureAwait(false);
+            await childHolds.Task.WaitAsync(ct).ConfigureAwait(false);
             overlap = Volatile.Read(ref childInside);
 
             childRelease.SetResult(true);
-            await child.ConfigureAwait(false);
+            await child.WaitAsync(ct).ConfigureAwait(false);
         }
 
         Assert.That(overlap, Is.EqualTo(1));
     }
 
     [Test, CancelAfter(5000)]
-    public async Task ParentThatReacquiresSerializesWithANestedChild()
+    public async Task ParentThatReacquiresSerializesWithANestedChild(CancellationToken ct)
     {
         // The resolution of https://blog.adamfurmanek.pl/2022/06/25/async-wandering-part-13/: the parent
         // re-acquires around its own code, which then serializes with the child as a sibling.
@@ -298,19 +298,19 @@ public class AsyncReentrantLockTests
                 }
             });
 
-            await childHolds.Task.ConfigureAwait(false);
+            await childHolds.Task.WaitAsync(ct).ConfigureAwait(false);
 
             Task<AsyncReentrantLock.Releaser> parentSection = mutex.LockAsync().AsTask();
             await AsyncAssert.NeverCompletesAsync(parentSection, 100).ConfigureAwait(false);
 
             childRelease.SetResult(true);
-            using (await parentSection.ConfigureAwait(false))
+            using (await parentSection.WaitAsync(ct).ConfigureAwait(false))
             {
                 overlap = Volatile.Read(ref childInside);
                 parentDepth = mutex.CurrentDepth;
             }
 
-            await child.ConfigureAwait(false);
+            await child.WaitAsync(ct).ConfigureAwait(false);
         }
 
         using (Assert.EnterMultipleScope())
@@ -321,7 +321,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task OperationAwaitingItsChildStaysAtomicWhileTheChildRunsConcurrently()
+    public async Task OperationAwaitingItsChildStaysAtomicWhileTheChildRunsConcurrently(CancellationToken ct)
     {
         // The challenge in the discussion of https://itnext.io/reentrant-recursive-async-lock-is-impossible-in-c-e9593f4aa38a:
         // keep the operation atomic and its child concurrent, by awaiting the child inside the hold and
@@ -367,18 +367,18 @@ public class AsyncReentrantLockTests
             }
         });
 
-        await operationStarted.Task.ConfigureAwait(false);
+        await operationStarted.Task.WaitAsync(ct).ConfigureAwait(false);
 
         Task<AsyncReentrantLock.Releaser> outsider = Task.Run(() => mutex.LockAsync().AsTask());
         await AsyncAssert.NeverCompletesAsync(outsider, 100).ConfigureAwait(false);
 
         childRelease.SetResult(true);
-        using (await outsider.ConfigureAwait(false))
+        using (await outsider.WaitAsync(ct).ConfigureAwait(false))
         {
             outsiderSawFinished = Volatile.Read(ref operationFinished);
         }
 
-        await operation.ConfigureAwait(false);
+        await operation.WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -388,7 +388,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task SiblingsReadModifyWriteAcrossAnAwaitLosesNoUpdate()
+    public async Task SiblingsReadModifyWriteAcrossAnAwaitLosesNoUpdate(CancellationToken ct)
     {
         // Exclusion must span the whole hold, not just the code between awaits.
         const int Siblings = 8;
@@ -413,14 +413,14 @@ public class AsyncReentrantLockTests
                 siblings[i] = Task.Run(IncrementAsync);
             }
 
-            await Task.WhenAll(siblings).ConfigureAwait(false);
+            await Task.WhenAll(siblings).WaitAsync(ct).ConfigureAwait(false);
         }
 
         Assert.That(counter, Is.EqualTo(Siblings));
     }
 
     [Test, CancelAfter(5000)]
-    public async Task SiblingWaitingOnAnotherSiblingInsideTheLockDeadlocks()
+    public async Task SiblingWaitingOnAnotherSiblingInsideTheLockDeadlocks(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var firstHolds = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -437,7 +437,7 @@ public class AsyncReentrantLockTests
                 }
             });
 
-            await firstHolds.Task.ConfigureAwait(false);
+            await firstHolds.Task.WaitAsync(ct).ConfigureAwait(false);
 
             Task second = Task.Run(async () => {
                 using (await mutex.LockAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false))
@@ -446,15 +446,15 @@ public class AsyncReentrantLockTests
                 }
             });
 
-            await Assert.ThrowsAsync<TimeoutException>(async () => await second.ConfigureAwait(false)).ConfigureAwait(false);
-            await first.ConfigureAwait(false);
+            await Assert.ThrowsAsync<TimeoutException>(async () => await second.ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
+            await first.WaitAsync(ct).ConfigureAwait(false);
         }
 
         Assert.That(firstSawSecond, Is.False);
     }
 
     [Test, CancelAfter(5000)]
-    public async Task ConcurrentSiblingsSeeOnlyTheirOwnDepth()
+    public async Task ConcurrentSiblingsSeeOnlyTheirOwnDepth(CancellationToken ct)
     {
         const int Siblings = 4;
         var mutex = new AsyncReentrantLock();
@@ -486,7 +486,7 @@ public class AsyncReentrantLockTests
                 siblings[i] = Task.Run(SiblingAsync);
             }
 
-            await Task.WhenAll(siblings).ConfigureAwait(false);
+            await Task.WhenAll(siblings).WaitAsync(ct).ConfigureAwait(false);
             Assert.That(mutex.CurrentDepth, Is.EqualTo(1));
         }
 
@@ -498,7 +498,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(10000)]
-    public async Task ConcurrentTreesOfSiblingsSerializeAtEveryDepth()
+    public async Task ConcurrentTreesOfSiblingsSerializeAtEveryDepth(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var inside = new int[3];
@@ -535,7 +535,7 @@ public class AsyncReentrantLockTests
             trees[i] = Task.Run(() => EnterAsync(0, 3));
         }
 
-        await Task.WhenAll(trees).ConfigureAwait(false);
+        await Task.WhenAll(trees).WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -545,14 +545,14 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task TwoInstancesTrackDepthIndependently()
+    public async Task TwoInstancesTrackDepthIndependently(CancellationToken ct)
     {
         var first = new AsyncReentrantLock();
         var second = new AsyncReentrantLock();
 
-        using (await first.LockAsync().ConfigureAwait(false))
-        using (await second.LockAsync().ConfigureAwait(false))
-        using (await first.LockAsync().ConfigureAwait(false))
+        using (await first.LockAsync(ct).ConfigureAwait(false))
+        using (await second.LockAsync(ct).ConfigureAwait(false))
+        using (await first.LockAsync(ct).ConfigureAwait(false))
         {
             using (Assert.EnterMultipleScope())
             {
@@ -563,13 +563,13 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task LockAsyncWithTimeoutSupportsReentrancyToo()
+    public async Task LockAsyncWithTimeoutSupportsReentrancyToo(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
 
-        using (await mutex.LockAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false))
+        using (await mutex.LockAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false))
         {
-            using (await mutex.LockAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false))
+            using (await mutex.LockAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false))
             {
                 Assert.That(mutex.CurrentDepth, Is.EqualTo(2));
             }
@@ -587,21 +587,21 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task AwaitUsingReleasesAndRestoresDepth()
+    public async Task AwaitUsingReleasesAndRestoresDepth(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
 
-        await using (await mutex.LockAsync().ConfigureAwait(false))
+        await using (await mutex.LockAsync(ct).ConfigureAwait(false))
         {
             Assert.That(mutex.CurrentDepth, Is.EqualTo(1));
         }
 
         Assert.That(mutex.CurrentDepth, Is.Zero);
-        using (await mutex.LockAsync(TimeSpan.Zero).ConfigureAwait(false)) { }
+        using (await mutex.LockAsync(TimeSpan.Zero, ct).ConfigureAwait(false)) { }
     }
 
     [Test, CancelAfter(5000)]
-    public async Task TimeoutThrowsAndLeavesDepthUnchanged()
+    public async Task TimeoutThrowsAndLeavesDepthUnchanged(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var holderReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -615,13 +615,13 @@ public class AsyncReentrantLockTests
             }
         });
 
-        await holderReady.Task.ConfigureAwait(false);
+        await holderReady.Task.WaitAsync(ct).ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<TimeoutException>(async () => await mutex.LockAsync(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false)).ConfigureAwait(false);
+        await Assert.ThrowsAsync<TimeoutException>(async () => await mutex.LockAsync(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
         Assert.That(mutex.CurrentDepth, Is.Zero);
 
         holderRelease.SetResult(true);
-        await holder.ConfigureAwait(false);
+        await holder.WaitAsync(ct).ConfigureAwait(false);
 
         using (await mutex.LockAsync().ConfigureAwait(false))
         {
@@ -630,7 +630,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task CancelledTopLevelAcquisitionLeavesDepthUnchanged()
+    public async Task CancelledTopLevelAcquisitionLeavesDepthUnchanged(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var holderReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -644,25 +644,25 @@ public class AsyncReentrantLockTests
             }
         });
 
-        await holderReady.Task.ConfigureAwait(false);
+        await holderReady.Task.WaitAsync(ct).ConfigureAwait(false);
 
         using (var cts = new CancellationTokenSource())
         {
             Task<AsyncReentrantLock.Releaser> pending = mutex.LockAsync(cts.Token).AsTask();
             cts.Cancel();
-            await Assert.CatchAsync<OperationCanceledException>(async () => await pending.ConfigureAwait(false)).ConfigureAwait(false);
+            await Assert.CatchAsync<OperationCanceledException>(async () => await pending.ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
         }
 
         Assert.That(mutex.CurrentDepth, Is.Zero);
 
         holderRelease.SetResult(true);
-        await holder.ConfigureAwait(false);
+        await holder.WaitAsync(ct).ConfigureAwait(false);
 
         using (await mutex.LockAsync().ConfigureAwait(false)) { }
     }
 
     [Test, CancelAfter(5000)]
-    public async Task CancelledNestedAcquisitionLeavesDepthUnchanged()
+    public async Task CancelledNestedAcquisitionLeavesDepthUnchanged(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var siblingReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -678,19 +678,19 @@ public class AsyncReentrantLockTests
                 }
             });
 
-            await siblingReady.Task.ConfigureAwait(false);
+            await siblingReady.Task.WaitAsync(ct).ConfigureAwait(false);
 
             using (var cts = new CancellationTokenSource())
             {
                 Task<AsyncReentrantLock.Releaser> pending = mutex.LockAsync(cts.Token).AsTask();
                 cts.Cancel();
-                await Assert.CatchAsync<OperationCanceledException>(async () => await pending.ConfigureAwait(false)).ConfigureAwait(false);
+                await Assert.CatchAsync<OperationCanceledException>(async () => await pending.ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
             }
 
             Assert.That(mutex.CurrentDepth, Is.EqualTo(1));
 
             siblingRelease.SetResult(true);
-            await sibling.ConfigureAwait(false);
+            await sibling.WaitAsync(ct).ConfigureAwait(false);
 
             using (await mutex.LockAsync().ConfigureAwait(false))
             {
@@ -700,7 +700,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(10000)]
-    public async Task NestingAfterAContendedAcquisitionSucceeds()
+    public async Task NestingAfterAContendedAcquisitionSucceeds(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var winnerHasDepth1 = new TaskCompletionSource<bool>();
@@ -746,7 +746,7 @@ public class AsyncReentrantLockTests
                 }
             }
 
-            await Task.WhenAll(WinnerAsync(), LoserAsync()).ConfigureAwait(false);
+            await Task.WhenAll(WinnerAsync(), LoserAsync()).WaitAsync(ct).ConfigureAwait(false);
         }
 
         using (Assert.EnterMultipleScope())
@@ -758,7 +758,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task AsyncWrapperAroundLockAsyncHidesTheHoldFromItsCaller()
+    public async Task AsyncWrapperAroundLockAsyncHidesTheHoldFromItsCaller(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
 
@@ -769,12 +769,12 @@ public class AsyncReentrantLockTests
         using (await EnterAsync().ConfigureAwait(false))
         {
             Assert.That(mutex.CurrentDepth, Is.Zero);
-            await Assert.ThrowsAsync<TimeoutException>(async () => await mutex.LockAsync(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false)).ConfigureAwait(false);
+            await Assert.ThrowsAsync<TimeoutException>(async () => await mutex.LockAsync(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
         }
     }
 
     [Test, CancelAfter(5000)]
-    public async Task OrphanedFireAndForgetChildFallsBackToParentDepth()
+    public async Task OrphanedFireAndForgetChildFallsBackToParentDepth(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var parentReleased = new TaskCompletionSource<bool>();
@@ -794,7 +794,7 @@ public class AsyncReentrantLockTests
         }
 
         parentReleased.SetResult(true);
-        await childTask.ConfigureAwait(false);
+        await childTask.WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -804,7 +804,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task OrphanedGrandchildDoesNotRunConcurrentlyWithUnrelatedHolder()
+    public async Task OrphanedGrandchildDoesNotRunConcurrentlyWithUnrelatedHolder(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var unrelatedHolds = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -842,13 +842,13 @@ public class AsyncReentrantLockTests
             Volatile.Write(ref unrelatedInside, 0);
         }
 
-        await orphan.ConfigureAwait(false);
+        await orphan.WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(overlap, Is.Zero, "an orphan two levels deep acquired while an unrelated flow held the lock");
     }
 
     [Test, CancelAfter(5000)]
-    public async Task LockStaysHeldWhileANestedFireAndForgetHolderRuns()
+    public async Task LockStaysHeldWhileANestedFireAndForgetHolderRuns(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var childHolds = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -864,23 +864,23 @@ public class AsyncReentrantLockTests
             }
         });
 
-        await childHolds.Task.ConfigureAwait(false);
+        await childHolds.Task.WaitAsync(ct).ConfigureAwait(false);
         outer.Dispose();
 
         Task<AsyncReentrantLock.Releaser> next = mutex.LockAsync(TimeSpan.FromSeconds(2)).AsTask();
         await AsyncAssert.NeverCompletesAsync(next, 100).ConfigureAwait(false);
 
         childRelease.SetResult(true);
-        await child.ConfigureAwait(false);
+        await child.WaitAsync(ct).ConfigureAwait(false);
 
-        using (await next.ConfigureAwait(false))
+        using (await next.WaitAsync(ct).ConfigureAwait(false))
         {
             Assert.That(mutex.CurrentDepth, Is.EqualTo(1));
         }
     }
 
     [Test, CancelAfter(5000)]
-    public async Task NestedFireAndForgetHolderCanNestAgainAfterItsParentReleases()
+    public async Task NestedFireAndForgetHolderCanNestAgainAfterItsParentReleases(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var childHolds = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -901,20 +901,20 @@ public class AsyncReentrantLockTests
             }
         });
 
-        await childHolds.Task.ConfigureAwait(false);
+        await childHolds.Task.WaitAsync(ct).ConfigureAwait(false);
         outer.Dispose();
         Task<AsyncReentrantLock.Releaser> next = mutex.LockAsync().AsTask();
         parentReleased.SetResult(true);
-        await child.ConfigureAwait(false);
+        await child.WaitAsync(ct).ConfigureAwait(false);
 
-        using (await next.ConfigureAwait(false))
+        using (await next.WaitAsync(ct).ConfigureAwait(false))
         {
             Assert.That(innerDepth, Is.EqualTo(3));
         }
     }
 
     [Test, CancelAfter(5000)]
-    public async Task DeferredReleasesCascadeThroughEveryReleasedLevel()
+    public async Task DeferredReleasesCascadeThroughEveryReleasedLevel(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var childHolds = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -931,7 +931,7 @@ public class AsyncReentrantLockTests
             }
         });
 
-        await childHolds.Task.ConfigureAwait(false);
+        await childHolds.Task.WaitAsync(ct).ConfigureAwait(false);
         nested.Dispose();
         outer.Dispose();
 
@@ -939,9 +939,9 @@ public class AsyncReentrantLockTests
         await AsyncAssert.NeverCompletesAsync(next, 100).ConfigureAwait(false);
 
         childRelease.SetResult(true);
-        await child.ConfigureAwait(false);
+        await child.WaitAsync(ct).ConfigureAwait(false);
 
-        using (await next.ConfigureAwait(false))
+        using (await next.WaitAsync(ct).ConfigureAwait(false))
         {
             using (Assert.EnterMultipleScope())
             {
@@ -952,7 +952,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task OrphanQueuedBehindASiblingWaitsAtTopLevelOnceItsParentReleases()
+    public async Task OrphanQueuedBehindASiblingWaitsAtTopLevelOnceItsParentReleases(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var siblingHolds = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -973,7 +973,7 @@ public class AsyncReentrantLockTests
             }
         });
 
-        await siblingHolds.Task.ConfigureAwait(false);
+        await siblingHolds.Task.WaitAsync(ct).ConfigureAwait(false);
 
         // Validates its claim on the parent now, then waits for depth 1 behind the sibling.
         Task orphan = Task.Run(async () => {
@@ -988,20 +988,20 @@ public class AsyncReentrantLockTests
             orphanDone.SetResult(true);
         });
 
-        await orphanQueued.Task.ConfigureAwait(false);
+        await orphanQueued.Task.WaitAsync(ct).ConfigureAwait(false);
         parent.Dispose();
 
         Task<AsyncReentrantLock.Releaser> unrelated = mutex.LockAsync().AsTask();
         siblingRelease.SetResult(true);
 
-        using (await unrelated.ConfigureAwait(false))
+        using (await unrelated.WaitAsync(ct).ConfigureAwait(false))
         {
             Volatile.Write(ref unrelatedInside, 1);
             await Task.WhenAny(orphanDone.Task, Task.Delay(300)).ConfigureAwait(false);
             Volatile.Write(ref unrelatedInside, 0);
         }
 
-        await Task.WhenAll(sibling, orphan).ConfigureAwait(false);
+        await Task.WhenAll(sibling, orphan).WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -1011,7 +1011,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task LeafAtTopLevelExcludesOtherCallers()
+    public async Task LeafAtTopLevelExcludesOtherCallers(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
 
@@ -1021,14 +1021,14 @@ public class AsyncReentrantLockTests
 
         leaf.Dispose();
 
-        using (await other.ConfigureAwait(false))
+        using (await other.WaitAsync(ct).ConfigureAwait(false))
         {
             Assert.That(mutex.DepthsCreated, Is.EqualTo(1));
         }
     }
 
     [Test, CancelAfter(5000)]
-    public async Task NestedLeafSerializesWithSiblingsAtItsDepth()
+    public async Task NestedLeafSerializesWithSiblingsAtItsDepth(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
 
@@ -1040,7 +1040,7 @@ public class AsyncReentrantLockTests
 
             leaf.Dispose();
 
-            using (await sibling.ConfigureAwait(false))
+            using (await sibling.WaitAsync(ct).ConfigureAwait(false))
             {
                 Assert.That(mutex.DepthsCreated, Is.EqualTo(2));
             }
@@ -1048,18 +1048,18 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task LeafLeavesCurrentDepthUnchanged()
+    public async Task LeafLeavesCurrentDepthUnchanged(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
 
-        using (await mutex.LockLeafAsync().ConfigureAwait(false))
+        using (await mutex.LockLeafAsync(ct).ConfigureAwait(false))
         {
             Assert.That(mutex.CurrentDepth, Is.Zero);
         }
 
-        using (await mutex.LockAsync().ConfigureAwait(false))
+        using (await mutex.LockAsync(ct).ConfigureAwait(false))
         {
-            using (await mutex.LockLeafAsync().ConfigureAwait(false))
+            using (await mutex.LockLeafAsync(ct).ConfigureAwait(false))
             {
                 Assert.That(mutex.CurrentDepth, Is.EqualTo(1));
             }
@@ -1071,7 +1071,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task LockStaysHeldWhileANestedLeafRuns()
+    public async Task LockStaysHeldWhileANestedLeafRuns(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var childHolds = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1087,23 +1087,23 @@ public class AsyncReentrantLockTests
             }
         });
 
-        await childHolds.Task.ConfigureAwait(false);
+        await childHolds.Task.WaitAsync(ct).ConfigureAwait(false);
         outer.Dispose();
 
         Task<AsyncReentrantLock.Releaser> next = mutex.LockAsync(TimeSpan.FromSeconds(2)).AsTask();
         await AsyncAssert.NeverCompletesAsync(next, 100).ConfigureAwait(false);
 
         childRelease.SetResult(true);
-        await child.ConfigureAwait(false);
+        await child.WaitAsync(ct).ConfigureAwait(false);
 
-        using (await next.ConfigureAwait(false))
+        using (await next.WaitAsync(ct).ConfigureAwait(false))
         {
             Assert.That(mutex.CurrentDepth, Is.EqualTo(1));
         }
     }
 
     [Test, CancelAfter(5000)]
-    public async Task OrphanedLeafFallsBackToTopLevel()
+    public async Task OrphanedLeafFallsBackToTopLevel(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         var parentReleased = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1124,20 +1124,20 @@ public class AsyncReentrantLockTests
         await AsyncAssert.NeverCompletesAsync(child, 100).ConfigureAwait(false);
 
         holder.Dispose();
-        await child.ConfigureAwait(false);
+        await child.WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(mutex.DepthsCreated, Is.EqualTo(1));
     }
 
     [Test, CancelAfter(5000)]
-    public async Task LeafRespectsMaxDepth()
+    public async Task LeafRespectsMaxDepth(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock(AsyncReentrantLock.DefaultDepthLocksCapacity, AsyncReentrantLock.DefaultDepthLocksCapacity);
         var releasers = new List<AsyncReentrantLock.Releaser>();
 
         for (int i = 0; i < AsyncReentrantLock.DefaultDepthLocksCapacity; i++)
         {
-            releasers.Add(await mutex.LockAsync().ConfigureAwait(false));
+            releasers.Add(await mutex.LockAsync(ct).ConfigureAwait(false));
         }
 
 #pragma warning disable VSTHRD110, CA2012, CHT008 // the call throws before returning a ValueTask
@@ -1153,7 +1153,7 @@ public class AsyncReentrantLockTests
     }
 
     [Test, CancelAfter(10000)]
-    public async Task ConcurrentMixedLeafAndNestedCallersNeverOverlap()
+    public async Task ConcurrentMixedLeafAndNestedCallersNeverOverlap(CancellationToken ct)
     {
         var mutex = new AsyncReentrantLock();
         int insideTop = 0;
@@ -1173,7 +1173,7 @@ public class AsyncReentrantLockTests
             using (leaf ? await mutex.LockLeafAsync().ConfigureAwait(false) : await mutex.LockAsync().ConfigureAwait(false))
             {
                 Enter(ref insideNested);
-                await Task.Delay(2).ConfigureAwait(false);
+                await Task.Delay(2, ct).ConfigureAwait(false);
                 Interlocked.Decrement(ref insideNested);
             }
         }
@@ -1185,7 +1185,7 @@ public class AsyncReentrantLockTests
                 using (await mutex.LockLeafAsync().ConfigureAwait(false))
                 {
                     Enter(ref insideTop);
-                    await Task.Delay(2).ConfigureAwait(false);
+                    await Task.Delay(2, ct).ConfigureAwait(false);
                     Interlocked.Decrement(ref insideTop);
                 }
 
@@ -1207,7 +1207,7 @@ public class AsyncReentrantLockTests
             trees[i] = Task.Run(() => TreeAsync(index));
         }
 
-        await Task.WhenAll(trees).ConfigureAwait(false);
+        await Task.WhenAll(trees).WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {

@@ -181,7 +181,7 @@ public class SpinLockLatencyTests
     /// <param name="holdMicroseconds">How long the holder keeps the lock, in microseconds.</param>
     [Test, CancelAfter(120_000)]
     [TestCaseSource(nameof(AssertedHoldMicroseconds))]
-    public void WaiterLatencyTracksTheCriticalSectionNotTheTimerQuantum(double holdMicroseconds)
+    public void WaiterLatencyTracksTheCriticalSectionNotTheTimerQuantum(double holdMicroseconds, CancellationToken ct)
     {
         RequireEnoughProcessors();
         RequireDedicatedMachine();
@@ -190,7 +190,7 @@ public class SpinLockLatencyTests
         double bandMs = QuantumBandLowerBound(granularityMs);
 
         var box = new TunedSpinLockBox();
-        HandoffStats stats = RunHandoffProbe("SpinLock", holdMicroseconds, box.Enter, box.Exit, bandMs);
+        HandoffStats stats = RunHandoffProbe("SpinLock", holdMicroseconds, box.Enter, box.Exit, bandMs, ct);
 
         ReportGranularity(granularityMs, bandMs);
         Report(stats, bandMs);
@@ -227,7 +227,7 @@ public class SpinLockLatencyTests
     /// applies.
     /// </remarks>
     [Test, CancelAfter(120_000)]
-    public void DefaultSpinWaitBackoffParksWhereSpinLockDoesNot()
+    public void DefaultSpinWaitBackoffParksWhereSpinLockDoesNot(CancellationToken ct)
     {
         RequireEnoughProcessors();
         RequireDedicatedMachine();
@@ -237,11 +237,11 @@ public class SpinLockLatencyTests
 
         var control = new DefaultSpinWaitLockBox();
         HandoffStats controlStats = RunHandoffProbe(
-            "SpinWait default", CliffComparisonHoldMicroseconds, control.Enter, control.Exit, bandMs);
+            "SpinWait default", CliffComparisonHoldMicroseconds, control.Enter, control.Exit, bandMs, ct);
 
         var tuned = new TunedSpinLockBox();
         HandoffStats tunedStats = RunHandoffProbe(
-            "SpinLock", CliffComparisonHoldMicroseconds, tuned.Enter, tuned.Exit, bandMs);
+            "SpinLock", CliffComparisonHoldMicroseconds, tuned.Enter, tuned.Exit, bandMs, ct);
 
         ReportGranularity(granularityMs, bandMs);
         Report(controlStats, bandMs);
@@ -287,7 +287,7 @@ public class SpinLockLatencyTests
     /// rather than an assumed one.
     /// </remarks>
     [Test, CancelAfter(300_000)]
-    public void ReportHandoffLatencyAcrossCriticalSectionLengths()
+    public void ReportHandoffLatencyAcrossCriticalSectionLengths(CancellationToken ct)
     {
         RequireEnoughProcessors();
 
@@ -304,10 +304,10 @@ public class SpinLockLatencyTests
         foreach (double holdMicroseconds in ReportedHoldMicroseconds)
         {
             var control = new DefaultSpinWaitLockBox();
-            ReportRow(RunHandoffProbe("SpinWait default", holdMicroseconds, control.Enter, control.Exit, bandMs, ReportRounds));
+            ReportRow(RunHandoffProbe("SpinWait default", holdMicroseconds, control.Enter, control.Exit, bandMs, ct, ReportRounds));
 
             var tuned = new TunedSpinLockBox();
-            ReportRow(RunHandoffProbe("SpinLock", holdMicroseconds, tuned.Enter, tuned.Exit, bandMs, ReportRounds));
+            ReportRow(RunHandoffProbe("SpinLock", holdMicroseconds, tuned.Enter, tuned.Exit, bandMs, ct, ReportRounds));
         }
 
         Assert.Pass();
@@ -321,7 +321,7 @@ public class SpinLockLatencyTests
     /// This is a diagnostic, not a behavioural assertion: it only fails if the high performance counter
     /// itself is unusable, in which case every other measurement in the fixture would be meaningless.
     /// </remarks>
-    [Test, CancelAfter(30_000)]
+    [Test]
     public void ReportPlatformTimerGranularity()
     {
         double granularityMs = MeasureSleep1GranularityMilliseconds();
@@ -356,6 +356,7 @@ public class SpinLockLatencyTests
         Action enter,
         Action exit,
         double quantumBandMilliseconds,
+        CancellationToken ct,
         int rounds = Rounds)
     {
         int waiterCount = WaiterCount;
@@ -383,6 +384,7 @@ public class SpinLockLatencyTests
                     // wake-up would dwarf the handoff being measured.
                     while (Volatile.Read(ref state.Round) < round)
                     {
+                        if (ct.IsCancellationRequested) return;
                         Thread.SpinWait(1);
                     }
 
@@ -423,6 +425,7 @@ public class SpinLockLatencyTests
             // Drain the round. Spinning rather than waiting keeps the waiters hot for the next one.
             while (Volatile.Read(ref state.Completed) < waiterCount)
             {
+                ct.ThrowIfCancellationRequested();
                 Thread.SpinWait(1);
             }
         }

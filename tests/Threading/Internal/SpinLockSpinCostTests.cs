@@ -130,7 +130,7 @@ public class SpinLockSpinCostTests
     /// orders of magnitude, and the cumulative column is what converts
     /// <see cref="SpinLock.Sleep1Threshold"/> from a count into a duration.
     /// </remarks>
-    [Test, CancelAfter(120_000)]
+    [Test]
     public void ReportSpinCostAcrossTheBackoffCurve()
     {
         double granularityMs = PlatformTimer.MeasureSleep1GranularityMilliseconds();
@@ -185,7 +185,7 @@ public class SpinLockSpinCostTests
     /// were expensive, raising <see cref="SpinLock.Sleep1Threshold"/> from the framework's twenty to two
     /// hundred would not be avoiding a latency cliff, it would be building a longer one.
     /// </remarks>
-    [Test, CancelAfter(60_000)]
+    [Test]
     public void OneSpinCostsNanosecondsNotMicroseconds()
     {
         double singleSpinNanoseconds = MeasureSpinBurstNanoseconds(1);
@@ -210,7 +210,7 @@ public class SpinLockSpinCostTests
     /// than an absolute bound, so it means the same thing on Windows - where a park is roughly 15.6 ms -
     /// and on platforms where it is closer to a millisecond.
     /// </remarks>
-    [Test, CancelAfter(120_000)]
+    [Test]
     public void SpinGranularityIsFinerThanTheParkItReplaces()
     {
         double granularityMs = PlatformTimer.MeasureSleep1GranularityMilliseconds();
@@ -264,7 +264,7 @@ public class SpinLockSpinCostTests
     /// exists so the deviation is visible rather than assumed away.
     /// </para>
     /// </remarks>
-    [Test, CancelAfter(120_000)]
+    [Test]
     public void GuardedCriticalSectionIsNanosecondScale()
     {
         double lockOnlyNanoseconds = Measure(RunEmptyCriticalSection);

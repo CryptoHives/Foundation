@@ -65,19 +65,20 @@ public class AsyncAutoResetEventTests
     [Theory, CancelAfter(3000)]
     public async Task RunContinuationAsynchronouslyExecutesCorrectly(bool runContinuationAsynchronously)
     {
+        CancellationToken ct = TestContext.CurrentContext.CancellationToken;
         AsyncAutoResetEvent ev = new(runContinuationAsynchronously: runContinuationAsynchronously);
         int stage = 0;
 
         var waiter = Task.Run(async () => {
             await ev.WaitAsync().ConfigureAwait(false);
-            await Task.Delay(100).ConfigureAwait(false);
+            await Task.Delay(100, ct).ConfigureAwait(false);
             Interlocked.Exchange(ref stage, 100);
         });
 
         // Wait for the waiter to actually register instead of assuming a fixed delay
         while (!ev.InternalWaiterInUse)
         {
-            await Task.Delay(1).ConfigureAwait(false);
+            await Task.Delay(1, ct).ConfigureAwait(false);
         }
 
         int beforeContinuation = Interlocked.Exchange(ref stage, 1);
@@ -85,7 +86,7 @@ public class AsyncAutoResetEventTests
         int afterContinuation = Interlocked.Exchange(ref stage, 2);
 
         // Wait for continuation to complete
-        await waiter.ConfigureAwait(false);
+        await waiter.WaitAsync(ct).ConfigureAwait(false);
 
         Assert.That(beforeContinuation, Is.Zero);
         if (runContinuationAsynchronously)
@@ -262,14 +263,14 @@ public class AsyncAutoResetEventTests
 
         // pooled waiter is canceled during wait, then returned to pool
 #pragma warning disable CHT010 // ValueTask captured in lambda or closure
-        await Assert.ThrowsAsync<OperationCanceledException>(async () => await vt2.ConfigureAwait(false)).ConfigureAwait(false);
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await vt2.ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 #pragma warning restore CHT010 // ValueTask captured in lambda or closure
         Assert.That(ev.IsSet, Is.False);
 
         // internal waiter hits cancel and is returned to local 
         ev.Set();
 #pragma warning disable CHT010 // ValueTask captured in lambda or closure
-        await Assert.ThrowsAsync<OperationCanceledException>(async () => await vt.ConfigureAwait(false)).ConfigureAwait(false);
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await vt.ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 #pragma warning restore CHT010 // ValueTask captured in lambda or closure
         using (Assert.EnterMultipleScope())
         {
@@ -397,7 +398,7 @@ public class AsyncAutoResetEventTests
     }
 
     [Test, CancelAfter(5000)]
-    public async Task SetReleasesQueuedWaiter()
+    public async Task SetReleasesQueuedWaiter(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var ev = new AsyncAutoResetEvent(pool: pool);
@@ -405,7 +406,7 @@ public class AsyncAutoResetEventTests
         ValueTask waiter = ev.WaitAsync();
         Assert.That(waiter.IsCompleted, Is.False);
 
-        _ = Task.Run(async () => { await Task.Delay(1000).ConfigureAwait(false); ev.Set(); });
+        _ = Task.Run(async () => { await Task.Delay(1000, ct).ConfigureAwait(false); ev.Set(); });
 
         await waiter.ConfigureAwait(false);
 
@@ -421,7 +422,7 @@ public class AsyncAutoResetEventTests
         ev.Set();
 
         await vt2.ConfigureAwait(false);
-        await t.ConfigureAwait(false);
+        await t.WaitAsync(ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {
@@ -679,14 +680,14 @@ public class AsyncAutoResetEventTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task WaitAsyncWithTimeoutThrowsWhenTimeoutElapses()
+    public async Task WaitAsyncWithTimeoutThrowsWhenTimeoutElapses(CancellationToken ct)
     {
         var ev = new AsyncAutoResetEvent();
 
         await Assert.ThrowsAsync<TimeoutException>(async () =>
-            await ev.WaitAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).ConfigureAwait(false);
+            await ev.WaitAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 
-        await Task.Delay(50).ConfigureAwait(false);
+        await Task.Delay(50, ct).ConfigureAwait(false);
 
         Assert.That(ev.InternalWaiterInUse, Is.False);
     }
@@ -756,7 +757,7 @@ public class AsyncAutoResetEventTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task WaitAsyncWithTimeoutPooledWaitersAreReturnedOnTimeout()
+    public async Task WaitAsyncWithTimeoutPooledWaitersAreReturnedOnTimeout(CancellationToken ct)
     {
         using var pool = new TestObjectPool<bool>();
         var ev = new AsyncAutoResetEvent(pool: pool);
@@ -765,11 +766,11 @@ public class AsyncAutoResetEventTests
         var waiter2 = ev.WaitAsync(TimeSpan.FromMilliseconds(200));
 
 #pragma warning disable CHT010 // ValueTask captured in lambda or closure
-        await Assert.ThrowsAsync<TimeoutException>(async () => await waiter1.ConfigureAwait(false)).ConfigureAwait(false);
-        await Assert.ThrowsAsync<TimeoutException>(async () => await waiter2.ConfigureAwait(false)).ConfigureAwait(false);
+        await Assert.ThrowsAsync<TimeoutException>(async () => await waiter1.ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
+        await Assert.ThrowsAsync<TimeoutException>(async () => await waiter2.ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 #pragma warning restore CHT010 // ValueTask captured in lambda or closure
 
-        await Task.Delay(50).ConfigureAwait(false);
+        await Task.Delay(50, ct).ConfigureAwait(false);
 
         using (Assert.EnterMultipleScope())
         {

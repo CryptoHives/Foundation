@@ -248,7 +248,7 @@ public class AsyncKeyedLockTests
     }
 
     [Test, CancelAfter(3000)]
-    public async Task LockAsyncWithTimeoutThrowsWhenTimeoutElapses()
+    public async Task LockAsyncWithTimeoutThrowsWhenTimeoutElapses(CancellationToken ct)
     {
         using var pool = new TestObjectPool<AsyncKeyedLock<string>.Releaser>();
         var locks = new AsyncKeyedLock<string>(pool: pool);
@@ -256,9 +256,9 @@ public class AsyncKeyedLockTests
         using AsyncKeyedLock<string>.Releaser outerReleaser = await locks.LockAsync("a").ConfigureAwait(false);
 
         await Assert.ThrowsAsync<TimeoutException>(async () =>
-            await locks.LockAsync("a", TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).ConfigureAwait(false);
+            await locks.LockAsync("a", TimeSpan.FromMilliseconds(100)).ConfigureAwait(false)).WaitAsync(ct).ConfigureAwait(false);
 
-        await Task.Delay(50).ConfigureAwait(false);
+        await Task.Delay(50, ct).ConfigureAwait(false);
 
         Assert.That(locks.InternalWaiterInUse("a"), Is.False);
     }
