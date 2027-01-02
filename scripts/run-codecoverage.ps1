@@ -12,7 +12,7 @@ param(
     [string]$Framework = "net10.0",
 
     [Parameter(HelpMessage = "Specific test project to run (e.g., Threading, Cryptography, or empty for all)")]
-    [ValidateSet("", "Threading", "Memory", "Cryptography", "Threading.Analyzers")]
+    [ValidateSet("", "Threading", "Memory", "Cryptography", "Certificates", "Threading.Analyzers")]
     [string]$Project = "",
 
     [Parameter(HelpMessage = "Build configuration")]
@@ -93,7 +93,7 @@ Write-Host ""
 # Determine test target
 $testTarget = $solutionFile
 if ($Project) {
-    $testFolder = if ($Project -eq "Cryptography") { "Security\Cryptography" } else { $Project }
+    $testFolder = if ($Project -in "Cryptography", "Certificates") { "Security\$Project" } else { $Project }
     $testTarget = Join-Path $repoRoot "tests\$testFolder\$Project.Tests.csproj"
     if (-not (Test-Path $testTarget)) {
         Write-Host "ERROR: Test project not found at $testTarget" -ForegroundColor Red

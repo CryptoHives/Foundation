@@ -29,6 +29,25 @@ A `valid` case must give the exact result, and an `invalid` one must be rejected
 
 For PBKDF2 the RFC 6070 case with 16,777,216 iterations runs only in the weekly test run.
 
+## X.509 certificates
+
+The files that have keys in the encodings of certificates are also tested with the types of the Certificates package:
+
+| Vectors | What is verified |
+|---------|------------------|
+| RSA PKCS#1 v1.5, ECDSA, Ed25519, Ed448, ML-DSA | Verification with the encoded public key; ML-DSA without a context |
+| RSA-PSS | The same, also with keys for PSS only and their parameters |
+| RSA PKCS#1 v1.5 signing | The exact signature |
+| ECDH, X25519, X448 | Import of public and private keys from PEM and DER |
+| RSA and ML-DSA private keys | Import, and export with the same encoding |
+
+These keys and signatures are not accepted, which the file allows or which is a choice:
+
+- RSA-PSS with one hash for the signature and another one for the mask
+- RSA private keys with primes of different sizes
+- PKCS#1 v1.5 signatures without the `NULL` parameters of the hash
+- Compressed points, curves without a name, and PEM files with errors
+
 ## Results that differ or are a choice
 
 | Case | Result |

@@ -62,14 +62,17 @@ jobs:
             folder: './tests'
           - name: Cryptography
             folder: './tests/Security'
+          - name: Certificates
+            folder: './tests/Security'
         # The CustomTestTarget in targets.props. The netstandard targets run their tests on .NET 10.
         framework: ${{ (inputs.customtesttarget || 'default') != 'default' && fromJSON(format('["{0}"]', inputs.customtesttarget)) || fromJSON('["net10.0", "net11.0"]') }}
         configuration:
           - 'Release'
           - 'Debug'
-        # When macOS is in the matrix, only run the SIMD/ARM-intrinsic-heavy Cryptography
-        # tests on it, on the latest framework only (Threading and Memory add little
-        # arm64-specific coverage). These rules
+        # When macOS is in the matrix, only run the SIMD/ARM-intrinsic-heavy Cryptography tests
+        # and the Certificates tests, which compare with the platform, on the latest framework
+        # only (Threading and Memory add little arm64-specific coverage). The Certificates tests
+        # run in Release only, because few macOS runners are available. These rules
         # are no-ops on runs where macOS is not included.
         exclude:
           - os: macOS-latest
@@ -80,6 +83,11 @@ jobs:
             csproj:
               name: Memory
               folder: './tests'
+          - os: macOS-latest
+            csproj:
+              name: Certificates
+              folder: './tests/Security'
+            configuration: 'Debug'
           - os: macOS-latest
             framework: 'net10.0'
 

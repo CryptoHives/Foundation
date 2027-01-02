@@ -11,7 +11,7 @@ using System.Formats.Asn1;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using static Cryptography.Tests.WycheproofFile;
+using static WycheproofFile;
 
 /// <summary>
 /// The asymmetric algorithms with the vectors of Project Wycheproof, which are made to find known implementation mistakes.

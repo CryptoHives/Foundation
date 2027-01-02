@@ -10,7 +10,7 @@ using NUnit.Framework;
 using System;
 using System.Text.Json;
 using System.Threading.Tasks;
-using static Cryptography.Tests.WycheproofFile;
+using static WycheproofFile;
 
 /// <summary>
 /// ML-KEM and ML-DSA with the vectors of Project Wycheproof.

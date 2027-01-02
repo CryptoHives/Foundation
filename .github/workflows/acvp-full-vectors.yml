@@ -46,3 +46,11 @@ jobs:
         -c Release --framework net11.0
         --filter "TestCategory=Slow"
         --logger "console;verbosity=normal"
+
+    - name: Run the slow tests of the certificates
+      if: ${{ !cancelled() }}
+      run: >
+        dotnet test tests/Security/Certificates/Certificates.Tests.csproj
+        -c Release --framework net11.0
+        --filter "TestCategory=Slow"
+        --logger "console;verbosity=normal"

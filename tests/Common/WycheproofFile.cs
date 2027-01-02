@@ -1,7 +1,7 @@
 ﻿// SPDX-FileCopyrightText: 2026 The Keepers of the CryptoHives
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-namespace Cryptography.Tests;
+#pragma warning disable CA1050 // Declare types in namespaces
 
 using NUnit.Framework;
 using System;
@@ -190,8 +190,16 @@ internal static class WycheproofFile
     /// <param name="prefix">The start of the name.</param>
     /// <returns>One case for each file, with the name as its argument.</returns>
     public static IEnumerable<TestCaseData> Cases(string prefix)
+        => CasesOf([.. _names.Where(name => name.StartsWith(prefix, StringComparison.Ordinal))]);
+
+    /// <summary>
+    /// Gets the given files as test cases. The large key sizes are slow.
+    /// </summary>
+    /// <param name="names">The file names without <c>_test.json</c>.</param>
+    /// <returns>One case for each file, with the name as its argument.</returns>
+    public static IEnumerable<TestCaseData> CasesOf(params string[] names)
     {
-        foreach (string name in _names.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)))
+        foreach (string name in names)
         {
             var data = new TestCaseData(name);
             yield return _slowSizes.Any(size => name.Contains(size))
@@ -206,17 +214,26 @@ internal static class WycheproofFile
     /// <returns>The cases, each with its group.</returns>
     /// <exception cref="InvalidDataException">The archive has no such file.</exception>
     public static async Task<List<(JsonElement Group, JsonElement Test)>> Read(string name)
+        => [.. (await ReadGroups(name).ConfigureAwait(false))
+            .SelectMany(group => group.GetProperty("tests").EnumerateArray().Select(test => (group, test)))];
+
+    /// <summary>
+    /// Reads the groups of a file. The cases of a group use the same key.
+    /// </summary>
+    /// <param name="name">The file name without <c>_test.json</c>.</param>
+    /// <returns>The groups.</returns>
+    /// <exception cref="InvalidDataException">The archive has no such file.</exception>
+    public static async Task<List<JsonElement>> ReadGroups(string name)
     {
         byte[] content = await _archive.GetZipEntry($"testvectors_v1/{name}_test.json").ConfigureAwait(false);
-        return [.. JsonDocument.Parse(content).RootElement.GetProperty("testGroups").EnumerateArray()
-            .SelectMany(group => group.GetProperty("tests").EnumerateArray().Select(test => (group, test)))];
+        return [.. JsonDocument.Parse(content).RootElement.GetProperty("testGroups").EnumerateArray()];
     }
 
     /// <summary>
     /// Runs the cases of a file and compares each decision with the expected result.
     /// </summary>
     /// <param name="file">The file name without <c>_test.json</c>.</param>
-    /// <param name="isAccepted">Runs one case; an exception for invalid input counts as a rejection.</param>
+    /// <param name="isAccepted">Runs one case; an exception for invalid or unsupported input counts as a rejection.</param>
     /// <param name="rejected">The flags of <c>acceptable</c> cases that the library rejects.</param>
     /// <param name="accepted">The flags of <c>invalid</c> cases that the library accepts.</param>
     /// <param name="undecided">The flags of cases whose decision depends on the platform.</param>
@@ -248,7 +265,7 @@ internal static class WycheproofFile
             {
                 actual = isAccepted(group, test);
             }
-            catch (Exception e) when (e is CryptographicException or ArgumentException)
+            catch (Exception e) when (e is CryptographicException or ArgumentException or NotSupportedException)
             {
                 actual = false;
             }

@@ -117,6 +117,7 @@
     <Compile Include="../../Common/FixtureParallelismTests.cs" />
     <Compile Include="../../Common/ShortNameMarkdownExporter.cs" />
     <Compile Include="../../Common/TestDownload.cs" />
+    <Compile Include="../../Common/WycheproofFile.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net462'))">
