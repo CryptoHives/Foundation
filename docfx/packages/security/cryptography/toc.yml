@@ -68,6 +68,8 @@
           href: specs/NIST-FIPS-205.md
     - name: Test Vectors
       items:
+        - name: Sources and Releases
+          href: specs/Vector-archives.md
         - name: SHA-1 (Legacy)
           href: specs/SHA1-vectors.md
         - name: SHA-2 Family

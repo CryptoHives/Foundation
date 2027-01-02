@@ -439,9 +439,9 @@ internal ref struct Poly1305Core
         ulong f3 = (((ulong)h3 >> 18) | ((ulong)h4 << 8)) & 0xffffffffu;
 
         f0 += pad0; c = (uint)(f0 >> 32);
-        f1 += pad1 + c; c = (uint)(f1 >> 32);
-        f2 += pad2 + c; c = (uint)(f2 >> 32);
-        f3 += pad3 + c;
+        f1 += (ulong)pad1 + c; c = (uint)(f1 >> 32);
+        f2 += (ulong)pad2 + c; c = (uint)(f2 >> 32);
+        f3 += (ulong)pad3 + c;
 
         BinaryPrimitives.WriteUInt32LittleEndian(tag, (uint)f0);
         BinaryPrimitives.WriteUInt32LittleEndian(tag.Slice(1 * sizeof(uint)), (uint)f1);

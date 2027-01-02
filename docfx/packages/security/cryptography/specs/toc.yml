@@ -24,6 +24,8 @@
       href: NIST-FIPS-205.md
 - name: Test Vectors
   items:
+    - name: Sources and Releases
+      href: Vector-archives.md
     - name: NIST ACVP
       href: ACVP-vectors.md
     - name: SHA-1 (Legacy)

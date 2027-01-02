@@ -955,18 +955,7 @@ internal unsafe partial struct Blake3State : IIncrementalHash<bool>
     {
         fixed (Blake3State* core = &this)
         {
-            Unsafe.InitBlockUnaligned(core->_keyWords, 0, KeySizeBytes);
-            Unsafe.InitBlockUnaligned(core->_cv, 0, KeySizeBytes);
-            Unsafe.InitBlockUnaligned(core->_chunkBuffer, 0, ChunkSizeBytes);
-            Unsafe.InitBlockUnaligned(core->_cvStackBuf, 0, MaxStackDepth * KeySizeBytes);
-            Unsafe.InitBlockUnaligned(core->_rootBlock, 0, BlockSizeBytes);
-            Unsafe.InitBlockUnaligned(core->_rootCv, 0, KeySizeBytes);
-            Unsafe.InitBlockUnaligned(core->_squeezeBuf, 0, BlockSizeBytes);
-            _cvStackDepth = 0;
-#if NET8_0_OR_GREATER
-            Unsafe.InitBlockUnaligned(core->_pendingCv, 0, KeySizeBytes);
-            _hasPendingCv = false;
-#endif
+            CryptographicOperations.ZeroMemory(core, 1);
         }
     }
 

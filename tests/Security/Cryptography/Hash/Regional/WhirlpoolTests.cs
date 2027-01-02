@@ -50,6 +50,7 @@ public class WhirlpoolTests
     /// </summary>
     /// <remarks>
     /// Test vectors from ISO standard and NESSIE project.
+    /// The message about the quick brown fox is from https://en.wikipedia.org/wiki/Whirlpool_(hash_function)
     /// </remarks>
     /// <param name="factory">The hash algorithm factory.</param>
     /// <param name="input">The input string.</param>

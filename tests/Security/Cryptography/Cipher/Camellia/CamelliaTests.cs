@@ -21,11 +21,12 @@ using System.Threading.Tasks;
 [Parallelizable(ParallelScope.All)]
 public class CamelliaTests
 {
-    private const string NttSha256 = "035c98319fa10e93f86f0fd2f1739c28b23d90d3cf15aa4e8b925b0513765b7e";
+    private const string NttPageUrl = "https://info.isl.ntt.co.jp/crypt/eng/camellia/technology/";
 
+    // The file has no license, so there is no mirror and build servers skip the test.
     private static readonly TestDownload _nttVectors = new(
-        ("https://github.com/CryptoHives/Foundation/releases/download/camellia-archive-1/t_camellia.txt", NttSha256),
-        ("https://info.isl.ntt.co.jp/crypt/eng/camellia/dl/cryptrec/t_camellia.txt", NttSha256));
+        ("https://info.isl.ntt.co.jp/crypt/eng/camellia/dl/cryptrec/t_camellia.txt",
+         "035c98319fa10e93f86f0fd2f1739c28b23d90d3cf15aa4e8b925b0513765b7e"));
 
     // ========================================================================
     // RFC 3713 Appendix A - 128-bit key
@@ -366,9 +367,26 @@ public class CamelliaTests
         _ => throw new ArgumentOutOfRangeException(nameof(keySize))
     };
 
+    private static async Task<byte[]> DownloadNttVectors()
+    {
+        if (TestDownload.IsBuildServer) Assert.Ignore("The file of NTT is not downloaded on build servers.");
+
+        try
+        {
+            return await _nttVectors.Get().ConfigureAwait(false);
+        }
+        catch (IgnoreException e)
+        {
+            Assert.Ignore(
+                $"{e.Message}\nTo download the file by hand, open {NttPageUrl} in a browser, save t_camellia.txt from the "
+                + $"section \"Test Vectors\" without changes, and name it {_nttVectors.LocalPath}");
+            throw;
+        }
+    }
+
     private static async Task<List<(byte[] Key, byte[] Plaintext, byte[] Ciphertext)>> ReadNttVectors(int keySize)
     {
-        string text = Encoding.ASCII.GetString(await _nttVectors.Get().ConfigureAwait(false));
+        string text = Encoding.ASCII.GetString(await DownloadNttVectors().ConfigureAwait(false));
         var vectors = new List<(byte[] Key, byte[] Plaintext, byte[] Ciphertext)>();
         byte[] key = [];
         byte[] plaintext = [];

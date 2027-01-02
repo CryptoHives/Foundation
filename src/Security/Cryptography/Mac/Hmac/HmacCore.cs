@@ -97,10 +97,7 @@ public class HmacCore : IMac
         // The opad key block was already fed in InitializeInner()
         _outerHash.AppendData(innerResult);
         CryptographicOperations.ZeroMemory(innerResult);
-        Span<byte> outerResult = stackalloc byte[_macSize];
-        _outerHash.TryGetHashAndReset(outerResult, out _);
-
-        outerResult.CopyTo(destination);
+        _outerHash.TryGetHashAndReset(destination.Slice(0, _macSize), out _);
         _finalized = true;
     }
 

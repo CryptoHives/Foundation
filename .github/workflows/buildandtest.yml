@@ -143,5 +143,6 @@ jobs:
     - uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 10.x
-    - run: dotnet tool update -g docfx
+    # docfx/docfx-template-licenses.txt is for this version, see scripts/update-docfx-licenses.ps1.
+    - run: dotnet tool update -g docfx --version 2.78.5
     - run: docfx docfx/docfx.json --warningsAsErrors
