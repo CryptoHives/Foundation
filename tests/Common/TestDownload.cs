@@ -124,7 +124,7 @@ internal sealed class TestDownload(string? fileName, params (string Url, string 
 
     private static async Task<byte[]> DownloadAsync((string Url, string Sha256)[] sources)
     {
-        int attempts = sources.Length * (IsBuildServer ? 6 : 1);
+        int attempts = sources.Length * (IsBuildServer ? 6 : 3);
         var random = new Random(Guid.NewGuid().GetHashCode());
         using var client = new HttpClient();
 

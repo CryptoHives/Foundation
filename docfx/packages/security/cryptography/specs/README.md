@@ -326,7 +326,8 @@ This folder describes the test vectors for the algorithms in this package, and w
 
 > **Camellia:** validated against RFC 3713 and all ECB vectors of the designers in
 > [t_camellia.txt](https://info.isl.ntt.co.jp/crypt/eng/camellia/dl/cryptrec/t_camellia.txt) by NTT, for
-> encryption and decryption. The file is not part of the repository; the tests download it on first use.
+> encryption and decryption. The file is not part of the repository; the tests download it from NTT on first
+> use, but not on build servers.
 
 ### Regional AEAD Modes
 

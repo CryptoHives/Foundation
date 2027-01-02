@@ -463,19 +463,6 @@ By the Ascon team. Offered by its authors under CC0 1.0:
 https://creativecommons.org/publicdomain/zero/1.0/
 
 ------------------------------------------------------------------------------
-Camellia test vectors
-https://info.isl.ntt.co.jp/crypt/eng/camellia/technology/
-
-Used in: tests/Security/Cryptography, downloaded when the tests run; mirrored in
-the GitHub release camellia-archive-1 of this repository. The file t_camellia.txt is
-unchanged.
-------------------------------------------------------------------------------
-
-Copyright (c) NTT, Inc.
-
-NTT states no license for this file. The project's own license does not extend to it.
-
-------------------------------------------------------------------------------
 Botan test vectors
 https://github.com/randombit/botan
 
