@@ -121,10 +121,13 @@ internal static class KnownOids
     /// <summary>1.3.36.3.3.2.8.1.1.13</summary>
     public static ReadOnlySpan<byte> BrainpoolP512r1 => [0x2B, 0x24, 0x03, 0x03, 0x02, 0x08, 0x01, 0x01, 0x0D];
 
-    // Signatures (RFC 4055, RFC 5758, RFC 3279)
+    // Signatures (RFC 4055, RFC 5758, RFC 3279, RFC 9688)
 
     /// <summary>1.2.840.113549.1.1.5</summary>
     public static ReadOnlySpan<byte> Sha1WithRsa => [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x05];
+
+    /// <summary>1.2.840.113549.1.1.14</summary>
+    public static ReadOnlySpan<byte> Sha224WithRsa => [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0E];
 
     /// <summary>1.2.840.113549.1.1.11</summary>
     public static ReadOnlySpan<byte> Sha256WithRsa => [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B];
@@ -135,6 +138,15 @@ internal static class KnownOids
     /// <summary>1.2.840.113549.1.1.13</summary>
     public static ReadOnlySpan<byte> Sha512WithRsa => [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0D];
 
+    /// <summary>2.16.840.1.101.3.4.3.14</summary>
+    public static ReadOnlySpan<byte> Sha3_256WithRsa => [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x0E];
+
+    /// <summary>2.16.840.1.101.3.4.3.15</summary>
+    public static ReadOnlySpan<byte> Sha3_384WithRsa => [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x0F];
+
+    /// <summary>2.16.840.1.101.3.4.3.16</summary>
+    public static ReadOnlySpan<byte> Sha3_512WithRsa => [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x10];
+
     /// <summary>1.2.840.113549.1.1.10</summary>
     public static ReadOnlySpan<byte> RsaPss => [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0A];
 
@@ -143,6 +155,9 @@ internal static class KnownOids
 
     /// <summary>1.2.840.10045.4.1</summary>
     public static ReadOnlySpan<byte> ECDsaWithSha1 => [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x01];
+
+    /// <summary>1.2.840.10045.4.3.1</summary>
+    public static ReadOnlySpan<byte> ECDsaWithSha224 => [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x01];
 
     /// <summary>1.2.840.10045.4.3.2</summary>
     public static ReadOnlySpan<byte> ECDsaWithSha256 => [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x02];
@@ -153,10 +168,22 @@ internal static class KnownOids
     /// <summary>1.2.840.10045.4.3.4</summary>
     public static ReadOnlySpan<byte> ECDsaWithSha512 => [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x04];
 
-    // Hashes (RFC 4055)
+    /// <summary>2.16.840.1.101.3.4.3.10</summary>
+    public static ReadOnlySpan<byte> ECDsaWithSha3_256 => [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x0A];
+
+    /// <summary>2.16.840.1.101.3.4.3.11</summary>
+    public static ReadOnlySpan<byte> ECDsaWithSha3_384 => [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x0B];
+
+    /// <summary>2.16.840.1.101.3.4.3.12</summary>
+    public static ReadOnlySpan<byte> ECDsaWithSha3_512 => [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x0C];
+
+    // Hashes (RFC 4055, RFC 9688)
 
     /// <summary>1.3.14.3.2.26</summary>
     public static ReadOnlySpan<byte> Sha1 => [0x2B, 0x0E, 0x03, 0x02, 0x1A];
+
+    /// <summary>2.16.840.1.101.3.4.2.4</summary>
+    public static ReadOnlySpan<byte> Sha224 => [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x04];
 
     /// <summary>2.16.840.1.101.3.4.2.1</summary>
     public static ReadOnlySpan<byte> Sha256 => [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01];
@@ -166,6 +193,15 @@ internal static class KnownOids
 
     /// <summary>2.16.840.1.101.3.4.2.3</summary>
     public static ReadOnlySpan<byte> Sha512 => [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03];
+
+    /// <summary>2.16.840.1.101.3.4.2.8</summary>
+    public static ReadOnlySpan<byte> Sha3_256 => [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x08];
+
+    /// <summary>2.16.840.1.101.3.4.2.9</summary>
+    public static ReadOnlySpan<byte> Sha3_384 => [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x09];
+
+    /// <summary>2.16.840.1.101.3.4.2.10</summary>
+    public static ReadOnlySpan<byte> Sha3_512 => [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x0A];
 
     /// <summary>Returns the curve, or <c>null</c> if it is not known.</summary>
     /// <param name="oid">The DER content bytes.</param>

@@ -20,6 +20,12 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
 {
     private const int Sha1Length = 20;
 
+    // The platform has no names for these on all targets. The algorithms below need them, so they come first.
+    private static readonly HashAlgorithmName _sha224 = new("SHA224");
+    private static readonly HashAlgorithmName _sha3_256 = new("SHA3-256");
+    private static readonly HashAlgorithmName _sha3_384 = new("SHA3-384");
+    private static readonly HashAlgorithmName _sha3_512 = new("SHA3-512");
+
     private readonly ObjectIdentifier _oid;
     private string? _oidString;
 
@@ -48,6 +54,15 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
     /// <summary>Gets RSA PKCS#1 v1.5 with SHA-512.</summary>
     public static CertificateSignatureAlgorithm RsaPkcs1Sha512 { get; } = CreateRsaPkcs1(KnownOids.Sha512WithRsa);
 
+    /// <summary>Gets RSA PKCS#1 v1.5 with SHA3-256.</summary>
+    public static CertificateSignatureAlgorithm RsaPkcs1Sha3_256 { get; } = CreateRsaPkcs1(KnownOids.Sha3_256WithRsa);
+
+    /// <summary>Gets RSA PKCS#1 v1.5 with SHA3-384.</summary>
+    public static CertificateSignatureAlgorithm RsaPkcs1Sha3_384 { get; } = CreateRsaPkcs1(KnownOids.Sha3_384WithRsa);
+
+    /// <summary>Gets RSA PKCS#1 v1.5 with SHA3-512.</summary>
+    public static CertificateSignatureAlgorithm RsaPkcs1Sha3_512 { get; } = CreateRsaPkcs1(KnownOids.Sha3_512WithRsa);
+
     /// <summary>Gets RSASSA-PSS with SHA-256 and a salt of the hash length.</summary>
     public static CertificateSignatureAlgorithm RsaPssSha256 { get; } = CreateRsaPss(KnownOids.Sha256, 32);
 
@@ -57,6 +72,15 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
     /// <summary>Gets RSASSA-PSS with SHA-512 and a salt of the hash length.</summary>
     public static CertificateSignatureAlgorithm RsaPssSha512 { get; } = CreateRsaPss(KnownOids.Sha512, 64);
 
+    /// <summary>Gets RSASSA-PSS with SHA3-256 and a salt of the hash length.</summary>
+    public static CertificateSignatureAlgorithm RsaPssSha3_256 { get; } = CreateRsaPss(KnownOids.Sha3_256, 32);
+
+    /// <summary>Gets RSASSA-PSS with SHA3-384 and a salt of the hash length.</summary>
+    public static CertificateSignatureAlgorithm RsaPssSha3_384 { get; } = CreateRsaPss(KnownOids.Sha3_384, 48);
+
+    /// <summary>Gets RSASSA-PSS with SHA3-512 and a salt of the hash length.</summary>
+    public static CertificateSignatureAlgorithm RsaPssSha3_512 { get; } = CreateRsaPss(KnownOids.Sha3_512, 64);
+
     /// <summary>Gets ECDSA with SHA-256.</summary>
     public static CertificateSignatureAlgorithm ECDsaSha256 { get; } = CreateWithoutParameters(KnownOids.ECDsaWithSha256);
 
@@ -65,6 +89,15 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
 
     /// <summary>Gets ECDSA with SHA-512.</summary>
     public static CertificateSignatureAlgorithm ECDsaSha512 { get; } = CreateWithoutParameters(KnownOids.ECDsaWithSha512);
+
+    /// <summary>Gets ECDSA with SHA3-256.</summary>
+    public static CertificateSignatureAlgorithm ECDsaSha3_256 { get; } = CreateWithoutParameters(KnownOids.ECDsaWithSha3_256);
+
+    /// <summary>Gets ECDSA with SHA3-384.</summary>
+    public static CertificateSignatureAlgorithm ECDsaSha3_384 { get; } = CreateWithoutParameters(KnownOids.ECDsaWithSha3_384);
+
+    /// <summary>Gets ECDSA with SHA3-512.</summary>
+    public static CertificateSignatureAlgorithm ECDsaSha3_512 { get; } = CreateWithoutParameters(KnownOids.ECDsaWithSha3_512);
 
     /// <summary>Gets Ed25519.</summary>
     public static CertificateSignatureAlgorithm Ed25519 { get; } = CreateWithoutParameters(KnownOids.Ed25519);
@@ -99,6 +132,12 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
     internal SignatureScheme Scheme { get; }
 
     internal int SaltLength { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether a key that is limited to this PSS algorithm can sign.
+    /// </summary>
+    internal bool CanLimitKey =>
+        Scheme == SignatureScheme.RsaPss && GetRsaPss(HashAlgorithm!.Value) is { } supported && SaltLength <= supported.SaltLength;
 
     /// <summary>
     /// Gets the algorithm for an ML-DSA parameter set.
@@ -174,7 +213,9 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
     /// <param name="key">The public key.</param>
     /// <returns>The algorithm, or <c>null</c> if the key cannot sign or is only supported for verification.</returns>
     internal static CertificateSignatureAlgorithm? GetDefault(CertificatePublicKey key) => key.Algorithm switch {
-        CertificateKeyAlgorithm.Rsa => key.KeySizeBits >= CertificatePublicKey.MinRsaSigningBits ? RsaPkcs1Sha256 : null,
+        _ when key.IsRsa && key.KeySizeBits < CertificatePublicKey.MinRsaSigningBits => null,
+        CertificateKeyAlgorithm.Rsa => RsaPkcs1Sha256,
+        CertificateKeyAlgorithm.RsaPss => GetRsaPss(key.PssHash ?? HashAlgorithmName.SHA256) is { } pss && pss.Fits(key) ? pss : null,
         CertificateKeyAlgorithm.ECDsa => key.KeySizeBits switch {
             _ when !key.IsNistCurve => null,
             256 => ECDsaSha256,
@@ -192,7 +233,9 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
     /// </summary>
     /// <param name="key">The public key.</param>
     internal bool Fits(CertificatePublicKey key) => Scheme switch {
-        SignatureScheme.RsaPkcs1 or SignatureScheme.RsaPss => key.Algorithm == CertificateKeyAlgorithm.Rsa,
+        SignatureScheme.RsaPkcs1 => key.Algorithm == CertificateKeyAlgorithm.Rsa,
+        // RFC 4055 section 3.3
+        SignatureScheme.RsaPss => key.IsRsa && (key.PssHash is null || (key.PssHash == HashAlgorithm && SaltLength >= key.MinPssSaltLength)),
         SignatureScheme.ECDsa => key.Algorithm == CertificateKeyAlgorithm.ECDsa,
         SignatureScheme.Message => _oid.Equals(key.Oid),
         _ => false
@@ -204,50 +247,40 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
     /// <param name="key">The public key.</param>
     /// <param name="allowLegacy">Whether the caller has opted in to short RSA keys and SHA-1.</param>
     internal bool CanSignWith(CertificatePublicKey key, bool allowLegacy = false) => Fits(key) && (allowLegacy || GetDefault(key) is not null) && Scheme switch {
-        SignatureScheme.RsaPkcs1 => (allowLegacy && Equals(RsaPkcs1Sha1)) || Equals(RsaPkcs1Sha256) || Equals(RsaPkcs1Sha384) || Equals(RsaPkcs1Sha512),
-        SignatureScheme.RsaPss => Equals(RsaPssSha256) || Equals(RsaPssSha384) || Equals(RsaPssSha512),
-        SignatureScheme.ECDsa => HashAlgorithm != HashAlgorithmName.SHA1,
+        SignatureScheme.RsaPkcs1 => Equals(GetRsaPkcs1(HashAlgorithm!.Value, allowLegacy)),
+        SignatureScheme.RsaPss => Equals(GetRsaPss(HashAlgorithm!.Value)),
+        SignatureScheme.ECDsa => !IsLegacyHash(HashAlgorithm),
         _ => true
     };
 
-    private static CertificateSignatureAlgorithm Parse(ReadOnlyMemory<byte> encoded)
+    /// <summary>
+    /// Returns whether a hash is only accepted for older devices and certificates.
+    /// </summary>
+    /// <param name="hashAlgorithm">The hash algorithm, or <c>null</c> if the signature algorithm has no choice.</param>
+    internal static bool IsLegacyHash(HashAlgorithmName? hashAlgorithm) =>
+        hashAlgorithm == HashAlgorithmName.SHA1 || hashAlgorithm == _sha224;
+
+    /// <summary>
+    /// Returns the DER-encoded parameters, or nothing if there are none.
+    /// </summary>
+    internal ReadOnlyMemory<byte> GetParameters()
     {
-        var reader = new AsnReader(encoded, AsnEncodingRules.DER);
-        ObjectIdentifier oid = reader.ReadAlgorithmIdentifier(out ReadOnlyMemory<byte> value, out ReadOnlyMemory<byte> parameters);
-        reader.ThrowIfNotEmpty();
-
-        ReadOnlySpan<byte> content = oid.Content;
-        if (GetRsaPkcs1Hash(content) is { } rsaHash)
-        {
-            CheckNullOrAbsent(parameters);
-            return new CertificateSignatureAlgorithm(oid, value, SignatureScheme.RsaPkcs1, rsaHash);
-        }
-
-        if (content.SequenceEqual(KnownOids.RsaPss)) return ParseRsaPss(oid, value, parameters);
-
-        HashAlgorithmName? ecdsaHash = GetECDsaHash(content);
-        bool signsMessage = content.SequenceEqual(KnownOids.Ed25519)
-            || content.SequenceEqual(KnownOids.Ed448)
-            || PqcOids.GetMLDsa(content) is not null
-            || PqcOids.GetSlhDsa(content) is not null;
-        if (ecdsaHash is null && !signsMessage)
-            return new CertificateSignatureAlgorithm(oid, value, SignatureScheme.Unknown, null);
-
-        if (!parameters.IsEmpty) throw new AsnContentException("The algorithm must not have parameters.");
-        return new CertificateSignatureAlgorithm(
-            oid, value, signsMessage ? SignatureScheme.Message : SignatureScheme.ECDsa, ecdsaHash);
+        new AsnReader(EncodedAlgorithmIdentifier, AsnEncodingRules.DER).ReadAlgorithmIdentifier(out _, out ReadOnlyMemory<byte> parameters);
+        return parameters;
     }
 
-    // RSASSA-PSS-params, RFC 4055 section 3.1
-    private static CertificateSignatureAlgorithm ParseRsaPss(
-        ObjectIdentifier oid, ReadOnlyMemory<byte> encoded, ReadOnlyMemory<byte> parameters)
+    /// <summary>
+    /// Reads <c>RSASSA-PSS-params</c> (RFC 4055 section 3.1), which a signature or a key has.
+    /// </summary>
+    /// <param name="parameters">The DER encoding.</param>
+    /// <param name="hash">The hash, which the mask generation function uses too.</param>
+    /// <param name="saltLength">The salt length in bytes.</param>
+    /// <exception cref="AsnContentException">The parameters are malformed or not supported.</exception>
+    internal static void ReadPssParameters(ReadOnlyMemory<byte> parameters, out HashAlgorithmName hash, out int saltLength)
     {
-        if (parameters.IsEmpty) throw new AsnContentException("The RSASSA-PSS parameters are missing.");
-
         AsnReader reader = new AsnReader(parameters, AsnEncodingRules.DER).ReadSequence();
-        HashAlgorithmName hash = HashAlgorithmName.SHA1;
-        HashAlgorithmName maskHash = HashAlgorithmName.SHA1;
-        int saltLength = Sha1Length;
+        hash = HashAlgorithmName.SHA1;
+        saltLength = Sha1Length;
 
         if (TryReadField(reader, 0) is { } hashReader)
         {
@@ -255,6 +288,7 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
             hashReader.ThrowIfNotEmpty();
         }
 
+        HashAlgorithmName maskHash = HashAlgorithmName.SHA1;
         if (TryReadField(reader, 1) is { } maskReader)
         {
             ObjectIdentifier mask = maskReader.ReadAlgorithmIdentifier(out _, out ReadOnlyMemory<byte> maskParameters);
@@ -283,8 +317,61 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
 
         reader.ThrowIfNotEmpty();
         if (hash != maskHash) throw new AsnContentException("The mask generation function has to use the hash of the signature.");
+    }
 
-        return new CertificateSignatureAlgorithm(oid, encoded, SignatureScheme.RsaPss, hash, saltLength);
+    private static CertificateSignatureAlgorithm? GetRsaPkcs1(HashAlgorithmName hash, bool allowLegacy) => hash.Name switch {
+        "SHA1" => allowLegacy ? RsaPkcs1Sha1 : null,
+        "SHA256" => RsaPkcs1Sha256,
+        "SHA384" => RsaPkcs1Sha384,
+        "SHA512" => RsaPkcs1Sha512,
+        "SHA3-256" => RsaPkcs1Sha3_256,
+        "SHA3-384" => RsaPkcs1Sha3_384,
+        "SHA3-512" => RsaPkcs1Sha3_512,
+        _ => null
+    };
+
+    private static CertificateSignatureAlgorithm? GetRsaPss(HashAlgorithmName hash) => hash.Name switch {
+        "SHA256" => RsaPssSha256,
+        "SHA384" => RsaPssSha384,
+        "SHA512" => RsaPssSha512,
+        "SHA3-256" => RsaPssSha3_256,
+        "SHA3-384" => RsaPssSha3_384,
+        "SHA3-512" => RsaPssSha3_512,
+        _ => null
+    };
+
+    private static CertificateSignatureAlgorithm Parse(ReadOnlyMemory<byte> encoded)
+    {
+        var reader = new AsnReader(encoded, AsnEncodingRules.DER);
+        ObjectIdentifier oid = reader.ReadAlgorithmIdentifier(out ReadOnlyMemory<byte> value, out ReadOnlyMemory<byte> parameters);
+        reader.ThrowIfNotEmpty();
+
+        ReadOnlySpan<byte> content = oid.Content;
+        if (GetRsaPkcs1Hash(content) is { } rsaHash)
+        {
+            CheckNullOrAbsent(parameters);
+            return new CertificateSignatureAlgorithm(oid, value, SignatureScheme.RsaPkcs1, rsaHash);
+        }
+
+        if (content.SequenceEqual(KnownOids.RsaPss))
+        {
+            if (parameters.IsEmpty) throw new AsnContentException("The RSASSA-PSS parameters are missing.");
+
+            ReadPssParameters(parameters, out HashAlgorithmName pssHash, out int saltLength);
+            return new CertificateSignatureAlgorithm(oid, value, SignatureScheme.RsaPss, pssHash, saltLength);
+        }
+
+        HashAlgorithmName? ecdsaHash = GetECDsaHash(content);
+        bool signsMessage = content.SequenceEqual(KnownOids.Ed25519)
+            || content.SequenceEqual(KnownOids.Ed448)
+            || PqcOids.GetMLDsa(content) is not null
+            || PqcOids.GetSlhDsa(content) is not null;
+        if (ecdsaHash is null && !signsMessage)
+            return new CertificateSignatureAlgorithm(oid, value, SignatureScheme.Unknown, null);
+
+        if (!parameters.IsEmpty) throw new AsnContentException("The algorithm must not have parameters.");
+        return new CertificateSignatureAlgorithm(
+            oid, value, signsMessage ? SignatureScheme.Message : SignatureScheme.ECDsa, ecdsaHash);
     }
 
     private static AsnReader? TryReadField(AsnReader reader, int tagNumber)
@@ -301,6 +388,10 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
         if (content.SequenceEqual(KnownOids.Sha256)) return HashAlgorithmName.SHA256;
         if (content.SequenceEqual(KnownOids.Sha384)) return HashAlgorithmName.SHA384;
         if (content.SequenceEqual(KnownOids.Sha512)) return HashAlgorithmName.SHA512;
+        if (content.SequenceEqual(KnownOids.Sha3_256)) return _sha3_256;
+        if (content.SequenceEqual(KnownOids.Sha3_384)) return _sha3_384;
+        if (content.SequenceEqual(KnownOids.Sha3_512)) return _sha3_512;
+        if (content.SequenceEqual(KnownOids.Sha224)) return _sha224;
         if (content.SequenceEqual(KnownOids.Sha1)) return HashAlgorithmName.SHA1;
         throw new AsnContentException("The hash algorithm is not supported.");
     }
@@ -316,6 +407,10 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
         if (oid.SequenceEqual(KnownOids.Sha256WithRsa)) return HashAlgorithmName.SHA256;
         if (oid.SequenceEqual(KnownOids.Sha384WithRsa)) return HashAlgorithmName.SHA384;
         if (oid.SequenceEqual(KnownOids.Sha512WithRsa)) return HashAlgorithmName.SHA512;
+        if (oid.SequenceEqual(KnownOids.Sha3_256WithRsa)) return _sha3_256;
+        if (oid.SequenceEqual(KnownOids.Sha3_384WithRsa)) return _sha3_384;
+        if (oid.SequenceEqual(KnownOids.Sha3_512WithRsa)) return _sha3_512;
+        if (oid.SequenceEqual(KnownOids.Sha224WithRsa)) return _sha224;
         if (oid.SequenceEqual(KnownOids.Sha1WithRsa)) return HashAlgorithmName.SHA1;
         return null;
     }
@@ -325,6 +420,10 @@ public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignat
         if (oid.SequenceEqual(KnownOids.ECDsaWithSha256)) return HashAlgorithmName.SHA256;
         if (oid.SequenceEqual(KnownOids.ECDsaWithSha384)) return HashAlgorithmName.SHA384;
         if (oid.SequenceEqual(KnownOids.ECDsaWithSha512)) return HashAlgorithmName.SHA512;
+        if (oid.SequenceEqual(KnownOids.ECDsaWithSha3_256)) return _sha3_256;
+        if (oid.SequenceEqual(KnownOids.ECDsaWithSha3_384)) return _sha3_384;
+        if (oid.SequenceEqual(KnownOids.ECDsaWithSha3_512)) return _sha3_512;
+        if (oid.SequenceEqual(KnownOids.ECDsaWithSha224)) return _sha224;
         if (oid.SequenceEqual(KnownOids.ECDsaWithSha1)) return HashAlgorithmName.SHA1;
         return null;
     }

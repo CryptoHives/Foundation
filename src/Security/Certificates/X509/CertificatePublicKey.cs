@@ -20,8 +20,11 @@ using SlhDsaAlgorithm = CryptoHives.Foundation.Security.Cryptography.Dsa.SlhDsaA
 /// </summary>
 public enum CertificateKeyAlgorithm
 {
-    /// <summary>RSA.</summary>
+    /// <summary>RSA for signatures with any padding and for encryption.</summary>
     Rsa,
+
+    /// <summary>RSA for RSASSA-PSS signatures only (RFC 4055).</summary>
+    RsaPss,
 
     /// <summary>An elliptic curve key, for ECDSA.</summary>
     ECDsa,
@@ -103,6 +106,17 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
 
     /// <summary>Gets the size of an RSA or EC key, otherwise 0.</summary>
     internal int KeySizeBits { get; private set; }
+
+    internal bool IsRsa => Algorithm is CertificateKeyAlgorithm.Rsa or CertificateKeyAlgorithm.RsaPss;
+
+    /// <summary>Gets the DER-encoded parameters of the key algorithm, which can be empty.</summary>
+    internal ReadOnlyMemory<byte> AlgorithmParameters { get; private set; }
+
+    /// <summary>Gets the only hash that an RSA key for PSS allows, or <c>null</c> if it allows any.</summary>
+    internal HashAlgorithmName? PssHash { get; private set; }
+
+    /// <summary>Gets the shortest salt that an RSA key for PSS allows, if it has a <see cref="PssHash"/>.</summary>
+    internal int MinPssSaltLength { get; private set; }
 
     internal bool IsNistCurve =>
         _curve == WeierstrassCurve.P256 || _curve == WeierstrassCurve.P384 || _curve == WeierstrassCurve.P521;
@@ -205,7 +219,11 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
         }
     }
 
-    internal static CertificatePublicKey FromRsa(ReadOnlySpan<byte> modulus, ReadOnlySpan<byte> exponent)
+    internal static CertificatePublicKey FromRsa(ReadOnlySpan<byte> modulus, ReadOnlySpan<byte> exponent) =>
+        FromRsa(KnownOids.RsaEncryption, X509DerEncoding.Null, modulus, exponent);
+
+    internal static CertificatePublicKey FromRsa(
+        ReadOnlySpan<byte> oid, ReadOnlySpan<byte> parameters, ReadOnlySpan<byte> modulus, ReadOnlySpan<byte> exponent)
     {
         using var pooled = PooledAsnWriter.Get();
         AsnWriter writer = pooled.Writer;
@@ -215,7 +233,7 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
             writer.WriteIntegerUnsigned(X509DerEncoding.TrimLeadingZeros(exponent));
         }
 
-        return Create(KnownOids.RsaEncryption, X509DerEncoding.Null, writer.Encode());
+        return Create(oid, parameters, writer.Encode());
     }
 
     internal static CertificatePublicKey FromPoint(WeierstrassCurve curve, ReadOnlySpan<byte> x, ReadOnlySpan<byte> y)
@@ -280,13 +298,24 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
         ReadOnlyMemory<byte> keyBits = sequence.ReadBitStringBytes();
         sequence.ThrowIfNotEmpty();
 
-        var key = new CertificatePublicKey(oid, encoded, keyBits);
+        var key = new CertificatePublicKey(oid, encoded, keyBits) { AlgorithmParameters = parameters };
         ReadOnlySpan<byte> content = oid.Content;
 
         if (content.SequenceEqual(KnownOids.RsaEncryption))
         {
             Check(parameters.Span.SequenceEqual(X509DerEncoding.Null), "The parameters of an RSA key have to be NULL.");
-            key.ReadRsa();
+            key.ReadRsa(CertificateKeyAlgorithm.Rsa);
+        }
+        else if (content.SequenceEqual(KnownOids.RsaPss))
+        {
+            if (!parameters.IsEmpty)
+            {
+                CertificateSignatureAlgorithm.ReadPssParameters(parameters, out HashAlgorithmName hash, out int saltLength);
+                key.PssHash = hash;
+                key.MinPssSaltLength = saltLength;
+            }
+
+            key.ReadRsa(CertificateKeyAlgorithm.RsaPss);
         }
         else if (content.SequenceEqual(KnownOids.ECPublicKey))
         {
@@ -301,7 +330,7 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
         return key;
     }
 
-    private void ReadRsa()
+    private void ReadRsa(CertificateKeyAlgorithm algorithm)
     {
         var reader = new AsnReader(KeyBits, AsnEncodingRules.DER);
         AsnReader sequence = reader.ReadSequence();
@@ -316,7 +345,7 @@ public sealed class CertificatePublicKey : IEquatable<CertificatePublicKey>
         bool isExponentOne = exponent.Length == 1 && exponent[0] == 1;
         Check((modulus[^1] & 1) != 0 && (exponent[^1] & 1) != 0 && !isExponentOne, "The RSA key is not valid.");
 
-        Algorithm = CertificateKeyAlgorithm.Rsa;
+        Algorithm = algorithm;
         KeySizeBits = RSAPss.GetBitLength(modulus);
         if (KeySizeBits < MinRsaBits) throw new NotSupportedException("The RSA key is too small.");
         _rsaKey = new RSAKeyParameters(modulus, exponent);

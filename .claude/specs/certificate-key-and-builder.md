@@ -100,15 +100,15 @@ Signatures are a proposal. Names may change in review; the behaviour in sections
 requirement.
 
 ```csharp
-public enum CertificateKeyAlgorithm { Rsa, ECDsa, Ed25519, Ed448, X25519, X448, MLDsa, SlhDsa, MLKem }
+public enum CertificateKeyAlgorithm { Rsa, RsaPss, ECDsa, Ed25519, Ed448, X25519, X448, MLDsa, SlhDsa, MLKem }
 
 /// Algorithm identifier of a signature: OID plus encoded parameters. Immutable, value equality.
 public sealed class CertificateSignatureAlgorithm : IEquatable<CertificateSignatureAlgorithm>
 {
-    public static CertificateSignatureAlgorithm RsaPkcs1Sha256 { get; }   // also Sha384, Sha512
+    public static CertificateSignatureAlgorithm RsaPkcs1Sha256 { get; }   // also Sha384, Sha512, Sha3_256, Sha3_384, Sha3_512
     public static CertificateSignatureAlgorithm RsaPkcs1Sha1 { get; }     // only with CreateLegacy
-    public static CertificateSignatureAlgorithm RsaPssSha256 { get; }     // also Sha384, Sha512
-    public static CertificateSignatureAlgorithm ECDsaSha256 { get; }      // also Sha384, Sha512
+    public static CertificateSignatureAlgorithm RsaPssSha256 { get; }     // as for PKCS#1 v1.5
+    public static CertificateSignatureAlgorithm ECDsaSha256 { get; }      // as for PKCS#1 v1.5
     public static CertificateSignatureAlgorithm Ed25519 { get; }
     public static CertificateSignatureAlgorithm Ed448 { get; }
     public static CertificateSignatureAlgorithm ForMLDsa(MLDsaAlgorithm algorithm);
@@ -150,6 +150,7 @@ public abstract class CertificateKey : IDisposable
     protected CertificateKey(CertificatePublicKey publicKey);
 
     public static CertificateKey Create(RSA key);
+    public static CertificateKey CreateRsaPss(RSA key, CertificateSignatureAlgorithm? algorithm = null);   // signs with PSS only
     [Obsolete] public static CertificateKey CreateLegacy(RSA key);      // from 1024 bits, SHA-1 possible
     public static CertificateKey Create(ECDsa key);
     public static CertificateKey GenerateECDsa(string curveName);
@@ -289,8 +290,9 @@ are the temporary values within `MontgomeryContext`, which take their buffers fr
 
 | Key | Private operation | Default signature | Also allowed |
 | --- | --- | --- | --- |
-| RSA | Managed `RSAPkcs1` and `RSAPss` | PKCS#1 v1.5 with SHA-256 | PKCS#1 with SHA-384/512, PSS with SHA-256/384/512 |
-| EC P-256, P-384, P-521 | Managed `ECDsaCore`, nonce from RFC 6979 | SHA-256, SHA-384, SHA-512 by curve size | Any of the three |
+| RSA | Managed `RSAPkcs1` and `RSAPss` | PKCS#1 v1.5 with SHA-256 | PKCS#1 with SHA-384/512 and SHA3-256/384/512, PSS with SHA-256/384/512 and SHA3-256/384/512 |
+| RSA for PSS only | Managed `RSAPss` | PSS with the hash of the key parameters, or SHA-256 | PSS, as far as the key parameters allow |
+| EC P-256, P-384, P-521 | Managed `ECDsaCore`, nonce from RFC 6979 | SHA-256, SHA-384, SHA-512 by curve size | Any of the three, and SHA3-256/384/512 |
 | Ed25519, Ed448 | Managed | Itself | Nothing |
 | ML-DSA | Managed `MLDsa.SignData`, empty context | Itself | Nothing |
 | SLH-DSA | Managed `SlhDsa.SignData`, empty context | Itself | Nothing |
@@ -303,7 +305,7 @@ are the temporary values within `MontgomeryContext`, which take their buffers fr
   Basic128Rsa15 and Basic256. It accepts keys from 1024 bits, and `RsaPkcs1Sha1` only signs with such a key.
   It is marked `[Obsolete]`, so each use gives a compiler warning, and SHA-256 stays its default. There is no
   legacy option for ECDSA, PSS or external keys.
-- Verifying SHA-1 works; whether it is acceptable is a policy for chain validation.
+- Verifying SHA-1 and SHA-224 works; whether it is acceptable is a policy for chain validation.
 - Managed ECDSA returns `r || s`; convert it to DER. The ML-DSA and SLH-DSA signature is the raw
   signature as the BIT STRING content.
 - `ECDsa.ExportParameters` does not exist on net462. There `Create(ECDsa)` throws
@@ -387,9 +389,11 @@ synchronous callback.
 | Algorithm | Write | Accept when reading | Source |
 | --- | --- | --- | --- |
 | `rsaEncryption` key | NULL | NULL | RFC 4055 §1.2, §6 |
+| `id-RSASSA-PSS` key | Absent, or PSS parameters | Absent, or PSS parameters | RFC 4055 §1.2, §3.1 |
 | `sha*WithRSAEncryption` | NULL | NULL or absent | RFC 4055 §5 |
 | RSASSA-PSS | Present; see below | Present; absent hash, MGF, salt and trailer mean the defaults SHA-1, MGF1-SHA-1, 20, 1 | RFC 4055 §3.1 |
-| `ecdsa-with-SHA*` | Absent | Absent | RFC 5758 §3.2 |
+| PKCS#1 v1.5 with SHA-3 | NULL | NULL or absent | RFC 9688 §3.1 |
+| `ecdsa-with-SHA*`, also with SHA-3 | Absent | Absent | RFC 5758 §3.2, RFC 9688 §3.2 |
 | EC public key | Named curve OID | Named curve OID only | RFC 5480 (check) |
 | Ed25519, Ed448, X25519, X448 | Absent | Absent | RFC 8410 §3 |
 | ML-DSA | Absent | Absent | RFC 9881 §2 |
@@ -1348,9 +1352,11 @@ The last steps add what is still missing. They do not depend on each other, exce
       nonRepudiation; for a CA, keyCertSign or cRLSign is enough as well. PKCS#8, PEM and PFX keep the identifier.
     - SHA-224 with ECDSA (1.2.840.10045.4.3.1), RSA PKCS#1 v1.5 (1.2.840.113549.1.1.14) and PSS: verification only.
     - SHA3-256, SHA3-384 and SHA3-512 with ECDSA (2.16.840.1.101.3.4.3.10 to .12) and RSA PKCS#1 v1.5 (.14 to .16), and with
-      PSS. The managed RSA code has SHA-3, and SHA-224 for verification (#447). Only this package does not know the
-      identifiers yet.
-    - Tests: certificates made by OpenSSL and BouncyCastle for each identifier. A key for PSS only with a PKCS#1 v1.5 signature,
+      PSS, for signing and verification.
+    - `CertificateKey.CreateRsaPss` creates a key for PSS only. It is a key algorithm of its own, `RsaPss`, as it has other rules
+      for the key usage and does not encrypt.
+    - Tests: certificates made by OpenSSL and BouncyCastle for each identifier. Neither makes certificates with PSS and SHA-3, so
+      only the signatures are compared with BouncyCastle there. A key for PSS only with a PKCS#1 v1.5 signature,
       a different hash or a shorter salt is not valid.
 
 ### Tests
@@ -1403,7 +1409,7 @@ Before the merge:
       against the netstandard libraries.
 - [ ] **Test runs:** the full suites on Linux and macOS with the current code, and the full Cryptography suite on .NET 10.
 - [ ] **Step 23:** issue certificates, CRLs, OCSP responses and requests with Brainpool keys.
-- [ ] **Step 26:** RSA keys for PSS only, and signatures with SHA-224 and SHA-3.
+- [x] **Step 26:** RSA keys for PSS only, signatures with SHA-3, and SHA-224 for verification.
 - [ ] **Documentation:** a README and docs pages for the Certificates package, with an example that downloads CRLs. Update the
       lists of known gaps and planned work in the PR description.
 

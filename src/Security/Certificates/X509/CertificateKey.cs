@@ -107,6 +107,27 @@ public abstract class CertificateKey : IDisposable
     }
 
     /// <summary>
+    /// Creates a key that only signs with RSASSA-PSS, from the parameters of an RSA key, which are copied.
+    /// </summary>
+    /// <param name="key">The key, which stays the caller's to dispose.</param>
+    /// <param name="algorithm">The PSS algorithm whose hash is the only one for the key, and whose salt length is the shortest, or
+    /// <c>null</c> if the key can use any.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">The key has less than 2048 bits, or <paramref name="algorithm"/> is not a PSS algorithm
+    /// that can sign.</exception>
+    /// <exception cref="CryptographicException">The private key cannot be exported, or is not valid.</exception>
+    /// <remarks>Many implementations do not support certificates with such a key. <see cref="Create(RSA)"/> creates one that can
+    /// sign with PSS too.</remarks>
+    public static CertificateKey CreateRsaPss(RSA key, CertificateSignatureAlgorithm? algorithm = null)
+    {
+        if (key is null) throw new ArgumentNullException(nameof(key));
+        if (algorithm is { CanLimitKey: false })
+            throw new ArgumentException($"The algorithm {algorithm} cannot limit an RSA key for PSS.", nameof(algorithm));
+
+        return RsaCertificateKey.ImportPss(key, algorithm is null ? default : algorithm.GetParameters().Span);
+    }
+
+    /// <summary>
     /// Creates a key for old devices from an RSA key of at least 1024 bits, which can also sign with
     /// <see cref="CertificateSignatureAlgorithm.RsaPkcs1Sha1"/>.
     /// </summary>

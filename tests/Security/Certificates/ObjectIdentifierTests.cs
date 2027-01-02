@@ -53,19 +53,31 @@ public class ObjectIdentifierTests
             AssertMatches("1.3.36.3.3.2.8.1.1.11", KnownOids.BrainpoolP384r1);
             AssertMatches("1.3.36.3.3.2.8.1.1.13", KnownOids.BrainpoolP512r1);
             AssertMatches("1.2.840.113549.1.1.5", KnownOids.Sha1WithRsa);
+            AssertMatches("1.2.840.113549.1.1.14", KnownOids.Sha224WithRsa);
             AssertMatches("1.2.840.113549.1.1.11", KnownOids.Sha256WithRsa);
             AssertMatches("1.2.840.113549.1.1.12", KnownOids.Sha384WithRsa);
             AssertMatches("1.2.840.113549.1.1.13", KnownOids.Sha512WithRsa);
+            AssertMatches("2.16.840.1.101.3.4.3.14", KnownOids.Sha3_256WithRsa);
+            AssertMatches("2.16.840.1.101.3.4.3.15", KnownOids.Sha3_384WithRsa);
+            AssertMatches("2.16.840.1.101.3.4.3.16", KnownOids.Sha3_512WithRsa);
             AssertMatches("1.2.840.113549.1.1.10", KnownOids.RsaPss);
             AssertMatches("1.2.840.113549.1.1.8", KnownOids.Mgf1);
             AssertMatches("1.2.840.10045.4.1", KnownOids.ECDsaWithSha1);
+            AssertMatches("1.2.840.10045.4.3.1", KnownOids.ECDsaWithSha224);
             AssertMatches("1.2.840.10045.4.3.2", KnownOids.ECDsaWithSha256);
             AssertMatches("1.2.840.10045.4.3.3", KnownOids.ECDsaWithSha384);
             AssertMatches("1.2.840.10045.4.3.4", KnownOids.ECDsaWithSha512);
+            AssertMatches("2.16.840.1.101.3.4.3.10", KnownOids.ECDsaWithSha3_256);
+            AssertMatches("2.16.840.1.101.3.4.3.11", KnownOids.ECDsaWithSha3_384);
+            AssertMatches("2.16.840.1.101.3.4.3.12", KnownOids.ECDsaWithSha3_512);
             AssertMatches("1.3.14.3.2.26", KnownOids.Sha1);
+            AssertMatches("2.16.840.1.101.3.4.2.4", KnownOids.Sha224);
             AssertMatches("2.16.840.1.101.3.4.2.1", KnownOids.Sha256);
             AssertMatches("2.16.840.1.101.3.4.2.2", KnownOids.Sha384);
             AssertMatches("2.16.840.1.101.3.4.2.3", KnownOids.Sha512);
+            AssertMatches("2.16.840.1.101.3.4.2.8", KnownOids.Sha3_256);
+            AssertMatches("2.16.840.1.101.3.4.2.9", KnownOids.Sha3_384);
+            AssertMatches("2.16.840.1.101.3.4.2.10", KnownOids.Sha3_512);
         });
 
         static void AssertMatches(string oid, ReadOnlySpan<byte> content) =>

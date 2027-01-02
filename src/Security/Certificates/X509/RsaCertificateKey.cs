@@ -20,17 +20,20 @@ internal sealed class RsaCertificateKey : CertificateKey
     private readonly RSAKeyParameters _key;
     private readonly bool _allowsLegacy;
 
-    private RsaCertificateKey(CertificatePublicKey publicKey, RSAKeyParameters key, bool allowsLegacy) : base(publicKey)
+    private RsaCertificateKey(
+        CertificatePublicKey publicKey, RSAKeyParameters key, bool allowsLegacy, CertificateSignatureAlgorithm defaultAlgorithm)
+        : base(publicKey)
     {
         _key = key;
         _allowsLegacy = allowsLegacy;
+        DefaultSignatureAlgorithm = defaultAlgorithm;
     }
 
     /// <inheritdoc/>
     public override bool CanSign => true;
 
     /// <inheritdoc/>
-    public override CertificateSignatureAlgorithm DefaultSignatureAlgorithm => CertificateSignatureAlgorithm.RsaPkcs1Sha256;
+    public override CertificateSignatureAlgorithm DefaultSignatureAlgorithm { get; }
 
     private protected override bool ChecksSignatures => true;
 
@@ -41,7 +44,19 @@ internal sealed class RsaCertificateKey : CertificateKey
     /// </summary>
     /// <param name="key">The platform key.</param>
     /// <param name="allowLegacy">Whether the key can be short and can sign with SHA-1.</param>
-    public static RsaCertificateKey Import(RSA key, bool allowLegacy)
+    public static RsaCertificateKey Import(RSA key, bool allowLegacy) =>
+        Import(key, allowLegacy, KnownOids.RsaEncryption, X509DerEncoding.Null);
+
+    /// <summary>
+    /// Copies and checks the parameters of an RSA key that signs with PSS only.
+    /// </summary>
+    /// <param name="key">The platform key.</param>
+    /// <param name="parameters">The encoded parameters that limit the key, or empty.</param>
+    public static RsaCertificateKey ImportPss(RSA key, ReadOnlySpan<byte> parameters) =>
+        Import(key, allowLegacy: false, KnownOids.RsaPss, parameters);
+
+    private static RsaCertificateKey Import(
+        RSA key, bool allowLegacy, ReadOnlySpan<byte> oid, ReadOnlySpan<byte> algorithmParameters)
     {
         RSAParameters source;
         try
@@ -62,7 +77,7 @@ internal sealed class RsaCertificateKey : CertificateKey
         bool created = false;
         try
         {
-            CertificatePublicKey publicKey = CertificatePublicKey.FromRsa(source.Modulus, source.Exponent);
+            CertificatePublicKey publicKey = CertificatePublicKey.FromRsa(oid, algorithmParameters, source.Modulus, source.Exponent);
             int minimumBits = allowLegacy ? CertificatePublicKey.MinLegacyRsaSigningBits : CertificatePublicKey.MinRsaSigningBits;
             if (publicKey.KeySizeBits < minimumBits)
                 throw new ArgumentException($"An RSA key needs at least {minimumBits} bits to sign.", nameof(key));
@@ -89,8 +104,11 @@ internal sealed class RsaCertificateKey : CertificateKey
         bool created = false;
         try
         {
+            CertificateSignatureAlgorithm defaultAlgorithm = CertificateSignatureAlgorithm.GetDefault(publicKey)
+                ?? (allowLegacy ? CertificateSignatureAlgorithm.RsaPkcs1Sha256 : null)
+                ?? throw new CryptographicException("The size or the parameters of the RSA key are not supported for signing.");
             CheckKeyPair(parameters);
-            var result = new RsaCertificateKey(publicKey, parameters, allowLegacy);
+            var result = new RsaCertificateKey(publicKey, parameters, allowLegacy, defaultAlgorithm);
             created = true;
             return result;
         }
@@ -120,7 +138,7 @@ internal sealed class RsaCertificateKey : CertificateKey
     /// <inheritdoc/>
     protected override void Dispose(bool disposing) => _key.Dispose();
 
-    private protected override byte[] EncodePkcs8() => CertificateKeyFormat.Write(_key);
+    private protected override byte[] EncodePkcs8() => CertificateKeyFormat.WriteRsa(PublicKey, _key);
 
     private static void CheckKeyPair(RSAKeyParameters key)
     {

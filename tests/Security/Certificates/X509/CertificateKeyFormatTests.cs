@@ -24,6 +24,7 @@ using PbeEncryptionAlgorithm = CryptoHives.Foundation.Security.Cryptography.PbeE
 public class CertificateKeyFormatTests
 {
     private const string Password = "pässwörd €";
+    private const string OidRsaPss = "1.2.840.113549.1.1.10";
 
     private static readonly string[] _keys = TestKey.Names;
     private static readonly byte[] _data = [1, 2, 3];
@@ -213,6 +214,32 @@ public class CertificateKeyFormatTests
     }
 
     [Test]
+    public void PssKeyKeepsItsAlgorithm()
+    {
+        using RSA rsa = TestKey.ImportRsa("RSA");
+        using CertificateKey key = CertificateKey.CreateRsaPss(rsa);
+        using var limited = new TestKey("RSA-PSS");
+        RSAParameters parameters = rsa.ExportParameters(true);
+
+        Assert.That(key.ExportPkcs8PrivateKey(), Is.EqualTo(WriteRsaKey(parameters, OidRsaPss, _ => { })));
+        foreach (CertificateKey source in new[] { key, limited.Key })
+        {
+            byte[] encoded = source.ExportPkcs8PrivateKey();
+            using CertificateKey imported = CertificateKey.ImportPkcs8PrivateKey(encoded);
+            var other = (RsaPrivateCrtKeyParameters)PrivateKeyFactory.CreateKey(encoded);
+
+            Assert.That(imported.PublicKey, Is.EqualTo(source.PublicKey));
+            Assert.That(imported.PublicKey.Algorithm, Is.EqualTo(CertificateKeyAlgorithm.RsaPss));
+            Assert.That(imported.DefaultSignatureAlgorithm, Is.EqualTo(CertificateSignatureAlgorithm.RsaPssSha256));
+            Assert.That(other.Modulus.ToByteArrayUnsigned(), Is.EqualTo(parameters.Modulus));
+        }
+
+        // Empty parameters mean SHA-1, which does not sign.
+        foreach (Action<AsnWriter> write in new Action<AsnWriter>[] { w => w.WriteNull(), w => w.WriteEncodedValue([0x30, 0]) })
+            Assert.Throws<CryptographicException>(() => CertificateKey.ImportPkcs8PrivateKey(WriteRsaKey(parameters, OidRsaPss, write)));
+    }
+
+    [Test]
     public void UnsupportedKeysAreRejected()
     {
         using RSA shortRsa = TestKey.ImportRsa("RSA 1024");
@@ -279,6 +306,7 @@ public class CertificateKeyFormatTests
     }
 
     [TestCase("RSA")]
+    [TestCase("RSA-PSS")]
     [TestCase("P-256")]
     [TestCase("Ed25519")]
     public void MalformedKeyThrowsCryptographicException(string name)
@@ -327,7 +355,9 @@ public class CertificateKeyFormatTests
         return WritePkcs8("1.2.840.10045.2.1", w => w.WriteObjectIdentifier("1.2.840.10045.3.1.7"), content.Encode());
     }
 
-    private static byte[] WriteRsaKey(RSAParameters key)
+    private static byte[] WriteRsaKey(RSAParameters key) => WriteRsaKey(key, "1.2.840.113549.1.1.1", w => w.WriteNull());
+
+    private static byte[] WriteRsaKey(RSAParameters key, string oid, Action<AsnWriter> writeParameters)
     {
         var content = new AsnWriter(AsnEncodingRules.DER);
         using (content.PushSequence())
@@ -337,7 +367,7 @@ public class CertificateKeyFormatTests
                 content.WriteIntegerUnsigned(value.AsSpan(value!.TakeWhile(b => b == 0).Count()));
         }
 
-        return WritePkcs8("1.2.840.113549.1.1.1", w => w.WriteNull(), content.Encode());
+        return WritePkcs8(oid, writeParameters, content.Encode());
     }
 
     private static byte[] WritePkcs8(string oid, Action<AsnWriter> writeParameters, byte[] content)

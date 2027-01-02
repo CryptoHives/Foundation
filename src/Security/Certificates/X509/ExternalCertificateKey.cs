@@ -37,7 +37,7 @@ internal sealed class ExternalCertificateKey : CertificateKey
         if (ecdsaFormat is not (ECDsaSignatureFormat.Concatenated or ECDsaSignatureFormat.Der))
             throw new ArgumentOutOfRangeException(nameof(ecdsaFormat));
 
-        if (publicKey.Algorithm is not (CertificateKeyAlgorithm.Rsa or CertificateKeyAlgorithm.ECDsa))
+        if (!publicKey.IsRsa && publicKey.Algorithm != CertificateKeyAlgorithm.ECDsa)
         {
             throw new ArgumentException(
                 $"{publicKey.Algorithm} does not sign a digest. Derive from {nameof(CertificateKey)} instead.", nameof(publicKey));
@@ -45,7 +45,7 @@ internal sealed class ExternalCertificateKey : CertificateKey
 
         DefaultSignatureAlgorithm = defaultAlgorithm
             ?? CertificateSignatureAlgorithm.GetDefault(publicKey)
-            ?? throw new ArgumentException("Signing with this curve or key size is not supported.", nameof(publicKey));
+            ?? throw new ArgumentException("Signing with this curve, key size or PSS parameters is not supported.", nameof(publicKey));
         if (!DefaultSignatureAlgorithm.CanSignWith(publicKey))
             throw new ArgumentException($"The algorithm {defaultAlgorithm} does not fit the key.", nameof(defaultAlgorithm));
 

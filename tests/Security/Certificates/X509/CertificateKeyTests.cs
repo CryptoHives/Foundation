@@ -41,15 +41,32 @@ public class CertificateKeyTests
     private static readonly Dsa.MLDsa _mlDsa = Dsa.MLDsa.GenerateKey(Dsa.MLDsaAlgorithm.MLDsa44);
     private static readonly Dsa.SlhDsa _slhDsa = Dsa.SlhDsa.GenerateKey(Dsa.SlhDsaAlgorithm.SlhDsaSha2_128f);
 
-    private static readonly CertificateSignatureAlgorithm[] _rsaAlgorithms =
+    // The platform supports SHA-3 only on some systems.
+    private static readonly CertificateSignatureAlgorithm[] _platformRsaAlgorithms =
     [
         CertificateSignatureAlgorithm.RsaPkcs1Sha256, CertificateSignatureAlgorithm.RsaPkcs1Sha384, CertificateSignatureAlgorithm.RsaPkcs1Sha512,
         CertificateSignatureAlgorithm.RsaPssSha256, CertificateSignatureAlgorithm.RsaPssSha384, CertificateSignatureAlgorithm.RsaPssSha512
     ];
 
-    private static readonly CertificateSignatureAlgorithm[] _ecdsaAlgorithms =
+    private static readonly CertificateSignatureAlgorithm[] _rsaAlgorithms =
+    [
+        .. _platformRsaAlgorithms,
+        CertificateSignatureAlgorithm.RsaPkcs1Sha3_256, CertificateSignatureAlgorithm.RsaPkcs1Sha3_384, CertificateSignatureAlgorithm.RsaPkcs1Sha3_512,
+        CertificateSignatureAlgorithm.RsaPssSha3_256, CertificateSignatureAlgorithm.RsaPssSha3_384, CertificateSignatureAlgorithm.RsaPssSha3_512
+    ];
+
+    private static readonly CertificateSignatureAlgorithm[] _rsaPssAlgorithms =
+        [.. _rsaAlgorithms.Where(algorithm => algorithm.RsaPadding == RSASignaturePadding.Pss)];
+
+    private static readonly CertificateSignatureAlgorithm[] _platformECDsaAlgorithms =
     [
         CertificateSignatureAlgorithm.ECDsaSha256, CertificateSignatureAlgorithm.ECDsaSha384, CertificateSignatureAlgorithm.ECDsaSha512
+    ];
+
+    private static readonly CertificateSignatureAlgorithm[] _ecdsaAlgorithms =
+    [
+        .. _platformECDsaAlgorithms,
+        CertificateSignatureAlgorithm.ECDsaSha3_256, CertificateSignatureAlgorithm.ECDsaSha3_384, CertificateSignatureAlgorithm.ECDsaSha3_512
     ];
 
     private static readonly CertificateSignatureAlgorithm[] _allAlgorithms =
@@ -62,6 +79,9 @@ public class CertificateKeyTests
     private static IEnumerable<TestCaseData> SigningKeys()
     {
         yield return Case("RSA", CreateRsaKey, _rsaAlgorithms);
+        yield return Case("RSA-PSS", () => CreateRsaPssKey(null), _rsaPssAlgorithms);
+        yield return Case(
+            "RSA-PSS with SHA3-384", () => CreateRsaPssKey(CertificateSignatureAlgorithm.RsaPssSha3_384), [CertificateSignatureAlgorithm.RsaPssSha3_384]);
         yield return Case("P-256", () => CertificateKey.GenerateECDsa("P-256"), _ecdsaAlgorithms);
         yield return Case("P-384", () => CertificateKey.GenerateECDsa("P-384"), _ecdsaAlgorithms);
         yield return Case("P-521", () => CertificateKey.GenerateECDsa("P-521"), _ecdsaAlgorithms);
@@ -153,7 +173,7 @@ public class CertificateKeyTests
     {
         using RSA rsa = ImportRsa();
         using CertificateKey key = CertificateKey.Create(rsa);
-        foreach (CertificateSignatureAlgorithm algorithm in _rsaAlgorithms)
+        foreach (CertificateSignatureAlgorithm algorithm in _platformRsaAlgorithms)
         {
             byte[] signature = key.SignData(_data, algorithm);
             byte[] platform = rsa.SignData(_data, algorithm.HashAlgorithm!.Value, algorithm.RsaPadding!);
@@ -180,7 +200,7 @@ public class CertificateKeyTests
             using var ecdsa = ECDsa.Create(curve);
             using CertificateKey key = CertificateKey.Create(ecdsa);
             int fieldSize = key.PublicKey.Curve!.FieldSize;
-            foreach (CertificateSignatureAlgorithm algorithm in _ecdsaAlgorithms)
+            foreach (CertificateSignatureAlgorithm algorithm in _platformECDsaAlgorithms)
             {
                 byte[] concatenated = new byte[2 * fieldSize];
                 Assert.That(
@@ -226,11 +246,11 @@ public class CertificateKeyTests
     {
         using RSA rsa = ImportRsa();
         var requests = new List<(CertificateRequest Request, CertificateSignatureAlgorithm Algorithm)>();
-        foreach (CertificateSignatureAlgorithm algorithm in _rsaAlgorithms)
+        foreach (CertificateSignatureAlgorithm algorithm in _platformRsaAlgorithms)
             requests.Add((new CertificateRequest("CN=Test", rsa, algorithm.HashAlgorithm!.Value, algorithm.RsaPadding!), algorithm));
 
         using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
-        foreach (CertificateSignatureAlgorithm algorithm in _ecdsaAlgorithms)
+        foreach (CertificateSignatureAlgorithm algorithm in _platformECDsaAlgorithms)
             requests.Add((new CertificateRequest("CN=Test", ecdsa, algorithm.HashAlgorithm!.Value), algorithm));
 
         foreach ((CertificateRequest request, CertificateSignatureAlgorithm algorithm) in requests)
@@ -245,6 +265,115 @@ public class CertificateKeyTests
         }
     }
 #endif
+
+    [TestCaseSource(typeof(OpenSslCertificates), nameof(OpenSslCertificates.All))]
+    public void OpenSslCertificatesVerify(string pem, string oid, string hash, CertificateKeyAlgorithm keyAlgorithm)
+    {
+        X509Certificate certificate = X509CertificateParser.ParsePem(pem);
+        CertificateSignatureAlgorithm algorithm = CertificateSignatureAlgorithm.TryDecode(ReadSignedData(certificate).EncodedAlgorithm)!;
+
+        Assert.That(algorithm.Oid, Is.EqualTo(oid));
+        Assert.That(algorithm.HashAlgorithm!.Value.Name, Is.EqualTo(hash));
+        Assert.That(certificate.PublicKey.Algorithm, Is.EqualTo(keyAlgorithm));
+        Assert.That(certificate.VerifySelfSigned(), Is.True);
+    }
+
+    [TestCase("SHA224WITHRSA", false)]
+    [TestCase("SHA3-256WITHRSA", true)]
+    [TestCase("SHA3-384WITHRSA", true)]
+    [TestCase("SHA3-512WITHRSA", true)]
+    [TestCase("SHA224WITHRSAANDMGF1", false)]
+    [TestCase("SHA224WITHECDSA", false)]
+    [TestCase("SHA3-256WITHECDSA", true)]
+    [TestCase("SHA3-384WITHECDSA", true)]
+    [TestCase("SHA3-512WITHECDSA", true)]
+    public void BouncyCastleCertificatesVerify(string name, bool canSign)
+    {
+        using var key = new TestKey(name.EndsWith("ECDSA", StringComparison.Ordinal) ? "P-256" : "RSA");
+        X509Certificate certificate = TestKey.IssueWithBouncyCastle("CN=Test", key.Key.PublicKey, "CN=Test", key.Key, name);
+        CertificateSignatureAlgorithm algorithm = CertificateSignatureAlgorithm.TryDecode(ReadSignedData(certificate).EncodedAlgorithm)!;
+
+        Assert.That(name, Does.StartWith(algorithm.HashAlgorithm!.Value.Name!));
+        Assert.That(certificate.VerifySelfSigned(), Is.True);
+        Assert.That(algorithm.CanSignWith(key.Key.PublicKey), Is.EqualTo(canSign));
+        if (!canSign) Assert.Throws<ArgumentException>(() => key.Key.SignData(_data, algorithm));
+    }
+
+    [Test]
+    public void BouncyCastleVerifiesSha3Certificates()
+    {
+        using var rsa = new TestKey("RSA");
+        using var rsaPss = new TestKey("RSA-PSS");
+        using var ec = new TestKey("P-256");
+        IEnumerable<(CertificateKey Key, CertificateSignatureAlgorithm Algorithm)> cases =
+        [
+            .. _rsaAlgorithms.Except(_platformRsaAlgorithms).Except(_rsaPssAlgorithms).Select(algorithm => (rsa.Key, algorithm)),
+            .. _ecdsaAlgorithms.Except(_platformECDsaAlgorithms).Select(algorithm => (ec.Key, algorithm)),
+            (rsaPss.Key, CertificateSignatureAlgorithm.RsaPssSha256)
+        ];
+
+        foreach ((CertificateKey key, CertificateSignatureAlgorithm algorithm) in cases)
+        {
+            X509Certificate certificate = X509CertificateBuilder.ForSubject("CN=Test").ValidFor(days: 1).SignedWith(algorithm).SelfSign(key).Certificate;
+            var other = new Org.BouncyCastle.X509.X509Certificate(certificate.ExportDer());
+
+            Assert.DoesNotThrow(() => other.Verify(other.GetPublicKey()), algorithm.Oid);
+        }
+    }
+
+    [TestCase(256)]
+    [TestCase(384)]
+    [TestCase(512)]
+    public void PssWithSha3MatchesBouncyCastle(int hashBits)
+    {
+        // BouncyCastle has no certificates with this combination.
+        using var key = new TestKey("RSA");
+        CertificateSignatureAlgorithm algorithm = _rsaPssAlgorithms.Single(a => a.HashAlgorithm!.Value.Name == $"SHA3-{hashBits}");
+        AsymmetricKeyParameter privateKey = PrivateKeyFactory.CreateKey(key.Key.ExportPkcs8PrivateKey());
+        AsymmetricKeyParameter publicKey = PublicKeyFactory.CreateKey(key.Key.PublicKey.SubjectPublicKeyInfo.ToArray());
+
+        Assert.That(key.Key.PublicKey.VerifyData(_data, CreateSigner(true, privateKey).GenerateSignature(), algorithm), Is.True);
+        Assert.That(CreateSigner(false, publicKey).VerifySignature(key.Key.SignData(_data, algorithm)), Is.True);
+
+        PssSigner CreateSigner(bool forSigning, AsymmetricKeyParameter parameters)
+        {
+            var signer = new PssSigner(
+                new Org.BouncyCastle.Crypto.Engines.RsaEngine(), new Org.BouncyCastle.Crypto.Digests.Sha3Digest(hashBits), hashBits / 8);
+            signer.Init(forSigning, parameters);
+            signer.BlockUpdate(_data, 0, _data.Length);
+            return signer;
+        }
+    }
+
+    [Test]
+    public void PssKeyIsLimitedToPssAlgorithmsThatCanSign()
+    {
+        using RSA rsa = ImportRsa();
+        using RSA small = CreateRsa(1024);
+        CertificateSignatureAlgorithm sha1 = CertificateSignatureAlgorithm.Decode(
+            X509DerEncoding.EncodeAlgorithmIdentifier(KnownOids.RsaPss, [0x30, 0]));
+        using CertificateKey key = CertificateKey.CreateRsaPss(rsa);
+        using CertificateKey limited = CertificateKey.CreateRsaPss(rsa, CertificateSignatureAlgorithm.RsaPssSha512);
+
+        Assert.That(key.DefaultSignatureAlgorithm, Is.EqualTo(CertificateSignatureAlgorithm.RsaPssSha256));
+        Assert.That(limited.DefaultSignatureAlgorithm, Is.EqualTo(CertificateSignatureAlgorithm.RsaPssSha512));
+        Assert.Throws<ArgumentNullException>(() => CertificateKey.CreateRsaPss(null!));
+        Assert.Throws<ArgumentException>(() => CertificateKey.CreateRsaPss(small));
+        Assert.Throws<ArgumentException>(() => CertificateKey.CreateRsaPss(rsa, CertificateSignatureAlgorithm.RsaPkcs1Sha256));
+        Assert.Throws<ArgumentException>(() => CertificateKey.CreateRsaPss(rsa, sha1));
+    }
+
+    [Test]
+    public void ExternalPssKeySigns()
+    {
+        using RSA rsa = ImportRsa();
+        using CertificateKey source = CertificateKey.CreateRsaPss(rsa, CertificateSignatureAlgorithm.RsaPssSha384);
+        using CertificateKey key = CertificateKey.CreateExternal(
+            source.PublicKey, (digest, algorithm) => rsa.SignHash(digest.ToArray(), algorithm.HashAlgorithm!.Value, algorithm.RsaPadding!));
+
+        Assert.That(source.PublicKey.VerifyData(_data, key.SignData(_data), CertificateSignatureAlgorithm.RsaPssSha384), Is.True);
+        Assert.Throws<ArgumentException>(() => key.SignData(_data, CertificateSignatureAlgorithm.RsaPssSha256));
+    }
 
     [Test]
     public void PssWithOneBitInTheFirstModulusByteRoundTrips()
@@ -382,7 +511,7 @@ public class CertificateKeyTests
         }, CertificateSignatureAlgorithm.RsaPssSha384);
 
         Assert.That(key.DefaultSignatureAlgorithm, Is.EqualTo(CertificateSignatureAlgorithm.RsaPssSha384));
-        foreach (CertificateSignatureAlgorithm algorithm in _rsaAlgorithms)
+        foreach (CertificateSignatureAlgorithm algorithm in _platformRsaAlgorithms)
             Assert.That(publicKey.VerifyData(_data, key.SignData(_data, algorithm), algorithm), Is.True, algorithm.Oid);
     }
 
@@ -548,6 +677,15 @@ public class CertificateKeyTests
         RSA rsa = CreateRsa(2048);
         rsa.ImportParameters(_rsaParameters);
         return rsa;
+    }
+
+    private static SignedData ReadSignedData(X509Certificate certificate) =>
+        SignedData.Read(new AsnReader(certificate.RawDer, AsnEncodingRules.DER).ReadSequence());
+
+    private static CertificateKey CreateRsaPssKey(CertificateSignatureAlgorithm? algorithm)
+    {
+        using RSA rsa = ImportRsa();
+        return CertificateKey.CreateRsaPss(rsa, algorithm);
     }
 
     private static CertificateKey CreateRsaKey()

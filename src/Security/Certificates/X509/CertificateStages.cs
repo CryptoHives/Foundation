@@ -134,7 +134,7 @@ internal abstract class CertificateStage<TStage>(CertificateContent content) : I
     private CertificateIssueStage WithKey(CertificatePublicKey key, int minRsaBits, string message)
     {
         if (key is null) throw new ArgumentNullException(nameof(key));
-        if (key.Algorithm == CertificateKeyAlgorithm.Rsa && key.KeySizeBits < minRsaBits) throw new ArgumentException(message, nameof(key));
+        if (key.IsRsa && key.KeySizeBits < minRsaBits) throw new ArgumentException(message, nameof(key));
 
         return new CertificateIssueStage(new CertificateContent(Content), key);
     }

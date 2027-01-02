@@ -125,7 +125,7 @@ public sealed class ChainValidationOptions
     }
 
     /// <summary>
-    /// Gets or sets whether signatures with SHA-1 and RSA keys from 1024 to 2047 bits are accepted, for older devices.
+    /// Gets or sets whether signatures with SHA-1 or SHA-224 and RSA keys from 1024 to 2047 bits are accepted, for older devices.
     /// </summary>
     public bool AllowLegacyAlgorithms { get; set; }
 

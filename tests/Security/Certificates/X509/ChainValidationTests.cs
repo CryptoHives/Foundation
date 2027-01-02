@@ -413,6 +413,20 @@ public sealed class ChainValidationTests : IDisposable
         Assert.That(result.Status, Is.EqualTo(ChainValidationStatus.UnknownCriticalExtension));
     }
 
+    [TestCase("SHA224WITHRSA")]
+    [TestCase("SHA224WITHRSAANDMGF1")]
+    public void Sha224NeedsOption(string signatureName)
+    {
+        CertificateWithKey root = CreateRoot("RSA");
+        X509Certificate leaf = TestKey.IssueWithBouncyCastle(
+            "CN=leaf", root.Key.PublicKey, root.Certificate.Subject.ToString(), root.Key, signatureName);
+        ChainValidationOptions options = Options([root]);
+
+        Assert.That(Validate(leaf, options).Elements[0].Status, Is.EqualTo(ChainValidationStatus.WeakAlgorithm));
+        options.AllowLegacyAlgorithms = true;
+        Assert.That(Validate(leaf, options).IsValid, Is.True);
+    }
+
 #pragma warning disable CS0618 // the legacy API is tested here
     [Test]
     public void LegacyAlgorithmsNeedOption()

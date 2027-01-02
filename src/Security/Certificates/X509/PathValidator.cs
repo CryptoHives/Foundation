@@ -103,7 +103,7 @@ internal sealed class PathValidator
     /// <param name="allowLegacy">Whether legacy algorithms are allowed.</param>
     public static bool IsStrong(CertificatePublicKey? key, bool allowLegacy) =>
         key is not null
-            && (key.Algorithm != CertificateKeyAlgorithm.Rsa
+            && (!key.IsRsa
                 || key.KeySizeBits >= (allowLegacy ? CertificatePublicKey.MinLegacyRsaSigningBits : CertificatePublicKey.MinRsaSigningBits));
 
     /// <summary>
@@ -112,7 +112,7 @@ internal sealed class PathValidator
     /// <param name="hashAlgorithm">The hash algorithm, or <c>null</c> if the signature algorithm has no choice.</param>
     /// <param name="allowLegacy">Whether legacy algorithms are allowed.</param>
     public static bool IsStrong(HashAlgorithmName? hashAlgorithm, bool allowLegacy) =>
-        allowLegacy || hashAlgorithm != HashAlgorithmName.SHA1;
+        allowLegacy || !CertificateSignatureAlgorithm.IsLegacyHash(hashAlgorithm);
 
     private ChainValidationStatus GetStatus(PathCertificate certificate, bool isLast)
     {

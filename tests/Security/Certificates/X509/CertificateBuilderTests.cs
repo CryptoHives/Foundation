@@ -23,6 +23,7 @@ using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
 using Kem = CryptoHives.Foundation.Security.Cryptography.Kem;
 using Platform = System.Security.Cryptography.X509Certificates;
 using RSA = System.Security.Cryptography.RSA;
+using RSAParameters = System.Security.Cryptography.RSAParameters;
 using RSASignaturePadding = System.Security.Cryptography.RSASignaturePadding;
 
 [TestFixture]
@@ -282,7 +283,10 @@ public class CertificateBuilderTests
         using CertificateKey weak = CertificateKey.CreateLegacy(rsa);
         CertificateWithKey root = Root().SelfSign(strong.Key);
 
+        RSAParameters weakPss = rsa.ExportParameters(false);
         Assert.Throws<ArgumentException>(() => Leaf().WithKey(weak.PublicKey));
+        Assert.Throws<ArgumentException>(
+            () => Leaf().WithKey(CertificatePublicKey.FromRsa(KnownOids.RsaPss, [], weakPss.Modulus, weakPss.Exponent)));
         Assert.That(Leaf().WithLegacyKey(weak.PublicKey).IssueFrom(root).VerifySignature(root.Certificate), Is.True);
         X509Certificate selfSigned = Leaf().SignedWith(CertificateSignatureAlgorithm.RsaPkcs1Sha1).SelfSign(weak).Certificate;
         Assert.That(selfSigned.SignatureAlgorithmOid, Is.EqualTo(CertificateSignatureAlgorithm.RsaPkcs1Sha1.Oid));
@@ -335,6 +339,7 @@ public class CertificateBuilderTests
     {
         using var keys = new TestKey("P-256");
         using var edKeys = new TestKey("Ed25519");
+        using var pssKeys = new TestKey("RSA-PSS");
         CertificateKey key = keys.Key;
         CertificatePublicKey publicKey = key.PublicKey;
         CertificateWithKey root = Root().SelfSign(key);
@@ -355,6 +360,7 @@ public class CertificateBuilderTests
         Rejected(() => Leaf().WithKeyUsage(X509KeyUsageFlags.KeyCertSign).WithKey(publicKey).IssueFrom(root), "keyCertSign");
         Rejected(() => Root().WithKeyUsage(X509KeyUsageFlags.CrlSign).SelfSign(key), "keyCertSign");
         Rejected(() => Leaf().WithKeyUsage(X509KeyUsageFlags.KeyEncipherment).SelfSign(edKeys.Key), "does not fit");
+        Rejected(() => Leaf().WithKeyUsage(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment).SelfSign(pssKeys.Key), "does not fit");
         Rejected(() => Leaf().WithKeyUsage(X509KeyUsageFlags.CrlSign).WithKey(edKeys.Key.PublicKey).IssueFrom(root), "does not fit");
         Rejected(() => Leaf().WithKeyUsage(X509KeyUsageFlags.DigitalSignature).WithKey(_mlKem).IssueFrom(root), "does not fit");
         Rejected(() => Leaf().WithKeyUsage(X509KeyUsageFlags.KeyAgreement | X509KeyUsageFlags.EncipherOnly | X509KeyUsageFlags.DecipherOnly).WithKey(_x25519).IssueFrom(root), "does not fit");

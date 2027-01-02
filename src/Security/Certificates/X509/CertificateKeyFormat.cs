@@ -21,6 +21,7 @@ using X448DiffieHellman = CryptoHives.Foundation.Security.Cryptography.Asymmetri
 internal static class CertificateKeyFormat
 {
     private const string OidRsa = "1.2.840.113549.1.1.1";
+    private const string OidRsaPss = "1.2.840.113549.1.1.10";
     private const string OidECPublicKey = "1.2.840.10045.2.1";
     private const string OidEd25519 = "1.3.101.112";
     private const string OidEd448 = "1.3.101.113";
@@ -46,7 +47,9 @@ internal static class CertificateKeyFormat
             {
                 case OidRsa:
                     if (parameters.Length != 0 && !parameters.AsSpan().SequenceEqual(X509DerEncoding.Null)) throw InvalidParameters();
-                    return ReadRsa(content);
+                    return ReadRsa(content, KnownOids.RsaEncryption, X509DerEncoding.Null);
+                case OidRsaPss:
+                    return ReadRsa(content, KnownOids.RsaPss, parameters);
                 case OidECPublicKey:
                     return ReadECDsa(content, parameters);
                 case OidEd25519:
@@ -72,16 +75,18 @@ internal static class CertificateKeyFormat
     }
 
     /// <summary>
-    /// Writes an RSA key (RFC 8017 Appendix A.1.2).
+    /// Writes an RSA key (RFC 8017 Appendix A.1.2) with the algorithm of its public key.
     /// </summary>
+    /// <param name="publicKey">The public key.</param>
     /// <param name="key">The private key.</param>
-    public static byte[] Write(RSAKeyParameters key)
+    public static byte[] WriteRsa(CertificatePublicKey publicKey, RSAKeyParameters key)
     {
         using var pooled = PooledAsnWriter.Get();
         AsnWriter writer = pooled.Writer;
         using (writer.PushSequence())
         {
-            Pkcs8.WriteHeader(writer, OidRsa, X509DerEncoding.Null);
+            Pkcs8.WriteHeader(
+                writer, publicKey.Algorithm == CertificateKeyAlgorithm.RsaPss ? OidRsaPss : OidRsa, publicKey.AlgorithmParameters.Span);
             using (writer.PushOctetString())
             using (writer.PushSequence())
             {
@@ -175,7 +180,7 @@ internal static class CertificateKeyFormat
         }
     }
 
-    private static RsaCertificateKey ReadRsa(ReadOnlySpan<byte> content)
+    private static RsaCertificateKey ReadRsa(ReadOnlySpan<byte> content, ReadOnlySpan<byte> oid, ReadOnlySpan<byte> parameters)
     {
         ReadOnlySpan<byte> sequence = ReadSequence(content);
         if (!AsnDecoder.TryReadInt32(sequence, Der, out int version, out int consumed) || version != 0)
@@ -184,7 +189,7 @@ internal static class CertificateKeyFormat
         sequence = sequence.Slice(consumed);
         byte[] modulus = ReadUnsignedInteger(ref sequence).ToArray();
         byte[] exponent = ReadUnsignedInteger(ref sequence).ToArray();
-        CertificatePublicKey publicKey = CertificatePublicKey.FromRsa(modulus, exponent);
+        CertificatePublicKey publicKey = CertificatePublicKey.FromRsa(oid, parameters, modulus, exponent);
         if (publicKey.KeySizeBits < CertificatePublicKey.MinRsaSigningBits)
             throw new CryptographicException($"An RSA key needs at least {CertificatePublicKey.MinRsaSigningBits} bits to sign.");
 

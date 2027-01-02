@@ -7,12 +7,17 @@ using CryptoHives.Foundation.Security.Certificates;
 using CryptoHives.Foundation.Security.Certificates.X509;
 using CryptoHives.Foundation.Security.Cryptography.Asymmetric;
 using NUnit.Framework;
+using Org.BouncyCastle.Crypto.Digests;
+using Org.BouncyCastle.Crypto.Engines;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.Security;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Linq;
 using System.Security.Cryptography;
 using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
+using RSA = System.Security.Cryptography.RSA;
 using RSASignaturePadding = System.Security.Cryptography.RSASignaturePadding;
 
 [TestFixture]
@@ -20,6 +25,8 @@ using RSASignaturePadding = System.Security.Cryptography.RSASignaturePadding;
 public class CertificatePublicKeyTests
 {
     private const string OidP256 = "1.2.840.10045.3.1.7";
+    private const string OidSha256 = "2.16.840.1.101.3.4.2.1";
+    private const string OidSha384 = "2.16.840.1.101.3.4.2.2";
 
     private static readonly byte[] _null = [5, 0];
     private static readonly byte[] _p256 = [4, .. WeierstrassCurve.P256.Gx, .. WeierstrassCurve.P256.Gy];
@@ -28,6 +35,8 @@ public class CertificatePublicKeyTests
     private static IEnumerable<TestCaseData> ValidKeys()
     {
         yield return new TestCaseData(Encode(KnownOids.RsaEncryption, _null, _rsa), CertificateKeyAlgorithm.Rsa, true);
+        yield return new TestCaseData(Encode(KnownOids.RsaPss, [], _rsa), CertificateKeyAlgorithm.RsaPss, true);
+        yield return new TestCaseData(Encode(KnownOids.RsaPss, EncodePss(OidSha256, OidSha256, 32, true), _rsa), CertificateKeyAlgorithm.RsaPss, true);
         yield return new TestCaseData(Encode(KnownOids.ECPublicKey, EncodeOid(OidP256), _p256), CertificateKeyAlgorithm.ECDsa, true);
         yield return new TestCaseData(Encode(KnownOids.Ed25519, [], new byte[32]), CertificateKeyAlgorithm.Ed25519, true);
         yield return new TestCaseData(Encode(KnownOids.Ed448, [], new byte[57]), CertificateKeyAlgorithm.Ed448, true);
@@ -70,6 +79,8 @@ public class CertificatePublicKeyTests
         yield return Case("RSA without parameters", Encode(KnownOids.RsaEncryption, [], _rsa));
         yield return Case("RSA with even modulus", Encode(KnownOids.RsaEncryption, _null, EncodeRsaKey([0x81, .. new byte[127]], [1, 0, 1])));
         yield return Case("RSA with exponent 1", Encode(KnownOids.RsaEncryption, _null, EncodeRsaKey([0x81, .. new byte[126], 1], [1])));
+        yield return Case("RSA for PSS with NULL", Encode(KnownOids.RsaPss, _null, _rsa));
+        yield return Case("RSA for PSS with two hashes", Encode(KnownOids.RsaPss, EncodePss(OidSha256, OidSha384, 32, false), _rsa));
         yield return Case("EC without curve", Encode(KnownOids.ECPublicKey, [], _p256));
         yield return Case("EC with implicit curve", nullCurve);
         yield return Case("EC point off the curve", Encode(KnownOids.ECPublicKey, EncodeOid(OidP256), offCurve));
@@ -135,6 +146,15 @@ public class CertificatePublicKeyTests
             CertificateSignatureAlgorithm.ECDsaSha384.EncodedAlgorithmIdentifier.ToArray(),
             Is.EqualTo(EncodeAlgorithm("1.2.840.10045.4.3.3", [])));
         Assert.That(
+            CertificateSignatureAlgorithm.RsaPkcs1Sha3_256.EncodedAlgorithmIdentifier.ToArray(),
+            Is.EqualTo(EncodeAlgorithm("2.16.840.1.101.3.4.3.14", _null)));
+        Assert.That(
+            CertificateSignatureAlgorithm.ECDsaSha3_512.EncodedAlgorithmIdentifier.ToArray(),
+            Is.EqualTo(EncodeAlgorithm("2.16.840.1.101.3.4.3.12", [])));
+        Assert.That(
+            CertificateSignatureAlgorithm.RsaPssSha3_384.EncodedAlgorithmIdentifier.ToArray(),
+            Is.EqualTo(EncodeAlgorithm("1.2.840.113549.1.1.10", EncodePss("2.16.840.1.101.3.4.2.9", "2.16.840.1.101.3.4.2.9", 48, false))));
+        Assert.That(
             CertificateSignatureAlgorithm.Ed25519.EncodedAlgorithmIdentifier.ToArray(), Is.EqualTo(EncodeAlgorithm("1.3.101.112", [])));
         Assert.That(
             CertificateSignatureAlgorithm.RsaPssSha256.EncodedAlgorithmIdentifier.ToArray(),
@@ -167,6 +187,42 @@ public class CertificatePublicKeyTests
             CertificateSignatureAlgorithm.Decode(EncodeAlgorithm("1.2.840.113549.1.1.10", parameters));
     }
 
+    [TestCase(OidSha256, 31, false)]
+    [TestCase(OidSha256, 32, true)]
+    [TestCase(OidSha256, 40, true)]
+    [TestCase(OidSha384, 48, false)]
+    public void PssKeyLimitsHashAndSalt(string hash, int saltLength, bool isAllowed)
+    {
+        using RSA rsa = TestKey.ImportRsa("RSA");
+        using CertificateKey key = CertificateKey.Create(rsa);
+        using CertificateKey limited = CertificateKey.CreateRsaPss(rsa, CertificateSignatureAlgorithm.RsaPssSha256);
+        using CertificateKey pss = CertificateKey.CreateRsaPss(rsa);
+        byte[] data = [1, 2, 3];
+        var signer = new PssSigner(
+            new RsaEngine(), hash == OidSha256 ? new Sha256Digest() : new Sha384Digest(), saltLength);
+        signer.Init(true, PrivateKeyFactory.CreateKey(key.ExportPkcs8PrivateKey()));
+        signer.BlockUpdate(data, 0, data.Length);
+        byte[] signature = signer.GenerateSignature();
+        CertificateSignatureAlgorithm algorithm = CertificateSignatureAlgorithm.Decode(
+            EncodeAlgorithm("1.2.840.113549.1.1.10", EncodePss(hash, hash, saltLength, false)));
+
+        Assert.That(key.PublicKey.VerifyData(data, signature, algorithm), Is.True);
+        Assert.That(pss.PublicKey.VerifyData(data, signature, algorithm), Is.True);
+        Assert.That(limited.PublicKey.VerifyData(data, signature, algorithm), Is.EqualTo(isAllowed));
+    }
+
+    [Test]
+    public void PssKeyRejectsPkcs1Signatures()
+    {
+        using var rsa = new TestKey("RSA");
+        using var pss = new TestKey("RSA-PSS");
+        byte[] data = [1];
+        byte[] signature = rsa.Key.SignData(data, CertificateSignatureAlgorithm.RsaPkcs1Sha256);
+
+        Assert.That(rsa.Key.PublicKey.VerifyData(data, signature, CertificateSignatureAlgorithm.RsaPkcs1Sha256), Is.True);
+        Assert.That(pss.Key.PublicKey.VerifyData(data, signature, CertificateSignatureAlgorithm.RsaPkcs1Sha256), Is.False);
+    }
+
     [Test]
     public void AlgorithmParametersAreChecked()
     {
@@ -175,7 +231,7 @@ public class CertificatePublicKeyTests
             Is.EqualTo(HashAlgorithmName.SHA256));
         Assert.That(CertificateSignatureAlgorithm.Decode(EncodeAlgorithm("1.2.3", _null)).HashAlgorithm, Is.Null);
 
-        foreach (string oid in new[] { "1.2.840.10045.4.3.2", "1.3.101.112", "2.16.840.1.101.3.4.3.17", "2.16.840.1.101.3.4.3.20" })
+        foreach (string oid in new[] { "1.2.840.10045.4.3.1", "1.2.840.10045.4.3.2", "2.16.840.1.101.3.4.3.10", "1.3.101.112", "2.16.840.1.101.3.4.3.17", "2.16.840.1.101.3.4.3.20" })
             Assert.Throws<CryptographicException>(() => CertificateSignatureAlgorithm.Decode(EncodeAlgorithm(oid, _null)), oid);
 
         Assert.Throws<CryptographicException>(

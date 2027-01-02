@@ -54,8 +54,9 @@ internal static class KeyUsageRules
         CertificateKeyAlgorithm.MLDsa or CertificateKeyAlgorithm.SlhDsa => HasOnly(usage, Signing),
         // RFC 9935 section 5
         CertificateKeyAlgorithm.MLKem => usage == X509KeyUsageFlags.KeyEncipherment,
-        // RFC 8410 section 5
-        CertificateKeyAlgorithm.Ed25519 or CertificateKeyAlgorithm.Ed448 => HasOnly(usage, canSignCertificates ? Signing : DataSigning),
+        // RFC 8410 section 5, RFC 4055 section 1.2
+        CertificateKeyAlgorithm.Ed25519 or CertificateKeyAlgorithm.Ed448 or CertificateKeyAlgorithm.RsaPss =>
+            HasOnly(usage, canSignCertificates ? Signing : DataSigning),
         CertificateKeyAlgorithm.X25519 or CertificateKeyAlgorithm.X448 =>
             usage is X509KeyUsageFlags.KeyAgreement
                 or (X509KeyUsageFlags.KeyAgreement | X509KeyUsageFlags.EncipherOnly)
