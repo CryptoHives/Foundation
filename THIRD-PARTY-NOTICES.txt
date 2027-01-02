@@ -494,6 +494,65 @@ CC0 1.0 or the Apache License 2.0, among others, and used here under CC0 1.0:
 https://creativecommons.org/publicdomain/zero/1.0/
 
 ------------------------------------------------------------------------------
+Ascon test vectors
+https://github.com/ascon/ascon-c
+
+Used in: tests/Security/Cryptography, downloaded when the tests run; mirrored in
+the GitHub release ascon-archive-1 of this repository, together with their license.
+The files are unchanged.
+------------------------------------------------------------------------------
+
+By the Ascon team. Offered by its authors under CC0 1.0:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+------------------------------------------------------------------------------
+Botan test vectors
+https://github.com/randombit/botan
+
+Used in: tests/Security/Cryptography, downloaded when the tests run; mirrored in
+the GitHub release botan-archive-1 of this repository, together with their license.
+The files are unchanged.
+------------------------------------------------------------------------------
+
+Copyright (C) 1999-2026 The Botan Authors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions, and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions, and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+------------------------------------------------------------------------------
+Crypto++ test vectors for LSH
+https://github.com/weidai11/cryptopp
+
+Used in: tests/Security/Cryptography, downloaded when the tests run; mirrored in
+the GitHub release lsh-archive-1 of this repository, together with License.txt of
+Crypto++. The files are unchanged.
+------------------------------------------------------------------------------
+
+According to License.txt, all individual files of Crypto++ are in the public domain.
+Crypto++ as a compilation is under the Boost Software License 1.0, which does not apply
+to single files.
+
+------------------------------------------------------------------------------
 Community Cryptography Test Vectors (CCTV), Ed25519
 https://github.com/C2SP/CCTV
 

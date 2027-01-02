@@ -95,6 +95,18 @@ public abstract class KeccakKMacCore : KeccakCore, IExtendableOutput
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Always returns <see langword="false"/> and erases the key, so that a pool cannot pass the key on.
+    /// </remarks>
+    public override bool TryReset()
+    {
+        // Not every pool disposes an instance that it rejects.
+        ClearBuffer(_encodedKey);
+        if (!_disposed) Initialize();
+        return false;
+    }
+
+    /// <inheritdoc/>
     public void Absorb(ReadOnlySpan<byte> input)
     {
         HashCore(input);

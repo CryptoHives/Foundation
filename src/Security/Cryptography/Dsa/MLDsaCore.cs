@@ -308,6 +308,7 @@ internal static class MLDsaCore
         Zero(y);
         Zero(yHat);
         Zero(z);
+        Zero(w);
         Zero(w0);
         Zero(tmp);
         Zero(c);

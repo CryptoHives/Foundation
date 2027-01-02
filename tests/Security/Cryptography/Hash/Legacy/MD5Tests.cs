@@ -54,6 +54,9 @@ public class MD5Tests
     /// <summary>
     /// Test MD5 with RFC 1321 test vectors across all implementations.
     /// </summary>
+    /// <remarks>
+    /// The message about the quick brown fox is from https://en.wikipedia.org/wiki/MD5
+    /// </remarks>
     /// <param name="factory">The hash algorithm factory.</param>
     /// <param name="input">The input string.</param>
     /// <param name="expectedHex">The expected hash in hexadecimal.</param>

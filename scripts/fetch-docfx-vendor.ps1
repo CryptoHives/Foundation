@@ -27,6 +27,9 @@ $files = @(
     @{ Name = "LICENSE.chart.js.txt";                   Sha256 = "41a84aa2caba645f966a18d9c2056b73e6d3a81d80bc0046bc0011a2634d4cce"; Url = "https://cdn.jsdelivr.net/npm/chart.js@4.4.4/LICENSE.md" }
     @{ Name = "chartjs-adapter-date-fns.bundle.min.js"; Sha256 = "ea7ab30d26c38dcf1f2d26bb43e73a94537b58f1906f55e1a546dd09321b5615"; Url = "https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js" }
     @{ Name = "LICENSE.chartjs-adapter-date-fns.txt";   Sha256 = "b4b8355c2cd2b18354980a0c6422181d7bd6e895d94ae88b3570e97c60eea03d"; Url = "https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/LICENSE.md" }
+    # The bundles above also contain date-fns and @kurkle/color.
+    @{ Name = "LICENSE.date-fns.txt";                   Sha256 = "8d3951c38967b964b1fe259bfd200c2647cc04c858b55a4414e3122a60f1ef4b"; Url = "https://cdn.jsdelivr.net/npm/date-fns@2.30.0/LICENSE.md" }
+    @{ Name = "LICENSE.kurkle-color.txt";               Sha256 = "2859c50313bad2ba77b081410c477beaf92b60ca13a77a248d89859a6dd6ac81"; Url = "https://cdn.jsdelivr.net/npm/@kurkle/color@0.3.2/LICENSE.md" }
 )
 
 New-Item -ItemType Directory -Force -Path $vendorDir | Out-Null

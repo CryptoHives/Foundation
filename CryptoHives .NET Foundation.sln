@@ -103,6 +103,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{A85A
 		tests\customtest.bat = tests\customtest.bat
 		scripts\fetch-docfx-vendor.ps1 = scripts\fetch-docfx-vendor.ps1
 		scripts\finalize-docfx-site.ps1 = scripts\finalize-docfx-site.ps1
+		scripts\update-docfx-licenses.ps1 = scripts\update-docfx-licenses.ps1
 		scripts\generate-mgm-vectors.py = scripts\generate-mgm-vectors.py
 		scripts\get-published-version.ps1 = scripts\get-published-version.ps1
 		scripts\get-release-packages.ps1 = scripts\get-release-packages.ps1

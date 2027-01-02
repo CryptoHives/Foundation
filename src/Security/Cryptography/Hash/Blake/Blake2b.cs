@@ -236,6 +236,20 @@ public sealed class Blake2b : HashAlgorithm
 
     /// <inheritdoc/>
     /// <remarks>
+    /// Returns <see langword="false"/> for a keyed instance and erases its key, so that a pool cannot pass the key on.
+    /// </remarks>
+    public override bool TryReset()
+    {
+        if (_key is null) return base.TryReset();
+
+        // Not every pool disposes an instance that it rejects.
+        ClearBuffer(_key);
+        _core.Reset(_key);
+        return false;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
     /// Routes a whole-message hash through the one-shot path, which knows the total length up
     /// front. Anything already appended to this instance, and any keyed instance, falls back to
     /// the base streaming implementation; both paths leave the instance freshly initialized.

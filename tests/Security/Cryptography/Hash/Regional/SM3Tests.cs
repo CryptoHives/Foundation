@@ -49,7 +49,7 @@ public class SM3Tests
     /// Test SM3 with official GB/T 32905-2016 test vectors across all implementations.
     /// </summary>
     /// <remarks>
-    /// Test vectors from Chinese national standard GB/T 32905-2016.
+    /// The messages "abc" and "abcd" repeated 16 times are from Chinese national standard GB/T 32905-2016, the others are not.
     /// </remarks>
     /// <param name="factory">The hash algorithm factory.</param>
     /// <param name="input">The input string.</param>

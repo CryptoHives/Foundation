@@ -65,6 +65,8 @@ This folder describes the test vectors for the algorithms in this package, and w
 > **Note:** Ascon was selected as the NIST Lightweight Cryptography standard in 2023 and
 > published as SP 800-232. See [NIST-SP-800-232.md](NIST-SP-800-232.md).
 > It is designed for constrained environments (IoT, embedded systems).
+> The hash, the XOF and Ascon-AEAD128 are validated against NIST ACVP vectors and all known answer
+> tests of the designers in [ascon-c](https://github.com/ascon/ascon-c), which are downloaded on first use.
 
 ### Keccak (Original Algorithm)
 
@@ -321,6 +323,11 @@ This folder describes the test vectors for the algorithms in this package, and w
 
 > **Modes:** every block cipher here supports ECB (testing only), CBC and CTR, plus OFB, CFB and CTS
 > (CBC-CS3) for interoperability. Kalyna's 512-bit block variant and XTS are not implemented.
+
+> **Camellia:** validated against RFC 3713 and all ECB vectors of the designers in
+> [t_camellia.txt](https://info.isl.ntt.co.jp/crypt/eng/camellia/dl/cryptrec/t_camellia.txt) by NTT, for
+> encryption and decryption. The file is not part of the repository; the tests download it from NTT on first
+> use, but not on build servers.
 
 ### Regional AEAD Modes
 
@@ -584,6 +591,7 @@ The official FIPS 205 specification and ACVP test vectors are available from NIS
 specs/
 ├── README.md              # This file
 ├── toc.yml                # DocFX table of contents
+├── Vector-archives.md     # Releases with vector files: source, license, and the tests that use them
 ├── ACVP-vectors.md        # NIST ACVP example vectors, by algorithm
 ├── Wycheproof-vectors.md  # Wycheproof vectors, by algorithm
 ├── NIST-FIPS-180-4.md     # NIST FIPS 180-4 - SHA-1, SHA-2 reference
@@ -592,7 +600,7 @@ specs/
 ├── NIST-SP-800-185.md     # NIST SP 800-185 - cSHAKE, KMAC reference
 ├── RFC-2104.md            # RFC 2104 - HMAC reference
 ├── NIST-SP-800-38B.md     # NIST SP 800-38B - CMAC, GMAC reference
-├── NIST-SP-800-232.md     # NIST SP 800-232 - Ascon hash and XOF reference
+├── NIST-SP-800-232.md     # NIST SP 800-232 - Ascon AEAD, hash and XOF reference
 ├── SHA1-vectors.md        # SHA-1 test vectors (legacy)
 ├── SHA2-vectors.md        # SHA-2 family test vectors
 ├── SHA3-vectors.md        # SHA-3 family test vectors
@@ -634,5 +642,6 @@ the correctness of our implementations against known good values from official s
 The test vectors themselves are derived from public standards and specifications.
 See individual specification documents for their respective terms.
 
-The files that the tests download keep their own licenses, as listed in
+[Test Vector Archives](Vector-archives.md) lists the files that the tests download, with their source
+and license. They keep their own licenses, as listed in
 [THIRD-PARTY-NOTICES.txt](https://github.com/CryptoHives/Foundation/blob/main/THIRD-PARTY-NOTICES.txt).

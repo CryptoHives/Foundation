@@ -231,7 +231,10 @@ internal unsafe partial struct Blake2sState : IIncrementalHash<byte[]>
     /// <inheritdoc/>
     public void Dispose()
     {
-        Initialize();
+        fixed (Blake2sState* core = &this)
+        {
+            CryptographicOperations.ZeroMemory(core, 1);
+        }
     }
 
     /// <inheritdoc/>

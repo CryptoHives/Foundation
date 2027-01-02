@@ -295,7 +295,6 @@ public sealed class AesCmac : IMac
         AesCore.EncryptBlock(input, output, _roundKeys, _rounds);
     }
 
-    [SkipLocalsInit]
     private void XorAndEncrypt(Span<byte> mac, ReadOnlySpan<byte> block)
     {
         for (int i = 0; i < BlockSize; i++)
@@ -303,9 +302,7 @@ public sealed class AesCmac : IMac
             mac[i] ^= block[i];
         }
 
-        Span<byte> temp = stackalloc byte[BlockSize];
-        EncryptBlock(mac, temp);
-        temp.CopyTo(mac);
+        EncryptBlock(mac, mac);
     }
 
     [SkipLocalsInit]

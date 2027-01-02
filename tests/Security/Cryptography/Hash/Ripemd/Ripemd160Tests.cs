@@ -50,6 +50,7 @@ public class Ripemd160Tests
     /// </summary>
     /// <remarks>
     /// Test vectors from: https://homes.esat.kuleuven.be/~bosselae/ripemd160.html
+    /// The message about the quick brown fox is from https://en.wikipedia.org/wiki/RIPEMD
     /// </remarks>
     /// <param name="factory">The hash algorithm factory.</param>
     /// <param name="input">The input string.</param>

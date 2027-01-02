@@ -107,7 +107,8 @@ jobs:
       shell: pwsh
       run: ./scripts/fetch-docfx-vendor.ps1
 
-    - run: dotnet tool update -g docfx
+    # docfx/docfx-template-licenses.txt is for this version, see scripts/update-docfx-licenses.ps1.
+    - run: dotnet tool update -g docfx --version 2.78.5
     - run: docfx docfx/docfx.json --warningsAsErrors
 
     # Post-process the built site before it is published:

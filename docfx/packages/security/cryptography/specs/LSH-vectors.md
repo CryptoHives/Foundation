@@ -26,6 +26,8 @@ LSH-512 (64-bit words), each supporting multiple output sizes.
 
 Test vectors sourced from the [Wikipedia LSH hash function article](https://en.wikipedia.org/wiki/LSH_(hash_function)).
 
+The tests also run all cases of `lsh256.txt`, `lsh512.txt` and `lsh512_256.txt` in the [TestVectors folder of Crypto++](https://github.com/weidai11/cryptopp/tree/CRYPTOPP_8_9_0/TestVectors), with random messages of 0 to 127 bytes and zeros of up to 65536 bytes. They cover every output size except LSH-512-224. These vectors were generated and are not official, so they compare this library with another implementation. The files are downloaded on first use, from the release `lsh-archive-1` of this repository.
+
 ### LSH-256
 
 #### Vector 1: "abc" — LSH-256-224
