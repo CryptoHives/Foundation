@@ -46,11 +46,11 @@ public class Keccak256Tests
     }
 
     /// <summary>
-    /// Test Keccak-256 with official Ethereum test vectors across all implementations.
+    /// Test Keccak-256 with known test vectors across all implementations.
     /// </summary>
     /// <remarks>
     /// Keccak-256 uses original Keccak padding (0x01) different from SHA-3 (0x06).
-    /// These are the values used in Ethereum for address generation and signatures.
+    /// Ethereum uses this padding; the hash of the empty message is in https://eips.ethereum.org/EIPS/eip-1052
     /// </remarks>
     /// <param name="factory">The hash algorithm factory.</param>
     /// <param name="input">The input string.</param>
