@@ -62,7 +62,6 @@ internal class AesCavpTests
         [Values(128, 192, 256)] int keySize,
         [ValueSource(nameof(_tiers))] SimdSupport tier)
     {
-        const int Steps = 1000;
         int unit = mode == "CFB8" ? 1 : 16;
 
         foreach (CavpVector vector in await CavpArchive.AesMonteCarlo.Read($"{mode}MCT{keySize}").ConfigureAwait(false))
@@ -74,30 +73,44 @@ internal class AesCavpTests
             aes.IV = mode == "ECB" ? new byte[16] : iv;
             using ICipherTransform transform = encrypt ? aes.CreateEncryptor() : aes.CreateDecryptor();
 
-            // Each input after the first is the unit of the IV and the outputs that is 16 bytes back, or without an IV
-            // the previous output. No input of a 16-byte chunk depends on an output of the same chunk.
-            int length = ((Steps * unit) + 15) / 16 * 16;
-            byte[] chain = new byte[iv.Length + length];
-            iv.CopyTo(chain, 0);
-            byte[] first = vector.Bytes(encrypt ? "PLAINTEXT" : "CIPHERTEXT");
-            byte[] input = new byte[16];
-
-            for (int offset = 0; offset < length; offset += 16)
-            {
-                for (int k = 0; k < 16; k += unit)
-                {
-                    int step = (offset + k) / unit;
-                    (step == 0 ? first : chain.AsSpan((step - 1) * unit, unit)).CopyTo(input.AsSpan(k));
-                }
-
-                transform.TransformBlock(input, chain.AsSpan(iv.Length + offset, 16));
-            }
-
             Assert.That(
-                chain.AsSpan(iv.Length + ((Steps - 1) * unit), unit).ToArray(),
+                RunMonteCarlo(transform, iv, vector.Bytes(encrypt ? "PLAINTEXT" : "CIPHERTEXT"), unit),
                 Is.EqualTo(vector.Bytes(encrypt ? "CIPHERTEXT" : "PLAINTEXT")),
                 $"{(encrypt ? "encrypt" : "decrypt")} {vector.Text("COUNT")}");
         }
+    }
+
+    /// <summary>
+    /// Runs the 1000 steps of one Monte Carlo vector for a cipher with 16-byte blocks.
+    /// </summary>
+    /// <param name="transform">The transform with key and IV.</param>
+    /// <param name="iv">The IV, or nothing for a mode where each input is the previous output.</param>
+    /// <param name="first">The first input.</param>
+    /// <param name="unit">The length of an input in bytes.</param>
+    /// <returns>The last output.</returns>
+    internal static byte[] RunMonteCarlo(ICipherTransform transform, byte[] iv, byte[] first, int unit)
+    {
+        const int Steps = 1000;
+
+        // Each input after the first is the unit of the IV and the outputs that is 16 bytes back, or without an IV
+        // the previous output. No input of a 16-byte chunk depends on an output of the same chunk.
+        int length = ((Steps * unit) + 15) / 16 * 16;
+        byte[] chain = new byte[iv.Length + length];
+        iv.CopyTo(chain, 0);
+        byte[] input = new byte[16];
+
+        for (int offset = 0; offset < length; offset += 16)
+        {
+            for (int k = 0; k < 16; k += unit)
+            {
+                int step = (offset + k) / unit;
+                (step == 0 ? first : chain.AsSpan((step - 1) * unit, unit)).CopyTo(input.AsSpan(k));
+            }
+
+            transform.TransformBlock(input, chain.AsSpan(iv.Length + offset, 16));
+        }
+
+        return chain.AsSpan(iv.Length + ((Steps - 1) * unit), unit).ToArray();
     }
 
     [TestCaseSource(nameof(GcmImplementations))]

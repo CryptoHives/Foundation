@@ -71,3 +71,5 @@ paths:
 **Ascon vectors:** `AsconVectorFile` reads the known answer tests of the designers in ascon-c (`ascon-archive-1` first and a fixed commit on GitHub second) with the parser of `CavpArchive`. Use only the vector files, not the code
 
 **Mono JIT:** The Mono JIT miscompiles `(sum < addend ? 1 : 0)` carries on field-held state (s390x and ppc64le), so Poly1305 passes its accumulator to `MulReduce64` in locals only. A runtime check would not do: `HotPath` methods are compiled fully optimized on first call, often before a `static readonly` flag is initialized, and keep the check for good
+
+**KISA vectors:** `KisaArchive` reads the files of the Korean validation program for `KisaVectorTests` (ARIA, SEED, LSH, HMAC). They have no license, so never mirror them: they come from KISA, or for a few files from go-krypto, and build servers skip the tests. Run these tests locally after a change to one of these algorithms. A skipped test says how to get the archive by hand

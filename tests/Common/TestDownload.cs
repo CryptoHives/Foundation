@@ -15,16 +15,33 @@ using System.Threading.Tasks;
 /// <summary>
 /// A public test data file. It is downloaded when a test first needs it, and kept for the current user.
 /// </summary>
+/// <param name="fileName">The name of the local file, or <see langword="null"/> to derive it from the first source.</param>
 /// <param name="sources">The addresses in the order to try them, each with the SHA-256 hash in hexadecimal digits.</param>
-internal sealed class TestDownload(params (string Url, string Sha256)[] sources)
+internal sealed class TestDownload(string? fileName, params (string Url, string Sha256)[] sources)
 {
-    private static readonly bool _isBuildServer = Array.Exists(
-        ["CI", "TF_BUILD", "GITHUB_ACTIONS"], name => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(name)));
-
     // Servers refuse connections when the tests of many jobs start their downloads together.
     private static readonly SemaphoreSlim _connections = new(4);
 
-    private readonly Lazy<Task<byte[]>> _content = new(() => Task.Run(() => LoadAsync(sources)));
+    private readonly Lazy<Task<byte[]>> _content = new(() => Task.Run(() => LoadAsync(GetLocalPath(fileName, sources), sources)));
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="TestDownload"/> class.
+    /// </summary>
+    /// <param name="sources">The addresses in the order to try them, each with the SHA-256 hash in hexadecimal digits.</param>
+    public TestDownload(params (string Url, string Sha256)[] sources) : this(null, sources)
+    {
+    }
+
+    /// <summary>
+    /// Gets the path of the local file. A file that was saved there by hand is used if it has the right hash.
+    /// </summary>
+    public string LocalPath => GetLocalPath(fileName, sources);
+
+    /// <summary>
+    /// Gets whether the tests run on a build server.
+    /// </summary>
+    public static bool IsBuildServer { get; } = Array.Exists(
+        ["CI", "TF_BUILD", "GITHUB_ACTIONS"], name => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(name)));
 
     /// <summary>
     /// Gets the content. Without a network the test is skipped, but fails on a build server.
@@ -40,7 +57,7 @@ internal sealed class TestDownload(params (string Url, string Sha256)[] sources)
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
         {
-            if (_isBuildServer) throw;
+            if (IsBuildServer) throw;
 
             Assert.Ignore($"{sources[0].Url} could not be downloaded. {e.Message}");
             throw;
@@ -64,11 +81,18 @@ internal sealed class TestDownload(params (string Url, string Sha256)[] sources)
         return content.ToArray();
     }
 
-    private static async Task<byte[]> LoadAsync((string Url, string Sha256)[] sources)
+    private static string GetLocalPath(string? fileName, (string Url, string Sha256)[] sources)
     {
         string root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string folder = Path.Combine(root.Length > 0 ? root : Path.GetTempPath(), "CryptoHives", "TestData");
-        string path = Path.Combine(folder, $"{sources[0].Sha256.Substring(0, 8)}-{Path.GetFileName(sources[0].Url)}");
+        return Path.Combine(
+            root.Length > 0 ? root : Path.GetTempPath(),
+            "CryptoHives",
+            "TestData",
+            fileName ?? $"{sources[0].Sha256.Substring(0, 8)}-{Path.GetFileName(sources[0].Url)}");
+    }
+
+    private static async Task<byte[]> LoadAsync(string path, (string Url, string Sha256)[] sources)
+    {
         if (File.Exists(path))
         {
             byte[] cached = File.ReadAllBytes(path);
@@ -78,6 +102,7 @@ internal sealed class TestDownload(params (string Url, string Sha256)[] sources)
         byte[] content = await DownloadAsync(sources).ConfigureAwait(false);
 
         // The tests for several frameworks can run at the same time.
+        string folder = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(folder);
         string temporary = Path.Combine(folder, Path.GetRandomFileName());
         File.WriteAllBytes(temporary, content);
@@ -99,9 +124,12 @@ internal sealed class TestDownload(params (string Url, string Sha256)[] sources)
 
     private static async Task<byte[]> DownloadAsync((string Url, string Sha256)[] sources)
     {
-        int attempts = sources.Length * (_isBuildServer ? 6 : 1);
+        int attempts = sources.Length * (IsBuildServer ? 6 : 1);
         var random = new Random(Guid.NewGuid().GetHashCode());
         using var client = new HttpClient();
+
+        // The server of KISA fails without a client name.
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("dotnet-test/1.0");
         for (int attempt = 1; ; attempt++)
         {
             (string url, string sha256) = sources[(attempt - 1) % sources.Length];
