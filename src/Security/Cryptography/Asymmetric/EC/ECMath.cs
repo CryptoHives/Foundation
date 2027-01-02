@@ -28,6 +28,11 @@ using CryptographicException = System.Security.Cryptography.CryptographicExcepti
 /// </remarks>
 internal sealed class ECMath
 {
+    /// <summary>
+    /// The number of field elements that <see cref="PointDouble"/> and <see cref="PointAddMixed"/> need as scratch memory.
+    /// </summary>
+    public const int TemporaryCount = 6;
+
     private readonly MontgomeryContext _field;
     private readonly WeierstrassCurve _curve;
     private readonly int _n;
@@ -92,21 +97,22 @@ internal sealed class ECMath
     /// <param name="rx">R.X in Montgomery form (output).</param>
     /// <param name="ry">R.Y in Montgomery form (output).</param>
     /// <param name="rz">R.Z in Montgomery form (output).</param>
+    /// <param name="temporary">Scratch memory of <see cref="TemporaryCount"/> values, which the caller erases if the points are secret.</param>
     /// <remarks>
     /// Uses the "dbl-2001-b" formula from https://hyperelliptic.org/EFD/g1p/auto-shortw-jacobian.html
     /// Cost: 1M + 5S + 1*a + 7add + 2*2 + 1*3 + 1*8
     /// </remarks>
     public void PointDouble(
         ReadOnlySpan<ulong> px, ReadOnlySpan<ulong> py, ReadOnlySpan<ulong> pz,
-        Span<ulong> rx, Span<ulong> ry, Span<ulong> rz)
+        Span<ulong> rx, Span<ulong> ry, Span<ulong> rz, Span<ulong> temporary)
     {
         int n = _n;
-        Span<ulong> t0 = stackalloc ulong[n]; // delta = Z1²
-        Span<ulong> t1 = stackalloc ulong[n]; // gamma = Y1²
-        Span<ulong> t2 = stackalloc ulong[n]; // beta = X1·gamma
-        Span<ulong> t3 = stackalloc ulong[n]; // alpha
-        Span<ulong> t4 = stackalloc ulong[n]; // temp
-        Span<ulong> t5 = stackalloc ulong[n]; // temp2
+        Span<ulong> t0 = temporary.Slice(0, n);     // delta = Z1²
+        Span<ulong> t1 = temporary.Slice(n, n);     // gamma = Y1²
+        Span<ulong> t2 = temporary.Slice(2 * n, n); // beta = X1·gamma
+        Span<ulong> t3 = temporary.Slice(3 * n, n); // alpha
+        Span<ulong> t4 = temporary.Slice(4 * n, n); // temp
+        Span<ulong> t5 = temporary.Slice(5 * n, n); // temp2
 
         // delta = Z1²
         _field.MontSquare(pz, t0);
@@ -178,6 +184,7 @@ internal sealed class ECMath
     /// <param name="rx">R.X in Montgomery form (output).</param>
     /// <param name="ry">R.Y in Montgomery form (output).</param>
     /// <param name="rz">R.Z in Montgomery form (output).</param>
+    /// <param name="temporary">Scratch memory of <see cref="TemporaryCount"/> values, which the caller erases if the points are secret.</param>
     /// <remarks>
     /// Mixed addition (Q.Z = 1) is faster than general addition.
     /// Uses "madd-2008-g" formula. Does not handle P = Q or P = -Q (use PointDouble for that case).
@@ -185,15 +192,15 @@ internal sealed class ECMath
     public void PointAddMixed(
         ReadOnlySpan<ulong> px, ReadOnlySpan<ulong> py, ReadOnlySpan<ulong> pz,
         ReadOnlySpan<ulong> qx, ReadOnlySpan<ulong> qy,
-        Span<ulong> rx, Span<ulong> ry, Span<ulong> rz)
+        Span<ulong> rx, Span<ulong> ry, Span<ulong> rz, Span<ulong> temporary)
     {
         int n = _n;
-        Span<ulong> t0 = stackalloc ulong[n];
-        Span<ulong> t1 = stackalloc ulong[n];
-        Span<ulong> t2 = stackalloc ulong[n];
-        Span<ulong> t3 = stackalloc ulong[n];
-        Span<ulong> t4 = stackalloc ulong[n];
-        Span<ulong> t5 = stackalloc ulong[n];
+        Span<ulong> t0 = temporary.Slice(0, n);
+        Span<ulong> t1 = temporary.Slice(n, n);
+        Span<ulong> t2 = temporary.Slice(2 * n, n);
+        Span<ulong> t3 = temporary.Slice(3 * n, n);
+        Span<ulong> t4 = temporary.Slice(4 * n, n);
+        Span<ulong> t5 = temporary.Slice(5 * n, n);
 
         // Z1² and Z1³
         _field.MontSquare(pz, t0);       // Z1²
@@ -260,7 +267,7 @@ internal sealed class ECMath
         if (excessShift != 0 && k[_orderBits / 64] >> excessShift != 0) throw new ArgumentException("The scalar is too long.", nameof(k));
 
         int n = _n;
-        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[6 * n]);
+        using var secrets = new SecretBuffer<ulong>(stackalloc ulong[(6 + TemporaryCount) * n]);
 
         // Start with point at infinity in Jacobian: (1, 1, 0)
         Span<ulong> accX = secrets.Take(n);
@@ -279,11 +286,12 @@ internal sealed class ECMath
         Span<ulong> tmpX = secrets.Take(n);
         Span<ulong> tmpY = secrets.Take(n);
         Span<ulong> tmpZ = secrets.Take(n);
+        Span<ulong> temporary = secrets.Take(TemporaryCount * n);
 
         for (int i = _orderBits - 1; i >= 0; i--)
         {
             // Always double
-            PointDouble(accX, accY, accZ, tmpX, tmpY, tmpZ);
+            PointDouble(accX, accY, accZ, tmpX, tmpY, tmpZ, temporary);
             tmpX.CopyTo(accX);
             tmpY.CopyTo(accY);
             tmpZ.CopyTo(accZ);
@@ -292,7 +300,7 @@ internal sealed class ECMath
             ulong accIsInf = BigUInt.IsZeroBit(accZ);
 
             // Always compute mixed addition (result may be garbage if accZ = 0)
-            PointAddMixed(accX, accY, accZ, px, py, tmpX, tmpY, tmpZ);
+            PointAddMixed(accX, accY, accZ, px, py, tmpX, tmpY, tmpZ, temporary);
 
             // If acc was infinity, override addition result with P in Jacobian
             BigUInt.ConditionalCopy(accIsInf, tmpX, px);

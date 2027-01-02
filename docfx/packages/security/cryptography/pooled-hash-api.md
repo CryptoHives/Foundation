@@ -59,13 +59,13 @@ Kupyna.TryHashData(data, buf, hashSizeBytes: 48, out _);
 
 ### `IResettable` on the base class
 
-`HashAlgorithm` implements `Microsoft.Extensions.ObjectPool.IResettable`. `TryReset()` delegates to the existing `Initialize()` method, which every concrete hash already overrides to return the algorithm state to its initial value. This means pooled reuse is safe with no additional work in the concrete classes.
+`HashAlgorithm` implements `Microsoft.Extensions.ObjectPool.IResettable`. `TryReset()` delegates to the existing `Initialize()` method, which every concrete hash already overrides to return the algorithm state to its initial value. An instance that holds a key (keyed BLAKE2 or BLAKE3, BLAKE3 in derive-key mode, KMAC) erases the key and returns `false` instead, so a pool never hands the key to the next caller.
 
 ```csharp
 // HashAlgorithm base class
-public bool TryReset()
+public virtual bool TryReset()
 {
-    Initialize();
+    if (!IsInitialized) Initialize();
     return true;
 }
 ```
@@ -120,6 +120,7 @@ The following variants are intentionally excluded from pooling because their per
 | `Blake2s.CreateKeyed(...)` | Same as above |
 | `Blake3.CreateKeyed(...)` | Key material stored in the algorithm state |
 | `Blake3` derive-key mode | Different mode flag changes the IV entirely |
+| `KMac128 / KMac256` | Always keyed |
 | `cSHAKE128 / cSHAKE256` | Function-name and customisation-string bytes prepended at `Initialize()` |
 | `TurboSHAKE128/256` with custom domain | Domain separator is a constructor parameter |
 
